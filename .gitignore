@@ -1,0 +1,6 @@
+target/
+/reference/SVT-JPEG-XS/
+/reference/build/
+/reference/jpeg-xs-whitepaper.*
+.workongoing
+.jj/

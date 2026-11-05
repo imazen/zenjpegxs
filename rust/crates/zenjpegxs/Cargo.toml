@@ -1,0 +1,20 @@
+[package]
+name = "zenjpegxs"
+version = "0.0.1"
+description = "JPEG XS (ISO/IEC 21122) encoder and decoder in safe Rust, a bit-exact port of SVT-JPEG-XS 0.10.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[features]
+default = ["std"]
+std = ["archmage/std", "magetypes/std"]
+
+[dependencies]
+archmage = { version = "=0.9.31-beta.2", default-features = false, features = ["macros"] }
+magetypes = { version = "=0.9.31-beta.2", default-features = false }
+
+[dev-dependencies]
+zenjpegxs-cref = { path = "../zenjpegxs-cref" }

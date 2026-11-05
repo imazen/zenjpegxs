@@ -1,0 +1,188 @@
+//! Public configuration enums and the planar image views.
+
+use crate::error::{Error, Result};
+
+/// Sample layout of an image. Values match `ColourFormat_t` in the C API.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ColourFormat {
+    /// Planar 4:2:0.
+    Yuv420,
+    /// Planar 4:2:2.
+    Yuv422,
+    /// Planar 4:4:4 without a declared colour model.
+    Yuv444,
+    /// Planar R, G, B.
+    Rgb,
+    /// Planar 4:4:4:4 without a colour transform.
+    FourComponents,
+    /// Planar R, G, B, A.
+    Rgba,
+    /// One luma plane (decode only).
+    Gray,
+    /// Planar 4:2:2 plus a full-resolution alpha plane.
+    Yuv422Alpha,
+    /// One interleaved plane, three samples per pixel (encode only).
+    PackedYuv444OrRgb,
+}
+
+impl ColourFormat {
+    /// Component count, sampling factors `(sx, sy)` per component.
+    pub(crate) fn sampling(self) -> Result<(u32, [u32; 4], [u32; 4])> {
+        Ok(match self {
+            ColourFormat::Yuv422 => (3, [1, 2, 2, 0], [1, 1, 1, 0]),
+            ColourFormat::Yuv420 => (3, [1, 2, 2, 0], [1, 2, 2, 0]),
+            ColourFormat::Yuv444 | ColourFormat::Rgb | ColourFormat::PackedYuv444OrRgb => {
+                (3, [1, 1, 1, 0], [1, 1, 1, 0])
+            }
+            ColourFormat::FourComponents | ColourFormat::Rgba => (4, [1; 4], [1; 4]),
+            ColourFormat::Yuv422Alpha => (4, [1, 2, 2, 1], [1, 1, 1, 1]),
+            ColourFormat::Gray => (1, [1, 0, 0, 0], [1, 0, 0, 0]),
+        })
+    }
+}
+
+/// Encoder threading and DWT scheduling. Output does not depend on the choice
+/// except where the C library's two paths differ; `PORTING.md` records any such cell.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum CpuProfile {
+    /// DWT runs precinct by precinct inside the packing of each slice.
+    #[default]
+    LowLatency,
+    /// DWT runs over the whole frame per component before packing.
+    LowCpu,
+}
+
+/// Rate allocation mode (`RateControlType`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum RateControl {
+    /// A fixed budget per precinct.
+    PerPrecinct,
+    /// A budget per precinct, unused bytes move to the next precinct.
+    #[default]
+    PerPrecinctMovePadding,
+    /// A budget per slice with common quantization.
+    PerSlice,
+    /// A budget per slice with a bound on the ratio of precinct sizes.
+    PerSliceMaxRate,
+}
+
+/// Coefficient quantizer (`QUANT_TYPE`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum QuantType {
+    /// Deadzone.
+    #[default]
+    Deadzone,
+    /// Uniform.
+    Uniform,
+}
+
+/// Sign coding strategy (`SignHandlingStrategy`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum SignHandling {
+    /// Signs travel with the data.
+    #[default]
+    Off,
+    /// Separate signs, sized by an upper bound during rate control.
+    Fast,
+    /// Separate signs, counted exactly during rate control.
+    Full,
+}
+
+/// Vertical prediction of bit-plane counts (`VerticalPredictionMode`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum VerticalPrediction {
+    /// Off.
+    #[default]
+    Disabled,
+    /// Runs mean zero prediction residuals.
+    ZeroResidual,
+    /// Runs mean zero coefficients.
+    ZeroCoefficients,
+}
+
+/// Decode resolution (`proxy_mode_t`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum ProxyMode {
+    /// Full resolution.
+    #[default]
+    Full,
+    /// Half width and height.
+    Half,
+    /// Quarter width and height.
+    Quarter,
+}
+
+/// Dimensions of one plane in samples.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct PlaneLayout {
+    /// Samples per line (pixels for the packed format).
+    pub width: u32,
+    /// Lines.
+    pub height: u32,
+}
+
+/// Frame geometry of an image buffer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ImageLayout {
+    /// Luma width.
+    pub width: u32,
+    /// Luma height.
+    pub height: u32,
+    /// Bits per sample.
+    pub bit_depth: u8,
+    /// Sample layout.
+    pub format: ColourFormat,
+    /// Number of planes used in `planes`.
+    pub plane_count: u8,
+    /// Plane sizes.
+    pub planes: [PlaneLayout; 4],
+}
+
+/// Borrowed input planes. Samples above 8 bits are 16-bit words.
+#[derive(Clone, Copy, Debug)]
+pub enum PlanesRef<'a> {
+    /// 8-bit samples: `(data, stride in samples)` per plane.
+    U8([(&'a [u8], usize); 4]),
+    /// 9 to 16-bit samples: `(data, stride in samples)` per plane.
+    U16([(&'a [u16], usize); 4]),
+}
+
+/// Borrowed output planes. Samples above 8 bits are 16-bit words.
+#[derive(Debug)]
+pub enum PlanesMut<'a> {
+    /// 8-bit samples: `(data, stride in samples)` per plane.
+    U8([(&'a mut [u8], usize); 4]),
+    /// 9 to 16-bit samples: `(data, stride in samples)` per plane.
+    U16([(&'a mut [u16], usize); 4]),
+}
+
+impl PlanesRef<'_> {
+    pub(crate) fn check(&self, c: usize, width: u32, height: u32, packed: bool) -> Result<()> {
+        let (len, stride) = match self {
+            PlanesRef::U8(p) => (p[c].0.len(), p[c].1),
+            PlanesRef::U16(p) => (p[c].0.len(), p[c].1),
+        };
+        let line = width as u64 * if packed { 3 } else { 1 };
+        // The last row may be shorter than the stride, as in the C send_picture check.
+        let min = stride as u64 * (height as u64 - 1) + line;
+        if (len as u64) < min {
+            return Err(Error::BadParameter);
+        }
+        Ok(())
+    }
+}
+
+impl PlanesMut<'_> {
+    pub(crate) fn check(&self, c: usize, width: u32, height: u32) -> Result<()> {
+        let (len, stride) = match self {
+            PlanesMut::U8(p) => (p[c].0.len(), p[c].1),
+            PlanesMut::U16(p) => (p[c].0.len(), p[c].1),
+        };
+        let min = stride as u64 * (height as u64).saturating_sub(1) + width as u64;
+        if (len as u64) < min {
+            return Err(Error::BadParameter);
+        }
+        Ok(())
+    }
+}

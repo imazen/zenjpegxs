@@ -1,0 +1,141 @@
+//! MSB-first codestream reader. Ports `BitstreamReader.c`.
+//!
+//! Out-of-range reads return zero instead of panicking. Callers check budgets
+//! first, as the C code does, so this never changes the result on a stream the
+//! C library reads inside its buffer.
+
+#[derive(Clone, Copy)]
+pub(crate) struct BitReader<'a> {
+    pub mem: &'a [u8],
+    pub offset: u32,
+    pub bits_used: u32,
+}
+
+impl<'a> BitReader<'a> {
+    pub(crate) fn new(mem: &'a [u8]) -> Self {
+        Self { mem, offset: 0, bits_used: 0 }
+    }
+
+    #[inline]
+    pub(crate) fn at(&self, i: usize) -> u8 {
+        self.mem.get(i).copied().unwrap_or(0)
+    }
+
+    #[inline]
+    fn cur(&self) -> u8 {
+        self.at(self.offset as usize)
+    }
+
+    pub(crate) fn u8(&mut self) -> u8 {
+        let v = self.cur();
+        self.offset += 1;
+        v
+    }
+
+    pub(crate) fn u16(&mut self) -> u16 {
+        let o = self.offset as usize;
+        let v = (self.at(o) as u16) << 8 | self.at(o + 1) as u16;
+        self.offset += 2;
+        v
+    }
+
+    pub(crate) fn u24(&mut self) -> u32 {
+        let o = self.offset as usize;
+        let v = (self.at(o) as u32) << 16 | (self.at(o + 1) as u32) << 8 | self.at(o + 2) as u32;
+        self.offset += 3;
+        v
+    }
+
+    pub(crate) fn u32(&mut self) -> u32 {
+        let o = self.offset as usize;
+        let v = (self.at(o) as u32) << 24
+            | (self.at(o + 1) as u32) << 16
+            | (self.at(o + 2) as u32) << 8
+            | self.at(o + 3) as u32;
+        self.offset += 4;
+        v
+    }
+
+    pub(crate) fn fields_2222(&mut self) -> [u8; 4] {
+        let m = self.u8();
+        [m >> 6, (m >> 4) & 3, (m >> 2) & 3, m & 3]
+    }
+
+    pub(crate) fn fields_134(&mut self) -> [u8; 3] {
+        let m = self.u8();
+        [m >> 7, (m >> 4) & 7, m & 0xF]
+    }
+
+    pub(crate) fn fields_2x4(&mut self) -> [u8; 2] {
+        let m = self.u8();
+        [m >> 4, m & 0xF]
+    }
+
+    pub(crate) fn bit(&mut self) -> u8 {
+        let v = (self.cur() >> (7 - self.bits_used)) & 1;
+        self.bits_used += 1;
+        if self.bits_used == 8 {
+            self.bits_used = 0;
+            self.offset += 1;
+        }
+        v
+    }
+
+    /// `read_2_bit()`, including its result when the two bits straddle a byte
+    /// boundary: the C expression is kept as written because the port is
+    /// bit-exact. Headers keep this reader on even bit positions.
+    pub(crate) fn bits2(&mut self) -> u8 {
+        let m = self.cur();
+        if self.bits_used < 7 {
+            let v = (m >> (6 - self.bits_used)) & 3;
+            self.bits_used += 2;
+            if self.bits_used == 8 {
+                self.bits_used = 0;
+                self.offset += 1;
+            }
+            v
+        } else {
+            let v = (((m as i32 & 1) << 1) & ((m as i32 + 1) >> 7)) as u8;
+            self.bits_used = 1;
+            self.offset += 1;
+            v
+        }
+    }
+
+    #[inline]
+    pub(crate) fn nibble(&mut self) -> u8 {
+        let m = self.cur();
+        if self.bits_used == 4 {
+            self.bits_used = 0;
+            self.offset += 1;
+            m & 0xF
+        } else {
+            self.bits_used = 4;
+            m >> 4
+        }
+    }
+
+    pub(crate) fn align(&mut self) {
+        if self.bits_used != 0 {
+            self.bits_used = 0;
+            self.offset += 1;
+        }
+    }
+
+    pub(crate) fn enough_bytes(&self, nbytes: u32) -> bool {
+        let left = (self.mem.len() as u32)
+            .wrapping_sub(self.offset)
+            .wrapping_sub(u32::from(self.bits_used != 0));
+        nbytes <= left
+    }
+
+    pub(crate) fn add_padding(&mut self, nbytes: u32) {
+        self.offset = self.offset.wrapping_add(nbytes);
+    }
+
+    pub(crate) fn skip_bits(&mut self, nbits: u32) {
+        let t = self.bits_used + nbits;
+        self.offset += t / 8;
+        self.bits_used = t % 8;
+    }
+}

@@ -1,0 +1,329 @@
+//! MSB-first codestream writer. Ports `BitstreamWriter.c` and `BitstreamWriter.h`.
+//!
+//! As in C, a write past the end of the window is dropped while the position
+//! still advances; callers compare the position with the window afterwards.
+
+pub(crate) struct BitWriter<'a> {
+    pub mem: &'a mut [u8],
+    pub offset: u32,
+    pub bits_used: u32,
+}
+
+impl<'a> BitWriter<'a> {
+    pub(crate) fn new(mem: &'a mut [u8]) -> Self {
+        Self { mem, offset: 0, bits_used: 0 }
+    }
+
+    #[inline]
+    fn put(&mut self, at: u64, v: u8) {
+        if let Some(b) = self.mem.get_mut(at as usize) {
+            *b = v;
+        }
+    }
+
+    #[inline]
+    fn or(&mut self, at: u64, v: u8) {
+        if let Some(b) = self.mem.get_mut(at as usize) {
+            *b |= v;
+        }
+    }
+
+    pub(crate) fn used_bytes(&self) -> u32 {
+        self.offset
+    }
+
+    pub(crate) fn used_bits(&self) -> u32 {
+        self.offset.wrapping_mul(8).wrapping_add(self.bits_used)
+    }
+
+    pub(crate) fn u8(&mut self, v: u8) {
+        self.put(self.offset as u64, v);
+        self.offset += 1;
+    }
+
+    pub(crate) fn u16(&mut self, v: u16) {
+        if self.offset as usize + 2 <= self.mem.len() {
+            self.put(self.offset as u64, (v >> 8) as u8);
+            self.put(self.offset as u64 + 1, v as u8);
+        }
+        self.offset += 2;
+    }
+
+    pub(crate) fn u24(&mut self, v: u32) {
+        if self.offset as usize + 3 <= self.mem.len() {
+            self.put(self.offset as u64, (v >> 16) as u8);
+            self.put(self.offset as u64 + 1, (v >> 8) as u8);
+            self.put(self.offset as u64 + 2, v as u8);
+        }
+        self.offset += 3;
+    }
+
+    pub(crate) fn u32(&mut self, v: u32) {
+        if self.offset as usize + 4 <= self.mem.len() {
+            let at = self.offset as u64;
+            self.put(at, (v >> 24) as u8);
+            self.put(at + 1, (v >> 16) as u8);
+            self.put(at + 2, (v >> 8) as u8);
+            self.put(at + 3, v as u8);
+        }
+        self.offset += 4;
+    }
+
+    pub(crate) fn fields_134(&mut self, a: u8, b: u8, c: u8) {
+        self.u8((a << 7) | ((b & 0xF) << 4) | (c & 0xF));
+    }
+
+    pub(crate) fn fields_2x4(&mut self, a: u8, b: u8) {
+        self.u8((a << 4) | (b & 0xF));
+    }
+
+    pub(crate) fn bit(&mut self, input: u8) {
+        let bit = (input & 1) << (7 - self.bits_used);
+        if self.bits_used == 0 {
+            self.put(self.offset as u64, bit);
+        } else {
+            self.or(self.offset as u64, bit);
+        }
+        self.bits_used += 1;
+        if self.bits_used == 8 {
+            self.bits_used = 0;
+            self.offset += 1;
+        }
+    }
+
+    pub(crate) fn bits2(&mut self, input: u8) {
+        let at = self.offset as u64;
+        if self.bits_used < 7 {
+            if self.bits_used == 0 {
+                self.put(at, (input & 3) << 6);
+            } else {
+                self.or(at, (input & 3) << (6 - self.bits_used));
+            }
+            self.bits_used += 2;
+            if self.bits_used == 8 {
+                self.bits_used = 0;
+                self.offset += 1;
+            }
+        } else {
+            self.or(at, (input & 2) >> 1);
+            self.put(at + 1, (input & 1) << 7);
+            self.bits_used = 1;
+            self.offset += 1;
+        }
+    }
+
+    pub(crate) fn bits4(&mut self, input: u8) {
+        let at = self.offset as u64;
+        if self.bits_used < 4 {
+            if self.bits_used == 0 {
+                self.put(at, (input & 0xF) << 4);
+            } else {
+                self.or(at, (input & 0xF) << (4 - self.bits_used));
+            }
+            self.bits_used += 4;
+        } else {
+            match self.bits_used {
+                4 => {
+                    self.or(at, input & 0xF);
+                    self.bits_used = 0;
+                }
+                5 => {
+                    self.or(at, (input >> 1) & 7);
+                    self.put(at + 1, (input & 1) << 7);
+                    self.bits_used = 1;
+                }
+                6 => {
+                    self.or(at, (input >> 2) & 3);
+                    self.put(at + 1, (input & 3) << 6);
+                    self.bits_used = 2;
+                }
+                _ => {
+                    self.or(at, (input >> 3) & 1);
+                    self.put(at + 1, (input & 7) << 5);
+                    self.bits_used = 3;
+                }
+            }
+            self.offset += 1;
+        }
+    }
+
+    #[inline]
+    pub(crate) fn nibble(&mut self, input: u8) {
+        let at = self.offset as u64;
+        if self.bits_used == 4 {
+            self.or(at, input);
+            self.bits_used = 0;
+            self.offset += 1;
+        } else {
+            self.put(at, input << 4);
+            self.bits_used = 4;
+        }
+    }
+
+    /// Replaces `bits` bits at bit offset `offset_bits`. `update_N_bits()`.
+    pub(crate) fn update_bits(&mut self, offset_bits: u32, input: u32, mut bits: u32) {
+        let mut at = (offset_bits >> 3) as usize;
+        let bits_used = offset_bits & 7;
+        if bits_used != 0 {
+            let left = 8 - bits_used;
+            let n = bits.min(left);
+            if let Some(b) = self.mem.get_mut(at) {
+                *b &= !((((1u32 << n) - 1) << (left - n)) as u8);
+                *b |= ((input >> (bits - n)) << (left - n)) as u8;
+            }
+            if left > n {
+                return;
+            }
+            bits -= n;
+            at += 1;
+        }
+        while bits > 7 {
+            if let Some(b) = self.mem.get_mut(at) {
+                *b = ((input >> (bits - 8)) & 0xFF) as u8;
+            }
+            bits -= 8;
+            at += 1;
+        }
+        if bits != 0 {
+            if let Some(b) = self.mem.get_mut(at) {
+                *b &= !((((1u32 << bits) - 1) << (8 - bits)) as u8);
+                *b |= ((input & ((1 << bits) - 1)) << (8 - bits)) as u8;
+            }
+        }
+    }
+
+    pub(crate) fn align(&mut self) {
+        if self.bits_used != 0 {
+            self.offset += 1;
+            self.bits_used = 0;
+        }
+    }
+
+    pub(crate) fn padding_bytes(&mut self, nbytes: u32) {
+        let start = (self.offset as usize).min(self.mem.len());
+        let end = (self.offset as usize + nbytes as usize).min(self.mem.len());
+        self.mem[start..end].fill(0);
+        self.offset += nbytes;
+    }
+
+    /// Appends unary and flag runs through a 64-bit accumulator. `bit_writer_t`.
+    #[inline]
+    pub(crate) fn run_writer(&mut self) -> RunWriter<'_, 'a> {
+        let (acc, nbits) = if self.bits_used != 0 {
+            let byte = self.mem.get(self.offset as usize).copied().unwrap_or(0);
+            ((byte >> (8 - self.bits_used)) as u64, self.bits_used)
+        } else {
+            (0, 0)
+        };
+        let pos = self.offset as usize;
+        RunWriter { w: self, pos, acc, nbits }
+    }
+
+    /// Appends group nibbles through a 64-bit accumulator. `nib_writer_t`.
+    #[inline]
+    pub(crate) fn nibble_writer(&mut self) -> NibbleWriter<'_, 'a> {
+        let (acc, nnib) = if self.bits_used != 0 {
+            let byte = self.mem.get(self.offset as usize).copied().unwrap_or(0);
+            ((byte >> 4) as u64, 1)
+        } else {
+            (0, 0)
+        };
+        let pos = self.offset as usize;
+        NibbleWriter { w: self, pos, acc, nnib }
+    }
+}
+
+#[inline]
+fn store_be32(mem: &mut [u8], pos: usize, be: u32) {
+    if let Some(d) = mem.get_mut(pos..pos + 4) {
+        d.copy_from_slice(&be.to_be_bytes());
+    }
+}
+
+pub(crate) struct RunWriter<'w, 'a> {
+    w: &'w mut BitWriter<'a>,
+    pos: usize,
+    acc: u64,
+    nbits: u32,
+}
+
+impl RunWriter<'_, '_> {
+    /// `len` is at most 32 and `value` holds `len` significant low bits.
+    #[inline]
+    pub(crate) fn put(&mut self, value: u64, len: u32) {
+        self.acc = (self.acc << len) | value;
+        self.nbits += len;
+        if self.nbits >= 32 {
+            self.nbits -= 32;
+            let be = (self.acc >> self.nbits) as u32;
+            store_be32(self.w.mem, self.pos, be);
+            self.pos += 4;
+            self.acc &= (1u64 << self.nbits) - 1;
+        }
+    }
+
+    /// A unary code: `nbits` ones and a terminating zero.
+    #[inline]
+    pub(crate) fn unary(&mut self, nbits: u8) {
+        self.put(((1u64 << nbits) - 1) << 1, nbits as u32 + 1);
+    }
+
+    pub(crate) fn finish(mut self) {
+        let mut n = self.nbits;
+        let a = self.acc;
+        while n >= 8 {
+            n -= 8;
+            if let Some(b) = self.w.mem.get_mut(self.pos) {
+                *b = (a >> n) as u8;
+            }
+            self.pos += 1;
+        }
+        if n != 0 {
+            if let Some(b) = self.w.mem.get_mut(self.pos) {
+                *b = ((a & ((1u64 << n) - 1)) << (8 - n)) as u8;
+            }
+        }
+        self.w.offset = self.pos as u32;
+        self.w.bits_used = n;
+    }
+}
+
+pub(crate) struct NibbleWriter<'w, 'a> {
+    w: &'w mut BitWriter<'a>,
+    pos: usize,
+    acc: u64,
+    nnib: u32,
+}
+
+impl NibbleWriter<'_, '_> {
+    #[inline]
+    pub(crate) fn put(&mut self, nibble: u32) {
+        self.acc = (self.acc << 4) | nibble as u64;
+        self.nnib += 1;
+        if self.nnib == 8 {
+            store_be32(self.w.mem, self.pos, self.acc as u32);
+            self.pos += 4;
+            self.acc = 0;
+            self.nnib = 0;
+        }
+    }
+
+    pub(crate) fn finish(mut self) {
+        let mut n = self.nnib;
+        let a = self.acc;
+        while n >= 2 {
+            if let Some(b) = self.w.mem.get_mut(self.pos) {
+                *b = ((a >> ((n - 2) * 4)) & 0xFF) as u8;
+            }
+            self.pos += 1;
+            n -= 2;
+        }
+        if n == 1 {
+            if let Some(b) = self.w.mem.get_mut(self.pos) {
+                *b = ((a & 0xF) << 4) as u8;
+            }
+        }
+        self.w.offset = self.pos as u32;
+        self.w.bits_used = n * 4;
+    }
+}
