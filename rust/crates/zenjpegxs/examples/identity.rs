@@ -1,0 +1,494 @@
+//! Whole-frame differential gate. Arguments select explicit suites/cells, never silently skip failures.
+use zenjpegxs::*;
+#[derive(Clone, Debug)]
+struct Cell {
+    name: String,
+    cfg: EncoderConfig,
+    content: u32,
+    pad: usize,
+}
+fn format_id(f: ColourFormat) -> u32 {
+    match f {
+        ColourFormat::Yuv420 => 2,
+        ColourFormat::Yuv422 => 3,
+        ColourFormat::Yuv444 => 4,
+        ColourFormat::FourComponents => 5,
+        ColourFormat::Gray => 1,
+        ColourFormat::Yuv422Alpha => 7,
+        ColourFormat::Rgb => 8,
+        ColourFormat::Rgba => 9,
+        ColourFormat::PackedYuv444OrRgb => 21,
+        _ => unreachable!(),
+    }
+}
+fn c_config(c: &EncoderConfig, all: bool, threads: u32) -> [u32; 25] {
+    [
+        c.width,
+        c.height,
+        c.bit_depth as u32,
+        format_id(c.format),
+        c.bpp_numerator,
+        c.bpp_denominator,
+        c.decom_v as u32,
+        c.decom_h as u32,
+        c.slice_height,
+        (c.quantization == QuantType::Uniform) as u32,
+        match c.rate_control {
+            RateControl::PerPrecinct => 0,
+            RateControl::PerPrecinctMovePadding => 1,
+            RateControl::PerSlice => 2,
+            RateControl::PerSliceMaxRate => 3,
+        },
+        match c.signs {
+            SignHandling::Off => 0,
+            SignHandling::Fast => 1,
+            SignHandling::Full => 2,
+        },
+        c.significance as u32,
+        match c.vertical_prediction {
+            VerticalPrediction::Disabled => 0,
+            VerticalPrediction::ZeroResidual => 1,
+            VerticalPrediction::ZeroCoefficients => 2,
+        },
+        c.raw_mode_disabled as u32,
+        c.cap_compat as u32,
+        c.lossless as u32,
+        c.msb_aligned as u32,
+        c.color_transform as u32,
+        (c.cpu_profile == CpuProfile::LowCpu) as u32,
+        threads,
+        c.slice_packetization as u32,
+        c.profile_override as u32,
+        c.level_override as u32,
+        all as u32,
+    ]
+}
+fn base() -> EncoderConfig {
+    EncoderConfig {
+        width: 128,
+        height: 32,
+        bit_depth: 8,
+        bpp_numerator: 8,
+        ..Default::default()
+    }
+}
+fn cells(suite: &str) -> Vec<Cell> {
+    let mut out = Vec::new();
+    let mut add = |name: String, cfg: EncoderConfig, content: u32| {
+        out.push(Cell {
+            name,
+            cfg,
+            content,
+            pad: 7,
+        })
+    };
+    match suite {
+        "smoke" => {
+            for v in 0..=2 {
+                for content in 0..4 {
+                    let mut c = base();
+                    c.decom_v = v;
+                    add(format!("v{v}-content{content}"), c, content);
+                }
+            }
+            for (name, f) in [
+                ("420", ColourFormat::Yuv420),
+                ("422", ColourFormat::Yuv422),
+                ("rgb-rct", ColourFormat::Rgb),
+                ("four", ColourFormat::FourComponents),
+                ("422a", ColourFormat::Yuv422Alpha),
+                ("packed", ColourFormat::PackedYuv444OrRgb),
+            ] {
+                let mut c = base();
+                c.format = f;
+                c.color_transform = f == ColourFormat::Rgb;
+                add(name.into(), c, 1);
+            }
+            for depth in [10, 12, 14] {
+                let mut c = base();
+                c.bit_depth = depth;
+                add(format!("depth{depth}"), c, 1);
+            }
+            for rc in [
+                RateControl::PerPrecinct,
+                RateControl::PerSlice,
+                RateControl::PerSliceMaxRate,
+            ] {
+                let mut c = base();
+                c.rate_control = rc;
+                add(format!("rc{rc:?}"), c, 1);
+            }
+            for signs in [SignHandling::Fast, SignHandling::Full] {
+                let mut c = base();
+                c.signs = signs;
+                add(format!("signs{signs:?}"), c, 1);
+            }
+            for vp in [
+                VerticalPrediction::ZeroResidual,
+                VerticalPrediction::ZeroCoefficients,
+            ] {
+                let mut c = base();
+                c.vertical_prediction = vp;
+                add(format!("vpred{vp:?}"), c, 1);
+            }
+            for (name, change) in [
+                ("uniform", 0),
+                ("raw-off", 1),
+                ("cap", 2),
+                ("lossless", 3),
+                ("lowcpu", 4),
+                ("msb", 5),
+                ("packet", 6),
+                ("odd", 7),
+                ("tiny", 8),
+                ("short-slice", 9),
+            ] {
+                let mut c = base();
+                match change {
+                    0 => c.quantization = QuantType::Uniform,
+                    1 => c.raw_mode_disabled = true,
+                    2 => {
+                        c.raw_mode_disabled = true;
+                        c.cap_compat = true;
+                    }
+                    3 => c.lossless = true,
+                    4 => c.cpu_profile = CpuProfile::LowCpu,
+                    5 => {
+                        c.bit_depth = 12;
+                        c.msb_aligned = true;
+                    }
+                    6 => c.slice_packetization = true,
+                    7 => {
+                        c.width = 131;
+                        c.height = 35;
+                    }
+                    8 => {
+                        c.width = 5;
+                        c.height = 3;
+                        c.decom_h = 1;
+                        c.decom_v = 1;
+                        c.bpp_numerator = 128;
+                    }
+                    _ => c.slice_height = 4,
+                }
+                add(name.into(), c, 1);
+            }
+        }
+        "matrix" => {
+            for f in [
+                ColourFormat::Yuv420,
+                ColourFormat::Yuv422,
+                ColourFormat::Yuv444,
+                ColourFormat::Rgb,
+                ColourFormat::FourComponents,
+                ColourFormat::Yuv422Alpha,
+                ColourFormat::PackedYuv444OrRgb,
+            ] {
+                for depth in [8, 10, 12, 14] {
+                    for v in 0..=2 {
+                        for h in 1..=5 {
+                            for content in 0..4 {
+                                let mut c = base();
+                                c.format = f;
+                                c.color_transform = f == ColourFormat::Rgb;
+                                c.bit_depth = depth;
+                                c.decom_v = v;
+                                c.decom_h = h;
+                                c.width = 128;
+                                c.height = 36;
+                                add(format!("{f:?}-d{depth}-v{v}h{h}-c{content}"), c, content);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        "knobs" => {
+            for rc in [
+                RateControl::PerPrecinct,
+                RateControl::PerPrecinctMovePadding,
+                RateControl::PerSlice,
+                RateControl::PerSliceMaxRate,
+            ] {
+                for signs in [SignHandling::Off, SignHandling::Fast, SignHandling::Full] {
+                    for vp in [
+                        VerticalPrediction::Disabled,
+                        VerticalPrediction::ZeroResidual,
+                        VerticalPrediction::ZeroCoefficients,
+                    ] {
+                        for sig in [false, true] {
+                            for raw in [false, true] {
+                                for quant in [QuantType::Deadzone, QuantType::Uniform] {
+                                    for bpp in [2, 4, 8, 16, 32] {
+                                        let mut c = base();
+                                        c.rate_control = rc;
+                                        c.signs = signs;
+                                        c.vertical_prediction = vp;
+                                        c.significance = sig;
+                                        c.raw_mode_disabled = raw;
+                                        c.quantization = quant;
+                                        c.bpp_numerator = bpp;
+                                        add(
+                                            format!(
+                                                "{rc:?}-{signs:?}-{vp:?}-sig{sig}-raw{raw}-{quant:?}-bpp{bpp}"
+                                            ),
+                                            c,
+                                            1,
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        _ => panic!("unknown suite {suite}; use smoke, matrix or knobs"),
+    }
+    out
+}
+fn input(cell: &Cell) -> ([Vec<u16>; 4], [Vec<u8>; 4], [Vec<u8>; 4], [usize; 4]) {
+    let c = &cell.cfg;
+    let packed = c.format == ColourFormat::PackedYuv444OrRgb;
+    let count = if packed {
+        1
+    } else if matches!(
+        c.format,
+        ColourFormat::FourComponents | ColourFormat::Rgba | ColourFormat::Yuv422Alpha
+    ) {
+        4
+    } else {
+        3
+    };
+    let mut words: [Vec<u16>; 4] = Default::default();
+    let mut bytes: [Vec<u8>; 4] = Default::default();
+    let mut raw: [Vec<u8>; 4] = Default::default();
+    let mut strides = [0; 4];
+    let mut state = 0x12345678u32;
+    for p in 0..count {
+        let sx = if p == 1 || p == 2 {
+            if matches!(
+                c.format,
+                ColourFormat::Yuv420 | ColourFormat::Yuv422 | ColourFormat::Yuv422Alpha
+            ) {
+                2
+            } else {
+                1
+            }
+        } else {
+            1
+        };
+        let sy = if (p == 1 || p == 2) && c.format == ColourFormat::Yuv420 {
+            2
+        } else {
+            1
+        };
+        let w = c.width as usize / sx * if packed { 3 } else { 1 };
+        let h = c.height as usize / sy;
+        let stride = w + cell.pad;
+        strides[p] = stride;
+        words[p] = vec![0xa5a5; stride * h];
+        bytes[p] = vec![0xa5; stride * h];
+        for y in 0..h {
+            for x in 0..w {
+                state ^= state << 13;
+                state ^= state >> 17;
+                state ^= state << 5;
+                let max = (1u32 << c.bit_depth) - 1;
+                let value = match cell.content {
+                    0 => max / 2,
+                    1 => state & max,
+                    2 => ((x * 3 + y * 7 + p * 11) as u32) & max,
+                    _ => {
+                        if x < w / 2 {
+                            0
+                        } else {
+                            max
+                        }
+                    }
+                } as u16;
+                words[p][y * stride + x] = value
+                    << if c.msb_aligned && c.bit_depth > 8 {
+                        16 - c.bit_depth
+                    } else {
+                        0
+                    };
+                bytes[p][y * stride + x] = value as u8;
+            }
+        }
+        raw[p] = if c.bit_depth <= 8 {
+            bytes[p].clone()
+        } else {
+            words[p].iter().flat_map(|x| x.to_ne_bytes()).collect()
+        };
+    }
+    (words, bytes, raw, strides)
+}
+fn rust_decode(
+    stream: &[u8],
+    proxy: ProxyMode,
+    msb: bool,
+    pad: usize,
+) -> Result<[Vec<u8>; 4], Error> {
+    let mut d = Decoder::new(
+        stream,
+        DecoderConfig {
+            proxy,
+            msb_aligned: msb,
+            threads: 1,
+        },
+    )?;
+    let l = d.layout();
+    if l.bit_depth <= 8 {
+        let mut p: [Vec<u8>; 4] = core::array::from_fn(|c| {
+            vec![0xa5; (l.planes[c].width as usize + pad) * l.planes[c].height as usize]
+        });
+        let strides = l.planes.map(|p| p.width as usize + pad);
+        let views = p.each_mut().map(|v| v.as_mut_slice());
+        let [a, b, c, e] = views;
+        d.decode(
+            stream,
+            PlanesMut::U8([
+                (a, strides[0]),
+                (b, strides[1]),
+                (c, strides[2]),
+                (e, strides[3]),
+            ]),
+        )?;
+        Ok(p)
+    } else {
+        let mut p: [Vec<u16>; 4] = core::array::from_fn(|c| {
+            vec![0xa5a5; (l.planes[c].width as usize + pad) * l.planes[c].height as usize]
+        });
+        let strides = l.planes.map(|p| p.width as usize + pad);
+        let [a, b, c, e] = p.each_mut().map(|v| v.as_mut_slice());
+        d.decode(
+            stream,
+            PlanesMut::U16([
+                (a, strides[0]),
+                (b, strides[1]),
+                (c, strides[2]),
+                (e, strides[3]),
+            ]),
+        )?;
+        Ok(p.map(|p| p.iter().flat_map(|x| x.to_ne_bytes()).collect()))
+    }
+}
+fn run(cell: &Cell) -> Result<(), String> {
+    let c = &cell.cfg;
+    let (words, bytes, raw, strides) = input(cell);
+    let expected = zenjpegxs_cref::encode(&c_config(c, false, 1), &raw, strides.map(|v| v as u32));
+    let mut enc = match Encoder::new(c.clone()) {
+        Ok(e) => e,
+        Err(e) => {
+            return if expected.is_err() {
+                Ok(())
+            } else {
+                Err(format!("Rust init {e}, C accepted"))
+            };
+        }
+    };
+    let src = if c.bit_depth <= 8 {
+        PlanesRef::U8(core::array::from_fn(|p| (bytes[p].as_slice(), strides[p])))
+    } else {
+        PlanesRef::U16(core::array::from_fn(|p| (words[p].as_slice(), strides[p])))
+    };
+    let actual = enc.encode(src);
+    let (actual, expected) = match (actual, expected) {
+        (Err(_), Err(_)) => return Ok(()),
+        (Err(e), Ok(_)) => return Err(format!("Rust encode {e}, C accepted")),
+        (Ok(_), Err(e)) => return Err(format!("C encode error {e:x}, Rust accepted")),
+        (Ok(a), Ok(b)) => (a, b),
+    };
+    if actual.data != expected {
+        let i = actual
+            .data
+            .iter()
+            .zip(&expected)
+            .position(|(a, b)| a != b)
+            .unwrap_or(actual.data.len().min(expected.len()));
+        return Err(format!(
+            "encoder first byte {i}, Rust len {} C len {}, Rust {:?} C {:?}",
+            actual.data.len(),
+            expected.len(),
+            actual.data.get(i),
+            expected.get(i)
+        ));
+    }
+    let all = zenjpegxs_cref::encode(&c_config(c, true, 8), &raw, strides.map(|v| v as u32))
+        .map_err(|e| format!("C ALL encode {e:x}"))?;
+    if all != expected {
+        return Err("C CPU/thread disagreement".into());
+    }
+    for (proxy, proxy_id) in [
+        (ProxyMode::Full, 0),
+        (ProxyMode::Half, 1),
+        (ProxyMode::Quarter, 2),
+    ] {
+        if proxy_id > c.decom_v as u32
+            || (c.format == ColourFormat::Yuv420 && proxy_id > c.decom_v.saturating_sub(1) as u32)
+        {
+            continue;
+        }
+        for msb in [false, true] {
+            let c_pixels =
+                zenjpegxs_cref::decode(&expected, 1, false, proxy_id, msb, cell.pad as u32)
+                    .map_err(|e| format!("C decode {e:x}"))?;
+            let all_pixels =
+                zenjpegxs_cref::decode(&actual.data, 8, true, proxy_id, msb, cell.pad as u32)
+                    .map_err(|e| format!("C ALL read Rust {e:x}"))?;
+            if all_pixels.planes != c_pixels.planes {
+                return Err(format!(
+                    "C decoder CPU/thread disagreement proxy={proxy_id} msb={msb}"
+                ));
+            }
+            let ours = std::panic::catch_unwind(|| rust_decode(&expected, proxy, msb, cell.pad))
+                .map_err(|_| format!("Rust decoder panic proxy={proxy_id} msb={msb}"))?
+                .map_err(|e| format!("Rust decode {e} proxy={proxy_id} msb={msb}"))?;
+            for p in 0..c_pixels.count {
+                if ours[p] != c_pixels.planes[p] {
+                    let i = ours[p]
+                        .iter()
+                        .zip(&c_pixels.planes[p])
+                        .position(|(a, b)| a != b)
+                        .unwrap_or(ours[p].len().min(c_pixels.planes[p].len()));
+                    return Err(format!(
+                        "decoder proxy={proxy_id} msb={msb} plane={p} first byte={i} Rust {:?} C {:?}",
+                        ours[p].get(i),
+                        c_pixels.planes[p].get(i)
+                    ));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+fn main() {
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    let suite = args.first().map(String::as_str).unwrap_or("smoke");
+    let filter = args.get(1).map(String::as_str).unwrap_or("");
+    let cells: Vec<_> = cells(suite)
+        .into_iter()
+        .filter(|c| c.name.contains(filter))
+        .collect();
+    assert!(!cells.is_empty(), "no cells selected");
+    let mut passed = 0;
+    let total = cells.len();
+    for cell in cells {
+        let name = cell.name.clone();
+        match std::panic::catch_unwind(|| run(&cell)) {
+            Ok(Ok(())) => {
+                passed += 1;
+                println!("PASS {name}");
+            }
+            Ok(Err(e)) => println!("FAIL {name}: {e}"),
+            Err(_) => println!("FAIL {name}: Rust panic"),
+        }
+    }
+    println!(
+        "identity cells {passed}/{total} passed (cell includes encoder identity, C tier/thread checks, decoder pixels and strided padding)"
+    );
+    if passed != total {
+        std::process::exit(1);
+    }
+}

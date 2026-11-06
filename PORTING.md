@@ -6,9 +6,9 @@ The product crate forbids unsafe code. `zenjpegxs-cref` is test-only and unpubli
 
 ## Missing verification and implementation
 
-No encoder-byte or decoder-pixel identity cells have run. Compiler acceptance establishes only typing.
+The initial smoke matrix measured 37/38 combined identity cells passing. The 4:2:0 cell has matching encoder bytes and a decoder pixel mismatch. The harness checks C scalar vs all-CPU/many-thread results and strided output padding.
 Parallel execution, exact LowCpu buffer scheduling, and the cached RCT prepass remain to be completed.
-The differential oracle, broad parameter matrix, hand-built Star-Tetrix/NLT/Sd/multi-column streams,
+The C oracle is built with Release/NDEBUG, JPEGXS_LTO=OFF (GCC LTO objects are not readable by the Rust linker). All 686 reference blobs were verified against the pinned Git tree. The broad parameter matrix, hand-built Star-Tetrix/NLT/Sd/multi-column streams,
 corrupted-stream fuzzing and tier parity are required gates. SWE-2 tuning starts after the harness
 can report reproducible first divergence. No threshold or established expectation may be loosened.
 
@@ -62,5 +62,5 @@ Whole-frame colour transforms and non-Cpih Sd components follow their distinct C
 
 ## Commands and evidence
 
-`just check`, `just fmt`, `just clippy`. Test/oracle commands will be added with the harness.
+`just check`, `just fmt`, `just clippy`. `just identity smoke`, `just identity matrix`, `just identity knobs`, `just verify-reference`.
 Initial `cargo check --workspace` passed on 2026-11-06; no identity claim is made.

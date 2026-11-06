@@ -12,5 +12,5 @@ Do not weaken an existing gate to make the port pass. Enumerate missing coverage
 
 Initial translation compiles but has no differential evidence yet. Required work remains:
 parallel slice execution, precise LowCpu temporary scheduling, the cached 13-line RCT prepass,
-C FFI oracle and whole-frame identity matrix, special hand-built decoder streams, corrupted-stream fuzzing,
+special hand-built decoder streams, corrupted-stream fuzzing,
 and SIMD tier parity. Inspect current source and measured test output before editing this list.
