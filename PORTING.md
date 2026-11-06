@@ -113,3 +113,8 @@ SDE was obtained from [Intel's official download page](https://www.intel.com/con
 archive SHA256 `94e97d623fec54385686e1e7ba65ebc9941748c05ee451423948334892bf2b50`.
 `just sde /path/to/sde64` reproduces the gate. `just wasm-simd` builds with
 `-C target-feature=+simd128` and passes 38/38 real-C fixture cells under Wasmtime.
+
+The C oracle allocates decode planes using `decoder_init` geometry. The faster frame scanner
+reports full-size Sd planes even for subsampled components; decoder initialization replaces
+those dimensions with the sampled Pi geometry. Using scan geometry produced a harness stride/size
+difference rather than a product reconstruction difference. Stream length still comes from the scan.

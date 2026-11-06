@@ -39,6 +39,12 @@ int32_t xs_probe(const uint8_t *stream,size_t len,uint32_t proxy,uint32_t *layou
     svt_jpeg_xs_image_config_t config={0};uint32_t size=0;
     int32_t e=svt_jpeg_xs_decoder_get_single_frame_size_with_proxy(stream,len,&config,&size,1,(proxy_mode_t)proxy);
     if(e)return e;
+    /* The fast scan reports full-size Sd components, while decoder_init returns
+       the actual sampled Pi dimensions used by reconstruction. Allocate from init. */
+    svt_jpeg_xs_decoder_api_t api={0};api.threads_num=1;api.use_cpu_flags=CPU_FLAGS_C;
+    api.proxy_mode=(proxy_mode_t)proxy;
+    e=svt_jpeg_xs_decoder_init(0,10,&api,stream,len,&config);if(e)return e;
+    svt_jpeg_xs_decoder_close(&api);
     layout[0]=config.width;layout[1]=config.height;layout[2]=config.bit_depth;layout[3]=config.format;layout[4]=config.components_num;layout[5]=size;
     for(int c=0;c<4;c++){layout[6+c*3]=config.components[c].width;layout[7+c*3]=config.components[c].height;layout[8+c*3]=config.components[c].byte_size;}
     return 0;
