@@ -1,6 +1,6 @@
 //! EncHandle.c, PackStageProcess.c and FinalStageProcess.c.
 use crate::{
-    dwt::DwtContext,
+    dwt::{DwtContext, LowCpuContext},
     error::{Error, Result},
     header::{self, HeaderConst, HeaderDynamic},
     pi::*,
@@ -88,6 +88,7 @@ pub struct Encoder {
     layout: ImageLayout,
     contexts: Vec<DwtContext>,
     frame_tag: u64,
+    low_cpu: Vec<LowCpuContext>,
 }
 fn worst_case(pi: &Pi, raw: bool) -> u64 {
     let gc = if raw { 4 } else { 16 };
@@ -310,6 +311,7 @@ impl Encoder {
             layout,
             contexts: Vec::new(),
             frame_tag: 0,
+            low_cpu: Vec::new(),
         })
     }
     /// Required input geometry.
@@ -359,7 +361,9 @@ impl Encoder {
         for ctx in &mut contexts {
             ctx.begin_frame(self.frame_tag);
         }
-        let result = self.encode_workers(input, &mut contexts[..workers]);
+        let mut low_cpu = core::mem::take(&mut self.low_cpu);
+        let result = self.encode_workers(input, &mut contexts[..workers], &mut low_cpu);
+        self.low_cpu = low_cpu;
         self.contexts = contexts;
         result
     }
@@ -367,25 +371,32 @@ impl Encoder {
         &self,
         input: PlanesRef<'_>,
         contexts: &mut [DwtContext],
+        low_cpu: &mut Vec<LowCpuContext>,
     ) -> Result<EncodedFrame> {
         let mut data = zeros(self.dynamic.lcod as usize)?;
         data[..self.header.len()].copy_from_slice(&self.header);
         let mut all = Vec::new();
         if self.config.cpu_profile == CpuProfile::LowCpu {
+            while low_cpu.len() < self.pi.comps_num as usize {
+                low_cpu.push(LowCpuContext::new(&self.pi)?);
+            }
             for idx in 0..self.pi.precincts_line_num as usize {
-                let mut p = Precinct::new(&self.pi, idx);
-                contexts[0].calculate(
-                    &self.pi,
-                    &self.pe,
-                    &self.config,
-                    &input,
-                    idx,
-                    idx == 0,
-                    self.dynamic.bw,
-                    self.dynamic.fq,
-                    &mut p,
-                )?;
-                all.push(p);
+                all.push(Precinct::new(&self.pi, idx));
+            }
+            for c in 0..self.pi.comps_num as usize {
+                for (idx, p) in all.iter_mut().enumerate() {
+                    low_cpu[c].calculate(
+                        &self.pi,
+                        &self.pe,
+                        &self.config,
+                        &input,
+                        c,
+                        idx,
+                        self.dynamic.bw,
+                        self.dynamic.fq,
+                        p,
+                    )?;
+                }
             }
         }
         struct Job<'a> {

@@ -10,10 +10,11 @@ Do not weaken an existing gate to make the port pass. Enumerate missing coverage
 
 ## Known Bugs / incomplete translation
 
-Ordinary smoke (38/38), matrix (1488/1488), knobs (1440/1440), geometry (728/728),
+Ordinary smoke (38/38), matrix (1488/1488), knobs (1404/1404), geometry (728/728),
 lossless (816/816), and expanded CPU profiles (1728/1728) pass their enumerated identity gates.
 Configuration rejections are counted separately. The profile gate includes Rust decoder workers 1/4.
 Encoder and decoder use scoped workers; WASI runtime fixtures pass 38/38. Bounded corruption and
-x86 dispatch gates pass. Native ARM execution, special NLT/Star-Tetrix/Sd/multi-column streams,
-and the LowCpu temporary scheduling audit remain required. Inspect source and current results
+x86 dispatch gates pass. Native ARM matrix (1488/1488) and kernel dispatch gates pass. LowCpu scratch layout now
+follows C component-worker V1/V2 offsets and rotations, with changed/repeated frame checks.
+Special NLT/Star-Tetrix/Sd/multi-column stream gates remain required. Inspect source and current results
 before updating this list.

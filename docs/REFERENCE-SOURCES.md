@@ -15,7 +15,7 @@ C-specific asynchronous queues, allocation and logging ABIs are replaced by the 
 | `Source/App/SampleDecoder/main.c` | — | Upstream application/test/third-party build support; not part of product library port |
 | `Source/App/SampleEncoder/main.c` | — | Upstream application/test/third-party build support; not part of product library port |
 | `Source/Lib/Common/ASM_AVX2/empty.c` | — | Build placeholder or assembler support; no codec behavior to port |
-| `Source/Lib/Common/ASM_SSE2/PictureOperators_SSE2.asm` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 C-tier/frame gate passes, NEON pending |
+| `Source/Lib/Common/ASM_SSE2/PictureOperators_SSE2.asm` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 and native ARM C-tier/frame gates pass |
 | `Source/Lib/Common/ASM_SSE2/empty.c` | — | Build placeholder or assembler support; no codec behavior to port |
 | `Source/Lib/Common/ASM_SSE2/x64inc.asm` | — | Build placeholder or assembler support; no codec behavior to port |
 | `Source/Lib/Common/Codec/EncDec.c` | pi | Truncation and coding constants |
@@ -28,19 +28,19 @@ C-specific asynchronous queues, allocation and logging ABIs are replaced by the 
 | `Source/Lib/Common/Codec/Threads/SvtThreads.c` | std::thread | C thread ABI replaced by scoped workers |
 | `Source/Lib/Common/Codec/Threads/SystemResourceManager.c` | encoder / decoder | C queue ABI replaced by synchronous frame ownership |
 | `Source/Lib/Common/Codec/common_dsp_rtcd.c` | kernels | C global dispatch replaced by attune runtime selection |
-| `Source/Lib/Decoder/ASM_AVX2/Dwt53Decoder_AVX2.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 C-tier/frame gate passes, NEON pending |
-| `Source/Lib/Decoder/ASM_AVX2/Mct_avx2.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 C-tier/frame gate passes, NEON pending |
-| `Source/Lib/Decoder/ASM_AVX2/NltDec_AVX2.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 C-tier/frame gate passes, NEON pending |
-| `Source/Lib/Decoder/ASM_AVX2/UnPack_avx2.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 C-tier/frame gate passes, NEON pending |
-| `Source/Lib/Decoder/ASM_AVX512/Dequant_avx512.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 C-tier/frame gate passes, NEON pending |
-| `Source/Lib/Decoder/ASM_AVX512/Mct_avx512.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 C-tier/frame gate passes, NEON pending |
-| `Source/Lib/Decoder/ASM_AVX512/NltDec_avx512.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 C-tier/frame gate passes, NEON pending |
-| `Source/Lib/Decoder/ASM_AVX512/UnPack_avx512.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 C-tier/frame gate passes, NEON pending |
-| `Source/Lib/Decoder/ASM_AVX512/idwt-avx512.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 C-tier/frame gate passes, NEON pending |
-| `Source/Lib/Decoder/ASM_NEON/Dequant_neon.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 C-tier/frame gate passes, NEON pending |
-| `Source/Lib/Decoder/ASM_NEON/Idwt_neon.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 C-tier/frame gate passes, NEON pending |
-| `Source/Lib/Decoder/ASM_NEON/UnPack_neon.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 C-tier/frame gate passes, NEON pending |
-| `Source/Lib/Decoder/ASM_SSE4_1/Dequant_SSE4.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 C-tier/frame gate passes, NEON pending |
+| `Source/Lib/Decoder/ASM_AVX2/Dwt53Decoder_AVX2.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 and native ARM C-tier/frame gates pass |
+| `Source/Lib/Decoder/ASM_AVX2/Mct_avx2.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 and native ARM C-tier/frame gates pass |
+| `Source/Lib/Decoder/ASM_AVX2/NltDec_AVX2.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 and native ARM C-tier/frame gates pass |
+| `Source/Lib/Decoder/ASM_AVX2/UnPack_avx2.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 and native ARM C-tier/frame gates pass |
+| `Source/Lib/Decoder/ASM_AVX512/Dequant_avx512.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 and native ARM C-tier/frame gates pass |
+| `Source/Lib/Decoder/ASM_AVX512/Mct_avx512.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 and native ARM C-tier/frame gates pass |
+| `Source/Lib/Decoder/ASM_AVX512/NltDec_avx512.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 and native ARM C-tier/frame gates pass |
+| `Source/Lib/Decoder/ASM_AVX512/UnPack_avx512.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 and native ARM C-tier/frame gates pass |
+| `Source/Lib/Decoder/ASM_AVX512/idwt-avx512.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 and native ARM C-tier/frame gates pass |
+| `Source/Lib/Decoder/ASM_NEON/Dequant_neon.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 and native ARM C-tier/frame gates pass |
+| `Source/Lib/Decoder/ASM_NEON/Idwt_neon.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 and native ARM C-tier/frame gates pass |
+| `Source/Lib/Decoder/ASM_NEON/UnPack_neon.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 and native ARM C-tier/frame gates pass |
+| `Source/Lib/Decoder/ASM_SSE4_1/Dequant_SSE4.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 and native ARM C-tier/frame gates pass |
 | `Source/Lib/Decoder/Codec/BitstreamReader.c` | reader | Translated bit/nibble readers |
 | `Source/Lib/Decoder/Codec/DecHandle.c` | decoder | Configuration and lifetime translated; C queue ABI omitted |
 | `Source/Lib/Decoder/Codec/DecThreadFinal.c` | decoder | Overlap/final reconstruction order translated |
@@ -58,29 +58,29 @@ C-specific asynchronous queues, allocation and logging ABIs are replaced by the 
 | `Source/Lib/Decoder/Codec/Precinct.c` | unpack | Owned coefficient/GCLI rings |
 | `Source/Lib/Decoder/Codec/UnpackShared.c` | unpack | Scalar unary decoding; unused C placeholder omitted |
 | `Source/Lib/Decoder/Codec/decoder_dsp_rtcd.c` | kernels | C global dispatch replaced by attune runtime selection |
-| `Source/Lib/Encoder/ASM_AVX2/Dwt_AVX2.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 C-tier/frame gate passes, NEON pending |
-| `Source/Lib/Encoder/ASM_AVX2/NltEnc_avx2.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 C-tier/frame gate passes, NEON pending |
-| `Source/Lib/Encoder/ASM_AVX2/Pack_avx2.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 C-tier/frame gate passes, NEON pending |
-| `Source/Lib/Encoder/ASM_AVX2/Quant_avx2.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 C-tier/frame gate passes, NEON pending |
-| `Source/Lib/Encoder/ASM_AVX2/RateControl_avx2.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 C-tier/frame gate passes, NEON pending |
-| `Source/Lib/Encoder/ASM_AVX512/Enc_avx512.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 C-tier/frame gate passes, NEON pending |
-| `Source/Lib/Encoder/ASM_AVX512/Pack_avx512.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 C-tier/frame gate passes, NEON pending |
-| `Source/Lib/Encoder/ASM_AVX512/Quant_avx512.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 C-tier/frame gate passes, NEON pending |
-| `Source/Lib/Encoder/ASM_NEON/Dwt_neon.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 C-tier/frame gate passes, NEON pending |
-| `Source/Lib/Encoder/ASM_NEON/GcStage_neon.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 C-tier/frame gate passes, NEON pending |
-| `Source/Lib/Encoder/ASM_NEON/NltEnc_neon.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 C-tier/frame gate passes, NEON pending |
-| `Source/Lib/Encoder/ASM_NEON/Pack_neon.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 C-tier/frame gate passes, NEON pending |
-| `Source/Lib/Encoder/ASM_NEON/Quant_neon.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 C-tier/frame gate passes, NEON pending |
-| `Source/Lib/Encoder/ASM_NEON/RateControl_neon.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 C-tier/frame gate passes, NEON pending |
-| `Source/Lib/Encoder/ASM_SSE2/ASM_SSE2.asm` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 C-tier/frame gate passes, NEON pending |
+| `Source/Lib/Encoder/ASM_AVX2/Dwt_AVX2.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 and native ARM C-tier/frame gates pass |
+| `Source/Lib/Encoder/ASM_AVX2/NltEnc_avx2.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 and native ARM C-tier/frame gates pass |
+| `Source/Lib/Encoder/ASM_AVX2/Pack_avx2.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 and native ARM C-tier/frame gates pass |
+| `Source/Lib/Encoder/ASM_AVX2/Quant_avx2.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 and native ARM C-tier/frame gates pass |
+| `Source/Lib/Encoder/ASM_AVX2/RateControl_avx2.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 and native ARM C-tier/frame gates pass |
+| `Source/Lib/Encoder/ASM_AVX512/Enc_avx512.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 and native ARM C-tier/frame gates pass |
+| `Source/Lib/Encoder/ASM_AVX512/Pack_avx512.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 and native ARM C-tier/frame gates pass |
+| `Source/Lib/Encoder/ASM_AVX512/Quant_avx512.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 and native ARM C-tier/frame gates pass |
+| `Source/Lib/Encoder/ASM_NEON/Dwt_neon.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 and native ARM C-tier/frame gates pass |
+| `Source/Lib/Encoder/ASM_NEON/GcStage_neon.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 and native ARM C-tier/frame gates pass |
+| `Source/Lib/Encoder/ASM_NEON/NltEnc_neon.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 and native ARM C-tier/frame gates pass |
+| `Source/Lib/Encoder/ASM_NEON/Pack_neon.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 and native ARM C-tier/frame gates pass |
+| `Source/Lib/Encoder/ASM_NEON/Quant_neon.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 and native ARM C-tier/frame gates pass |
+| `Source/Lib/Encoder/ASM_NEON/RateControl_neon.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 and native ARM C-tier/frame gates pass |
+| `Source/Lib/Encoder/ASM_SSE2/ASM_SSE2.asm` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 and native ARM C-tier/frame gates pass |
 | `Source/Lib/Encoder/ASM_SSE2/empty.c` | — | Build placeholder or assembler support; no codec behavior to port |
-| `Source/Lib/Encoder/ASM_SSE4_1/Quant_sse4_1.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 C-tier/frame gate passes, NEON pending |
-| `Source/Lib/Encoder/ASM_SSE4_1/group_coding_sse4_1.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 C-tier/frame gate passes, NEON pending |
+| `Source/Lib/Encoder/ASM_SSE4_1/Quant_sse4_1.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 and native ARM C-tier/frame gates pass |
+| `Source/Lib/Encoder/ASM_SSE4_1/group_coding_sse4_1.c` | kernels / scalar entropy loops | ISA implementation replaced by attune/magetypes or scalar equivalent; x86 and native ARM C-tier/frame gates pass |
 | `Source/Lib/Encoder/Codec/BinarySearch.c` | binary_search | Release binary search translated |
 | `Source/Lib/Encoder/Codec/BitstreamWriter.c` | writer | Translated bounded writers |
 | `Source/Lib/Encoder/Codec/Dwt.c` | dwt / kernels | Lifting with explicit C temporary offsets |
 | `Source/Lib/Encoder/Codec/DwtInput.c` | dwt | Packed/planar/MSB scaling and 13-row RCT ring |
-| `Source/Lib/Encoder/Codec/DwtStageProcess.c` | dwt / encoder | LowCpu frame scheduling via precinct transforms; scheduling audit pending |
+| `Source/Lib/Encoder/Codec/DwtStageProcess.c` | dwt / encoder | LowCpu V1/V2 dedicated component arena and C rotation/offsets; profile/reuse gate passes |
 | `Source/Lib/Encoder/Codec/EncHandle.c` | encoder | Configuration validation and slice budgets |
 | `Source/Lib/Encoder/Codec/FinalStageProcess.c` | encoder | Lossless compaction, EOC, Lcod patch |
 | `Source/Lib/Encoder/Codec/GcStageProcess.c` | dwt | GCLI/significance and low-latency transforms |

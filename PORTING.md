@@ -6,8 +6,7 @@ The product crate forbids unsafe code. `zenjpegxs-cref` is test-only and unpubli
 
 ## Missing verification and implementation
 
-Special hand-built Star-Tetrix/NLT/Sd/multi-column streams, native ARM execution, and an audit of
-LowCpu temporary scheduling remain required. Ordinary 4:2:0 decoding is fixed: WGT entries are
+Special hand-built Star-Tetrix/NLT/Sd/multi-column stream gates remain in progress. Ordinary 4:2:0 decoding is fixed: WGT entries are
 compacted over existing bands, whereas the internal global-band table contains holes.
 Encoder slices run in scoped workers over disjoint fixed output windows with persistent DWT contexts.
 Decoder unpacking runs over disjoint coefficient chunks, then independent components reconstruct
@@ -44,7 +43,7 @@ not differential-gated.
 | Encoder/Codec/RateControl.c, BinarySearch.c | rc, binary_search | Release search/cache traversal translated; direct cost sums replace LUT acceleration |
 | Encoder/Codec/Dwt.c, DwtInput.c, NltEnc.c, MctEnc.c | dwt, kernels | Precinct transforms translated; 13-line RCT ring implemented |
 | Encoder/Codec/GcStageProcess.c | dwt | Scaling, transforms and GCLI/significance translated; buffer flow needs differential evidence |
-| Encoder/Codec/DwtStageProcess.c | encoder, dwt | Whole-frame scheduling present; geometry/slice suite passes both profiles, exact temporary-layout audit remains |
+| Encoder/Codec/DwtStageProcess.c | encoder, dwt | Dedicated persistent component arenas retain C V1 three-row rotation and V2 scratch offsets/swaps; profile/reuse gate passes |
 | Encoder/Codec/Quant.c, QuantStageProcess.c | quant, pack | Translated |
 | Encoder/Codec/PackPrecinct.c, PackIn.c, PackOut.c | pack, encoder | Translated |
 | Encoder/Codec/PackStageProcess.c, PreRcStageProcess.c | encoder, rc | Rate allocation/packing translated; encoder scoped slice workers implemented |
@@ -75,10 +74,11 @@ Whole-frame colour transforms and non-Cpih Sd components follow their distinct C
 - Smoke: 38/38.
 - Format/depth/rate matrix: 1488/1488; 192 agreeing rejections out of 1680 selected configurations.
 - Expanded CPU profiles: 1728/1728; 576 agreeing rejections out of 2304 selected configurations.
-- Entropy/rate-control knobs: 1440/1440.
+- Entropy/rate-control knobs: 1404/1404; 36 agreeing rejections out of 1440 selected configurations.
 - Geometry/slice/profile: 728/728 identity cells; 352 agreeing configuration rejections, reported separately.
 - Lossless: 816/816 identity cells; 192 agreeing configuration rejections, reported separately.
 
+The profile gate also reuses an encoder across changed content and a repeated original frame.
 Geometry and lossless runs compare Rust threads 1 and 4 and C scalar/one-thread vs all-CPU/eight-thread outputs.
 Logs are produced by the just recipes. Counts describe these enumerated suites only, not every supported stream.
 
@@ -86,7 +86,11 @@ Kernel oracle gate: `just test` enables AVX-512 generation and uses archmage's p
 permutation guard. On the initial x86 host it ran eight effective token permutations. Horizontal
 DWT/IDWT, inverse vertical branches, forward predictors/updates, scaling, sign conversion, RCT and
 quantization/dequantization match the actual exported C scalar symbols over the enumerated domains.
-Native NEON execution remains required; x86 permutation counts do not prove it.
+Native aarch64 execution also passes the real-C kernel gate (nine effective token permutations)
+and 1488/1488 frame matrix cells, with 192 agreeing rejections. This ARM run used source
+`1bb889fd`, Rust 1.97.1; the x86 checks use Rust 1.99.1. The ARM wrapper reported
+`rc=0 133s | peak-RSS 0.30GiB | min-avail 29464MiB | peak-load 2.64`.
+Full logs are preserved externally; no cross-machine performance comparison is implied.
 
 Bounded corruption gate (`just corruption`): initial synthetic seed passed 4096/4096 payload bit
 mutations, 880/880 single header-bit mutations, and all 4097/4097 truncation positions (including

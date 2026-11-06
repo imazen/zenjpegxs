@@ -533,6 +533,39 @@ fn run(cell: &Cell) -> Result<bool, String> {
             expected.get(i)
         ));
     }
+    // Reuse the encoder for different content, then return to the original frame.
+    // This exercises persistent DWT scratch and RCT frame tags across frame boundaries.
+    let mut varied = cell.clone();
+    varied.content = (cell.content + 1) % 4;
+    let (vwords, vbytes, vraw, vstrides) = input(&varied);
+    let vsrc = if c.bit_depth <= 8 {
+        PlanesRef::U8(core::array::from_fn(|p| {
+            (vbytes[p].as_slice(), vstrides[p])
+        }))
+    } else {
+        PlanesRef::U16(core::array::from_fn(|p| {
+            (vwords[p].as_slice(), vstrides[p])
+        }))
+    };
+    let vexpected =
+        zenjpegxs_cref::encode(&c_config(c, false, 1), &vraw, vstrides.map(|v| v as u32))
+            .map_err(|e| format!("C reused-frame fixture {e:x}"))?;
+    if enc
+        .encode(vsrc)
+        .map_err(|e| format!("Rust reused-frame encode {e}"))?
+        .data
+        != vexpected
+    {
+        return Err("encoder persistent state disagrees on changed frame".into());
+    }
+    if enc
+        .encode(src)
+        .map_err(|e| format!("Rust repeated-frame encode {e}"))?
+        .data
+        != expected
+    {
+        return Err("encoder persistent state disagrees on repeated frame".into());
+    }
     for threads in [1, 4] {
         let mut config = c.clone();
         config.threads = threads;

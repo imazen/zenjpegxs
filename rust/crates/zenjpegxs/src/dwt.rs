@@ -620,30 +620,142 @@ impl DwtContext {
                     core::mem::swap(&mut self.state[c].prev, &mut self.next);
                 }
             }
-            for b in 0..comp.bands_num as usize {
-                let bi = pi.p_info[p.info].b_info[c][b];
-                let width = bi.width as usize;
-                let at = pe.bands[c][b].coeff;
-                for y in 0..bi.height as usize {
-                    let line = &mut p.bands[c][b].lines[y];
-                    line.coeff = out[at + y * width..at + (y + 1) * width].to_vec();
-                    line.gcli = zeros(bi.gcli_width as usize)?;
-                    for (group, data) in line.coeff.chunks(4).enumerate() {
-                        let merged = data.iter().fold(0u16, |a, &b| a | b).wrapping_shl(1);
-                        line.gcli[group] = if merged == 0 {
-                            0
-                        } else {
-                            (15 - merged.leading_zeros()) as u8
-                        };
-                    }
-                    line.sig = line
-                        .gcli
-                        .chunks(8)
-                        .map(|v| v.iter().copied().max().unwrap_or(0))
-                        .collect();
+            Self::store(pi, pe, c, &out, p)?;
+        }
+        Ok(())
+    }
+    fn store(pi: &Pi, pe: &PiEnc, c: usize, out: &[u16], p: &mut Precinct) -> Result<()> {
+        let comp = &pi.components[c];
+        for b in 0..comp.bands_num as usize {
+            let bi = pi.p_info[p.info].b_info[c][b];
+            let width = bi.width as usize;
+            let at = pe.bands[c][b].coeff;
+            for y in 0..bi.height as usize {
+                let line = &mut p.bands[c][b].lines[y];
+                line.coeff = out[at + y * width..at + (y + 1) * width].to_vec();
+                line.gcli = zeros(bi.gcli_width as usize)?;
+                for (group, data) in line.coeff.chunks(4).enumerate() {
+                    let merged = data.iter().fold(0u16, |a, &b| a | b).wrapping_shl(1);
+                    line.gcli[group] = if merged == 0 {
+                        0
+                    } else {
+                        (15 - merged.leading_zeros()) as u8
+                    };
                 }
+                line.sig = line
+                    .gcli
+                    .chunks(8)
+                    .map(|v| v.iter().copied().max().unwrap_or(0))
+                    .collect();
             }
         }
         Ok(())
+    }
+}
+
+/// DwtStageProcess.c: a persistent worker arena, separate from slice-worker state.
+pub(crate) struct LowCpuContext {
+    dwt: DwtContext,
+}
+impl LowCpuContext {
+    pub(crate) fn new(pi: &Pi) -> Result<Self> {
+        let mut dwt = DwtContext::new(pi)?;
+        // The C arena is allocated for the largest component and reused across jobs.
+        dwt.mem = zeros(pi.width as usize * 27 / 2 + 3)?;
+        Ok(Self { dwt })
+    }
+    pub(crate) fn calculate(
+        &mut self,
+        pi: &Pi,
+        pe: &PiEnc,
+        cfg: &EncoderConfig,
+        input: &PlanesRef<'_>,
+        c: usize,
+        idx: usize,
+        bw: u8,
+        fq: u8,
+        p: &mut Precinct,
+    ) -> Result<()> {
+        let d = &mut self.dwt;
+        let comp = &pi.components[c];
+        let w = comp.width as usize;
+        let height = comp.height as usize;
+        let y = idx * comp.precinct_height as usize;
+        let mut out = zeros(pe.coeff_size[c])?;
+        match comp.decom_v {
+            0 => {
+                d.load(0, c, y, pi, cfg, input, bw);
+                d.horizontal_bands(comp, pe, c, 0, &mut out, comp.decom_h as usize, w, w, fq);
+            }
+            1 => {
+                // C line_begin starts at 2, then advances by 2 modulo 3.
+                let begin = (2 + idx * 2) % 3;
+                let l0 = begin * w;
+                let l1 = ((begin + 1) % 3) * w;
+                let l2 = ((begin + 2) % 3) * w;
+                if idx == 0 {
+                    d.load(l0, c, 0, pi, cfg, input, bw);
+                }
+                d.load(l1, c, y + 1, pi, cfg, input, bw);
+                d.load(l2, c, y + 2, pi, cfg, input, bw);
+                let prev = (3 + idx % 2) * w;
+                let next = (4 - idx % 2) * w;
+                d.v1(
+                    comp,
+                    pe,
+                    c,
+                    y,
+                    w,
+                    height,
+                    l0,
+                    l1,
+                    l2,
+                    &mut out,
+                    comp.decom_h as usize,
+                    prev,
+                    next,
+                    5 * w,
+                    fq,
+                );
+            }
+            _ => {
+                let tmp = 5 * w;
+                let on = tmp + 5 * w + 1;
+                let prev_base = on + 3 * w / 2;
+                let next_base = prev_base + w + 1;
+                let (prev, next) = if idx % 2 == 0 {
+                    (prev_base, next_base)
+                } else {
+                    (next_base, prev_base)
+                };
+                // C swaps line_2 and line_6 at the start of every precinct.
+                let (line2, line6) = if idx % 2 == 0 { (4 * w, 0) } else { (0, 4 * w) };
+                if idx == 0 {
+                    d.load(2 * w, c, 0, pi, cfg, input, bw);
+                    d.load(3 * w, c, 1, pi, cfg, input, bw);
+                    d.load(4 * w, c, 2, pi, cfg, input, bw);
+                    d.v2_recalc_zero(w, 2 * w, 3 * w, 4 * w, prev, on, tmp);
+                }
+                for (at, distance) in [(w, 3), (2 * w, 4), (3 * w, 5), (line6, 6)] {
+                    d.load(at, c, y + distance, pi, cfg, input, bw);
+                }
+                d.v2(
+                    comp,
+                    pe,
+                    c,
+                    y,
+                    w,
+                    height,
+                    [line2, w, 2 * w, 3 * w, line6],
+                    &mut out,
+                    prev,
+                    next,
+                    on,
+                    tmp,
+                    fq,
+                );
+            }
+        }
+        DwtContext::store(pi, pe, c, &out, p)
     }
 }
