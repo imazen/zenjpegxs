@@ -102,3 +102,6 @@ disabled. Actual WASI execution under Wasmtime also passes 38/38 exported C-orac
 including encoder bytes, decoder pixels, proxy/MSB modes and strided padding. `just wasm-fixtures`
 exports the native-C fixtures to external storage; `just wasm-gate` builds and runs the standalone
 runner without linking the native oracle into WASM.
+
+Linear output scaling uses dispatched kernels with C's i32 offset addition followed by i64
+rounding. The C-kernel gate includes i32 boundary values to distinguish those two widths.

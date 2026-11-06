@@ -385,7 +385,7 @@ pub(crate) fn scale_out_8(
     max: i32,
 ) {
     for (o, &v) in out.iter_mut().zip(input) {
-        let s = v.wrapping_add(add).wrapping_add(round).wrapping_shr(dzeta);
+        let s = ((v.wrapping_add(add) as i64 + round as i64) >> dzeta) as i32;
         *o = s.clamp(0, max) as u8;
     }
 }
@@ -401,7 +401,7 @@ pub(crate) fn scale_out_16(
     msb: u32,
 ) {
     for (o, &v) in out.iter_mut().zip(input) {
-        let s = v.wrapping_add(add).wrapping_add(round).wrapping_shr(dzeta);
+        let s = ((v.wrapping_add(add) as i64 + round as i64) >> dzeta) as i32;
         *o = (s.clamp(0, max) as u16) << msb;
     }
 }
@@ -468,6 +468,18 @@ mod parity {
         let b: Vec<i32> = data.iter().rev().copied().collect();
         let c: Vec<i32> = data.iter().map(|v| v / 3).collect();
         let report = for_each_token_permutation(CompileTimePolicy::Fail, |perm| {
+            let edges = [
+                i32::MIN,
+                i32::MIN + (1 << 19),
+                i32::MAX - (1 << 19),
+                i32::MAX,
+            ];
+            let mut edge8 = [0; 4];
+            scale_out_8(&edges, &mut edge8, 1 << 19, 1 << 11, 12, 255);
+            assert_eq!(edge8.as_slice(), cref::scale_out8(&edges, 20));
+            let mut edge16 = [0; 4];
+            scale_out_16(&edges, &mut edge16, 1 << 19, 1 << 7, 8, 4095, 0);
+            assert_eq!(edge16.as_slice(), cref::scale_out16(&edges, 12, 20, false));
             for n in 2..=257 {
                 let expected = cref::dwt(&data[..n]);
                 let mut lf = vec![0; n.div_ceil(2)];

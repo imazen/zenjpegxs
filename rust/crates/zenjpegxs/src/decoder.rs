@@ -377,6 +377,43 @@ impl Decoder {
         if y >= self.pi.components[c].height as usize {
             return Err(Error::InvalidBitstream);
         }
+        let depth = self.layout.bit_depth;
+        let msb = self.config.msb_aligned && (self.header.cpih == 0 || self.rct_precinct);
+        if d.tnlt == 0 {
+            if depth == 0 || depth > 16 || d.bw >= 31 || d.bw < depth {
+                return Err(Error::InvalidBitstream);
+            }
+            let shift = (d.bw - depth) as u32;
+            let offset = 1 << (d.bw - 1);
+            let round = (1 << shift) >> 1;
+            let max = (1 << depth) - 1;
+            match output {
+                PlanesMut::U8(p) => {
+                    let (data, stride) = &mut p[c];
+                    crate::kernels::scale_out_8(
+                        input,
+                        &mut data[y * *stride..y * *stride + w],
+                        offset,
+                        round,
+                        shift,
+                        max,
+                    );
+                }
+                PlanesMut::U16(p) => {
+                    let (data, stride) = &mut p[c];
+                    crate::kernels::scale_out_16(
+                        input,
+                        &mut data[y * *stride..y * *stride + w],
+                        offset,
+                        round,
+                        shift,
+                        max,
+                        if msb { 16 - depth as u32 } else { 0 },
+                    );
+                }
+            }
+            return Ok(());
+        }
         match output {
             PlanesMut::U8(p) => {
                 let (data, stride) = &mut p[c];
