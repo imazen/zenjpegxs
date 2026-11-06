@@ -1,5 +1,5 @@
 //! Persistent, synchronous frame calls; input preparation and session setup are untimed.
-use std::{ffi::c_void, sync::Arc, time::Duration};
+use std::{cell::RefCell, ffi::c_void, sync::Arc, time::Duration};
 use zenjpegxs::*;
 unsafe extern "C" {
     fn xs_bench_encoder_new(v: *const u32, capacity: *mut u32, error: *mut i32) -> *mut c_void;
@@ -239,6 +239,12 @@ fn main() {
         "preserve previous stream"
     );
     std::fs::write(&a[9], &*stream).unwrap();
+    // Native handles stay on their creating thread; no Send assertion for FFI state.
+    type EncoderSlots = [Option<(CEncoder, Vec<u8>)>; 2];
+    thread_local! {
+        static C_ENCODERS: RefCell<EncoderSlots> = const { RefCell::new([None, None]) };
+        static C_DECODER: RefCell<Option<CDecoder>> = const { RefCell::new(None) };
+    }
     let result = zenbench::run(|suite| {
         suite.group("encode", |g| {
             group(g);
@@ -253,28 +259,37 @@ fn main() {
                         "C/reuse-output"
                     },
                     move |b| {
-                        let mut c = CEncoder::new(&ccfg);
-                        let mut out = vec![0; c.capacity];
-                        let n = c.encode(&input, stride, &mut out);
-                        assert_eq!(&out[..n], &**stream);
-                        if owned {
-                            b.iter(|| {
+                        C_ENCODERS.with_borrow_mut(|slots| {
+                            let (c, out) = slots[usize::from(owned)].get_or_insert_with(|| {
+                                let mut c = CEncoder::new(&ccfg);
                                 let mut out = vec![0; c.capacity];
                                 let n = c.encode(&input, stride, &mut out);
-                                out.truncate(n);
-                                out
+                                assert_eq!(&out[..n], &**stream);
+                                (c, out)
                             });
-                        } else {
-                            b.iter(|| c.encode(&input, stride, &mut out));
-                        }
+                            if owned {
+                                b.iter(|| {
+                                    let mut out = vec![0; c.capacity];
+                                    let n = c.encode(&input, stride, &mut out);
+                                    out.truncate(n);
+                                    out
+                                });
+                            } else {
+                                b.iter(|| c.encode(&input, stride, out));
+                            }
+                        });
                     },
                 );
             }
             let input = input.clone();
             let stream = stream.clone();
+            let mut encoder = None;
             g.bench("Rust/owned-output", move |b| {
-                let mut e = Encoder::new(cfg.clone()).unwrap();
-                assert_eq!(e.encode(src(&input, w)).unwrap().data, &**stream);
+                let e = encoder.get_or_insert_with(|| {
+                    let mut e = Encoder::new(cfg.clone()).unwrap();
+                    assert_eq!(e.encode(src(&input, w)).unwrap().data, &**stream);
+                    e
+                });
                 b.iter(|| e.encode(src(&input, w)).unwrap());
             });
         });
@@ -285,21 +300,32 @@ fn main() {
             let mut blank1 = blank.clone();
             let expected = rp.clone();
             g.bench("C/reuse-output", move |b| {
-                let mut d = CDecoder::new(&stream1, threads as u32);
-                d.decode(&stream1, &mut blank1, stride);
-                assert_eq!(blank1, expected);
-                b.iter(|| d.decode(&stream1, &mut blank1, stride));
+                C_DECODER.with_borrow_mut(|slot| {
+                    let d = slot.get_or_insert_with(|| {
+                        let mut d = CDecoder::new(&stream1, threads as u32);
+                        d.decode(&stream1, &mut blank1, stride);
+                        assert_eq!(blank1, expected);
+                        d
+                    });
+                    b.iter(|| d.decode(&stream1, &mut blank1, stride));
+                });
             });
             let stream = stream.clone();
             let mut out = blank.clone();
+            let mut decoder = None;
             g.bench("Rust/reuse-output", move |b| {
-                let mut d = Decoder::new(&stream, dc).unwrap();
-                decode(&mut d, &stream, &mut out, w);
-                assert_eq!(out, rp);
-                b.iter(|| decode(&mut d, &stream, &mut out, w));
+                let d = decoder.get_or_insert_with(|| {
+                    let mut d = Decoder::new(&stream, dc).unwrap();
+                    decode(&mut d, &stream, &mut out, w);
+                    assert_eq!(out, rp);
+                    d
+                });
+                b.iter(|| decode(d, &stream, &mut out, w));
             });
         });
     });
+    C_ENCODERS.with_borrow_mut(|slots| *slots = [None, None]);
+    C_DECODER.with_borrow_mut(|slot| *slot = None);
     result.save(&a[8]).unwrap();
     result.print_report();
 }

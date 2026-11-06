@@ -35,13 +35,14 @@ C workers must inherit that affinity. The C API's threads_num and Rust's threads
 are 1 or 4 respectively. C can still create mandatory pipeline threads. CPU
 budgets use distinct physical cores, not SMT siblings. Session construction,
 input loading, input layout conversion, parity checks and file writes are outside
-the measured frame calls. Encoder and decoder sessions persist within each timed
-batch. Single synchronous frames are sent and received, without a queue of
+the measured frame calls. Encoder and decoder sessions persist across all timed
+batches of a configuration. Native handles stay on their creating thread in
+thread-local slots, without declaring them Send. Single synchronous frames are sent and received, without a queue of
 multiple in-flight frames. This measures frame-call latency, not maximum pipeline
 throughput.
 
 Every cell checks C/Rust encoder bytes, persistent versus ordinary C encoding,
-and decoded pixels before timing. Each timed batch warms and verifies its session.
+and decoded pixels before timing. Each timing arm warms and verifies its persistent session before its first batch.
 C encoding is measured with a reused output buffer and with a fresh exact-size
 allocation each frame; Rust returns an owned allocation. Decoding reuses output
 planes on both sides. zenbench 0.1.11 interleaves arms for 30 rounds, with 100 ms
