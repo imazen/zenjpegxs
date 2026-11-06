@@ -42,10 +42,20 @@ The C++ focused test parent freed every allocation and its children have zero po
 `just memcheck-special <new-log-directory>` builds the actual special-stream test executable and
 runs it under Valgrind with origin tracking, full leak checks and an error exit status. The directory
 retains Cargo build metadata, compiler output, test output, and Memcheck output; existing logs are
-never overwritten. Full upstream unit Memcheck is being supervised separately; an in-progress run
-is not evidence of a completed clean sweep.
+never overwritten. The full original upstream unit sweep completed at source `62ff8c39`: 12,386 passed, 22 skipped,
+47 disabled, zero Memcheck errors, and zero allocations remaining in the parent. Valgrind masks
+AVX2 GFNI, causing one additional skip relative to the original native run. One logging child
+reported 64 possibly lost bytes; the fixed 78-case run has zero possible leaks in those children.
+This full original sweep and the focused fixed checks use distinct source revisions; no second
+full Memcheck sweep of the updated binary is claimed.
 
-Logs and progress: `/home/lilith/tmp/zenjpegxs-valgrind-20261106/` on i270. Source/binary identities,
-verified PID, stage and last check live in `progress.json` beside the logs. The final artifact pointer
-and hashes are recorded after completion. The full C++ sweep was stopped/resumed briefly to serialize
-other checks; its elapsed duration is not a performance measurement.
+Artifacts on i270: `/mnt/v/output/zenjpegxs/memory-check-2026-11-06/`.
+Mirror on tower: `/mnt/user/coefficient/output/zenjpegxs/memory-check-2026-11-06/`.
+The manifest and three representative log hashes agree on both copies. `provenance.json` and
+`progress.json` contain source/binary identities, stage, commands' logs and final counts.
+`SHA256SUMS.json` SHA256: `eff03a383860747e8970168ef63fcda82259a29c1eaee74cccdba8fa57a80440`.
+The full C++ sweep was stopped/resumed to serialize other checks; elapsed duration is not a
+performance measurement. Wrapper: `rc=0 3464s | peak-RSS 0.72GiB | min-avail 25215MiB | peak-load 2.00`.
+Final clippy and no_std `wasm32-unknown-unknown` checks pass after the added alpha cases.
+The native ARM Cargo output created for these checks was removed after completion; the checkout
+is clean and its lock released. The existing fuzz service was left running.

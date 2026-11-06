@@ -21,7 +21,10 @@ The NLT/Star-Tetrix/Sd/multi-column gate passes 200/200 valid streams on x86 and
 with 2 agreeing rejections. The four former oracle-blocked whole-frame Cpih+Sd cases are now
 ordinary strict identity cases. The C oracle and Rust both copy min(precinct_height, remaining_rows)
 so an exact-multiple final precinct is fully reconstructed. Non-Cpih Sd output also scales every row, matching patch 0002. All special cases run by default.
-The earlier 128/128 ARM run used patch 0001 only. The follow-up memory-check record owns current coverage.
+The earlier 128/128 ARM run used patch 0001 only. The completed full C++ Memcheck sweep has
+zero errors (12,386 passed; 22 skipped; 47 disabled). Fixed focused C++ checks pass 78/78 under
+Memcheck and ASan/UBSan; the 200-case Rust/C stream gate also passes Memcheck. The follow-up
+record owns source revisions and the small no-codec Rust-runtime allocation control.
 Upstream main 4d7e116c was checked on 2026-11-06 and still contains the faulty zero-remainder copy.
 Historical pristine-oracle evidence is retained; distinguish it from patched-oracle results.
 Native AVX-512 hardware and Windows/macOS execution remain unmeasured. See PORTING.md.
