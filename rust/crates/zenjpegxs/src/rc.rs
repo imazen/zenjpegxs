@@ -48,7 +48,6 @@ pub(crate) struct Band {
 pub(crate) struct Precinct {
     pub bands: [[Band; 10]; 4],
     pub info: usize,
-    pub idx: usize,
     pub need_recalculate: bool,
     pub quant: u8,
     pub refinement: u8,
@@ -71,7 +70,6 @@ impl Precinct {
             } else {
                 0
             },
-            idx,
             need_recalculate: false,
             quant: 0,
             refinement: 0,
@@ -109,9 +107,12 @@ impl Precinct {
         empty
     }
     pub(crate) fn headers(&self, pi: &Pi) -> u32 {
-        (5 * 8 + pi.bands_num_exists * 2).div_ceil(8)
-            + (if pi.use_short_header { 5 } else { 7 })
-                * pi.p_info[self.info].packets_exist_num as u32
+        (crate::header::PRECINCT_HEADER_SIZE * 8 + pi.bands_num_exists * 2).div_ceil(8)
+            + (if pi.use_short_header {
+                crate::header::PACKET_HEADER_SHORT_SIZE
+            } else {
+                crate::header::PACKET_HEADER_LONG_SIZE
+            }) * pi.p_info[self.info].packets_exist_num as u32
     }
 }
 fn vlc(delta: i32, r: i32, t: i32) -> u8 {

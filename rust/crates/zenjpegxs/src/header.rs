@@ -112,7 +112,6 @@ pub(crate) struct HeaderDynamic {
     pub cf_e2: u8,
     pub xcrg: [u16; MAX_COMPONENTS],
     pub ycrg: [u16; MAX_COMPONENTS],
-    pub input_msb_aligned: bool,
 }
 
 fn get_capabilities(r: &mut BitReader<'_>, h: &mut HeaderConst) -> Result<()> {

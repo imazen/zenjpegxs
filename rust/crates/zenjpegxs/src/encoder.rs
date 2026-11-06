@@ -194,8 +194,8 @@ impl Encoder {
         let mut pi = Pi::compute(
             true,
             num,
-            4,
-            8,
+            GROUP_SIZE,
+            SIGNIFICANCE_GROUP_SIZE,
             c.width,
             c.height,
             c.decom_h as u32,
@@ -213,11 +213,7 @@ impl Encoder {
             }
         }
         crate::weights::calculate(&mut pi, c.format)?;
-        let pe = PiEnc::new(
-            &pi,
-            c.significance,
-            c.vertical_prediction != VerticalPrediction::Disabled,
-        );
+        let pe = PiEnc::new(&pi);
         let h = HeaderConst {
             ppih: if c.profile_override != 0 {
                 c.profile_override as u32
@@ -247,7 +243,6 @@ impl Encoder {
             qpih: (c.quantization == QuantType::Uniform) as u8,
             fs: (c.signs != SignHandling::Off) as u8,
             rm: (c.vertical_prediction == VerticalPrediction::ZeroCoefficients) as u8,
-            input_msb_aligned: c.msb_aligned,
             ..Default::default()
         };
         let mut header = vec![0; 256];
