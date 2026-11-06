@@ -697,12 +697,10 @@ impl Decoder {
             let w = comp.width as usize;
             for idx in 0..pi.precincts_line_num as usize {
                 let input = coeff.bands(pi, c, idx);
-                let rows = if pi.decom_v != 0 && idx == pi.precincts_line_num as usize - 1 {
-                    comp.height % comp.precinct_height
-                } else {
-                    comp.precinct_height
-                } as usize;
-                let at = idx * comp.precinct_height as usize * w;
+                let first_row = idx * comp.precinct_height as usize;
+                let rows = (comp.precinct_height as usize)
+                    .min((comp.height as usize).saturating_sub(first_row));
+                let at = first_row * w;
                 for i in 0..rows * w {
                     planes[c][at + i] = (input[0][i] as i16 as i32).wrapping_shl(d.fq as u32);
                 }

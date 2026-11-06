@@ -1,4 +1,5 @@
-//! Test-only FFI oracle. All codec operations call the pinned real C implementation.
+//! Test-only FFI oracle. Codec operations call pinned SVT-JPEG-XS plus the explicit
+//! final-Sd-precinct row-count patch in reference/patches; the pristine tree stays unchanged.
 use std::sync::Mutex;
 static ORACLE: Mutex<()> = Mutex::new(());
 unsafe extern "C" {

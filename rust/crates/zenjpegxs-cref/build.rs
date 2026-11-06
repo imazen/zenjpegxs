@@ -1,4 +1,62 @@
-use std::{env, path::PathBuf, process::Command};
+use std::{
+    env, fs,
+    hash::{DefaultHasher, Hash, Hasher},
+    path::{Path, PathBuf},
+    process::Command,
+};
+const BASE_REVISION: &str = "01bc7cc7123d2e4a3e330632fabec873f3cee62b";
+fn copy_source(source: &Path, destination: &Path) {
+    fs::create_dir_all(destination).expect("create oracle source copy");
+    for entry in fs::read_dir(source).expect("read oracle source") {
+        let entry = entry.expect("read oracle entry");
+        if entry.file_name() == ".git" || entry.file_name() == ".jj" {
+            continue;
+        }
+        let target = destination.join(entry.file_name());
+        if entry.file_type().expect("oracle entry type").is_dir() {
+            copy_source(&entry.path(), &target);
+        } else {
+            fs::copy(entry.path(), target).expect("copy oracle source file");
+        }
+    }
+}
+fn patched_source(source: &Path, out: &Path, patch: &Path) -> PathBuf {
+    let patch_bytes = fs::read(patch).expect("read explicit oracle patch");
+    let mut key = DefaultHasher::new();
+    BASE_REVISION.hash(&mut key);
+    patch_bytes.hash(&mut key);
+    // A cache key only; immutable upstream blobs are verified by just verify-reference.
+    let destination = out.join(format!("source-sd-tail-{:016x}", key.finish()));
+    let stamp = destination.join(".zenjpegxs-patch-applied");
+    if !destination.exists() {
+        copy_source(source, &destination);
+        let decoder = destination.join("Source/Lib/Decoder/Codec/Decoder.c");
+        let mut permissions = fs::metadata(&decoder)
+            .expect("copied decoder permissions")
+            .permissions();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            permissions.set_mode(permissions.mode() | 0o200);
+        }
+        #[cfg(not(unix))]
+        permissions.set_readonly(false);
+        fs::set_permissions(&decoder, permissions).expect("make copied decoder patchable");
+        run(Command::new("patch")
+            .args(["--batch", "--forward", "--fuzz=0", "-p1", "-d"])
+            .arg(&destination)
+            .arg("-i")
+            .arg(patch));
+        fs::write(&stamp, BASE_REVISION).expect("record completed oracle patch");
+    }
+    assert_eq!(
+        fs::read_to_string(&stamp)
+            .expect("incomplete oracle source copy; preserve it and use a fresh OUT_DIR"),
+        BASE_REVISION
+    );
+    destination
+}
+
 fn run(c: &mut Command) {
     let status = c.status().expect("launch C oracle build");
     assert!(status.success(), "C oracle build failed: {c:?}");
@@ -14,7 +72,17 @@ fn main() {
         "missing pinned C reference; run just reference"
     );
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
-    let build = out.join("cmake");
+    let patch = root.join("reference/patches/0001-copy-full-final-sd-precinct.patch");
+    let pristine_source = source;
+    let source = patched_source(&pristine_source, &out, &patch);
+    println!("cargo:rerun-if-changed={}", patch.display());
+    println!(
+        "cargo:metadata=oracle_revision={BASE_REVISION}+0001-copy-full-final-sd-precinct.patch"
+    );
+    let build = out.join(format!(
+        "cmake-{}",
+        source.file_name().unwrap().to_string_lossy()
+    ));
     let lib = out.join("lib");
     run(Command::new("cmake")
         .arg("-S")
@@ -65,5 +133,8 @@ fn main() {
     println!("cargo:rustc-link-lib=pthread");
     println!("cargo:rustc-link-lib=m");
     println!("cargo:rerun-if-changed=shims/bridge.c");
-    println!("cargo:rerun-if-changed={}", source.join("Source").display());
+    println!(
+        "cargo:rerun-if-changed={}",
+        pristine_source.join("Source").display()
+    );
 }

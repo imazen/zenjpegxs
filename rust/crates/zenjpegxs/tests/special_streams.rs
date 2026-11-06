@@ -1096,6 +1096,14 @@ fn compare(
                     ev
                 )));
             }
+            if name.starts_with("rctfb-") || name.starts_with("tetrixfb-") {
+                let evidence = oracle_evidence(stream, pid, msb, &c1.planes);
+                if !evidence.is_empty() {
+                    return Ok(Verdict::Blocked(format!(
+                        "{name}: repeated C decodes differ:{evidence}"
+                    )));
+                }
+            }
             for t in [1usize, 4] {
                 let ours = std::panic::catch_unwind(|| rust_decode(stream, proxy, msb, PAD, t))
                     .map_err(|_| format!("{name}: Rust panic proxy={pid} msb={msb} t={t}"))?
@@ -1240,34 +1248,6 @@ fn special_streams() {
                 &[false, true],
             )
         };
-    }
-    // The caller can select the known-undefined reference cases explicitly.
-    // They retain exact comparisons and make the all-cases gate fail on an unstable oracle.
-    let include_undefined = match std::env::var("XS_INCLUDE_UNDEFINED").as_deref() {
-        Ok("1") => true,
-        Ok("0") | Err(_) => false,
-        Ok(v) => panic!("invalid XS_INCLUDE_UNDEFINED={v}; use 0 or 1"),
-    };
-    macro_rules! block {
-        ($name:expr, $stream:expr, $proxies:expr, $reason:expr) => {{
-            let name = $name.to_string();
-            if include_undefined && !std::env::var("XS_ONLY").is_ok_and(|f| !name.contains(&f)) {
-                t.total += 1;
-                let stream = $stream;
-                let observed = match compare(&name, &stream, $proxies, &[false, true]) {
-                    Ok(Verdict::Identity) => {
-                        "current calls coincided; the final C tail is still uninitialized"
-                            .to_string()
-                    }
-                    Ok(Verdict::Blocked(e)) => e,
-                    Err(e) => {
-                        t.failures.push(e.clone());
-                        e
-                    }
-                };
-                t.blocked.push(format!("{name}: {}: {observed}", $reason));
-            }
-        }};
     }
     // C must reject; Rust reject = agreeing rejection, Rust accept = failure
     macro_rules! creject {
@@ -1699,10 +1679,8 @@ fn special_streams() {
         s.caps |= 1 << 1;
         run!(format!("rct-pp-d{depth}"), emit_stream(&s), FULL);
     }
-    // h=32: frame height is a multiple of the Sd comp's precinct height, so
-    // the C fallback's `height % precinct_height` last-precinct clause copies
-    // 0 lines -> buffer_tmp_cpih tail is uninitialized -> C scalar/all-CPU
-    // disagree (Decoder.c:981-983). Legal stream, unstable oracle.
+    // Full last precinct: regression for the C zero-remainder copy-count bug.
+    // The explicitly patched oracle must reconstruct every final row.
     for depth in [8u8, 10, 12] {
         let mut s = base_spec(64, 32, F444);
         s.cpih = 1;
@@ -1710,12 +1688,7 @@ fn special_streams() {
         s.depth = depth;
         s.bw = depth;
         s.caps |= 1 << 1 | 1 << 5;
-        block!(
-            format!("rctfb-sd1-d{depth}"),
-            emit_stream(&s),
-            FULL,
-            "C whole-frame Sd copy drops last precinct when height%prec_h==0"
-        );
+        run!(format!("rctfb-sd1-d{depth}"), emit_stream(&s), FULL);
     }
     // h=33: nonzero remainder makes the same copy determinate -> identity.
     for depth in [8u8, 10, 12] {
@@ -1758,12 +1731,7 @@ fn special_streams() {
             (0, 0),
         ]);
         s.caps |= 1 << 1 | 1 << 5;
-        block!(
-            "tetrixfb-sd1-d8",
-            emit_stream(&s),
-            FULL,
-            "C whole-frame Sd copy drops last precinct when height%prec_h==0"
-        );
+        run!("tetrixfb-sd1-d8", emit_stream(&s), FULL);
     }
     {
         let mut s = base_spec(64, 33, F4);
@@ -1782,6 +1750,44 @@ fn special_streams() {
         ]);
         s.caps |= 1 << 1 | 1 << 5;
         run!("tetrixfb-sd1-odd33-d8", emit_stream(&s), FULL);
+    }
+
+    // Tail-count boundaries: a full final precinct and every V2 partial height.
+    // RCT with one/two suppressed components and Star-Tetrix exercise all raw tails.
+    for v in 0..=2 {
+        for height in [31, 32, 33, 34] {
+            for depth in [8, 12] {
+                for (cpih, sd) in [(1, 1), (1, 2), (3, 1)] {
+                    let mut s = base_spec(64, height, if cpih == 3 { F4 } else { F444 });
+                    s.cpih = cpih;
+                    s.sd = sd;
+                    s.dv = v;
+                    s.dh = v.max(1);
+                    s.depth = depth;
+                    s.bw = depth;
+                    s.caps |= 1 << 1 | 1 << 5;
+                    if cpih == 3 {
+                        s.cts = Some((1, 0, 0));
+                        s.crg = Some([
+                            (0, 0),
+                            (0x8000, 0),
+                            (0, 0x8000),
+                            (0x8000, 0x8000),
+                            (0, 0),
+                            (0, 0),
+                            (0, 0),
+                            (0, 0),
+                        ]);
+                    }
+                    let family = if cpih == 3 { "tetrixfb" } else { "rctfb" };
+                    run!(
+                        format!("{family}-tail-v{v}-h{height}-d{depth}-sd{sd}"),
+                        emit_stream(&s),
+                        FULL
+                    );
+                }
+            }
+        }
     }
 
     // ---------------- report ----------------
