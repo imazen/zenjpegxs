@@ -311,6 +311,45 @@ fn cells(suite: &str) -> Vec<Cell> {
                 }
             }
         }
+        "profiles" => {
+            for f in [
+                ColourFormat::Yuv420,
+                ColourFormat::Yuv422,
+                ColourFormat::Yuv444,
+                ColourFormat::FourComponents,
+                ColourFormat::Yuv422Alpha,
+                ColourFormat::PackedYuv444OrRgb,
+            ] {
+                for depth in [8, 10, 12, 14] {
+                    for v in 0..=2 {
+                        for dh in [2, 5] {
+                            for (w, h) in [(128, 36), (130, 35), (132, 34), (129, 33)] {
+                                for slice in [4, 16] {
+                                    for profile in [CpuProfile::LowLatency, CpuProfile::LowCpu] {
+                                        let mut c = base();
+                                        c.width = w;
+                                        c.height = h;
+                                        c.format = f;
+                                        c.bit_depth = depth;
+                                        c.decom_v = v;
+                                        c.decom_h = dh;
+                                        c.slice_height = slice;
+                                        c.cpu_profile = profile;
+                                        add(
+                                            format!(
+                                                "{f:?}-d{depth}-{w}x{h}-v{v}h{dh}-s{slice}-{profile:?}"
+                                            ),
+                                            c,
+                                            1,
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         _ => panic!("unknown suite {suite}; use smoke, matrix or knobs"),
     }
     out
@@ -397,13 +436,14 @@ fn rust_decode(
     proxy: ProxyMode,
     msb: bool,
     pad: usize,
+    threads: usize,
 ) -> Result<[Vec<u8>; 4], Error> {
     let mut d = Decoder::new(
         stream,
         DecoderConfig {
             proxy,
             msb_aligned: msb,
-            threads: 1,
+            threads,
         },
     )?;
     let l = d.layout();
@@ -531,9 +571,16 @@ fn run(cell: &Cell) -> Result<bool, String> {
                     "C decoder CPU/thread disagreement proxy={proxy_id} msb={msb}"
                 ));
             }
-            let ours = std::panic::catch_unwind(|| rust_decode(&expected, proxy, msb, cell.pad))
+            let ours = std::panic::catch_unwind(|| rust_decode(&expected, proxy, msb, cell.pad, 1))
                 .map_err(|_| format!("Rust decoder panic proxy={proxy_id} msb={msb}"))?
                 .map_err(|e| format!("Rust decode {e} proxy={proxy_id} msb={msb}"))?;
+            let threaded = rust_decode(&expected, proxy, msb, cell.pad, 4)
+                .map_err(|e| format!("Rust threaded decode {e}"))?;
+            if threaded != ours {
+                return Err(format!(
+                    "Rust decoder thread disagreement proxy={proxy_id} msb={msb}"
+                ));
+            }
             for p in 0..c_pixels.count {
                 if ours[p] != c_pixels.planes[p] {
                     let i = ours[p]
@@ -552,6 +599,78 @@ fn run(cell: &Cell) -> Result<bool, String> {
     }
     Ok(true)
 }
+fn preserve_write(path: impl AsRef<std::path::Path>, bytes: impl AsRef<[u8]>) {
+    let path = path.as_ref();
+    let bytes = bytes.as_ref();
+    if path.exists() {
+        let previous = std::fs::read(path).unwrap();
+        if previous == bytes {
+            return;
+        }
+        let mut backup = path.as_os_str().to_os_string();
+        backup.push(format!(
+            ".bak-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::rename(path, backup).unwrap();
+    }
+    std::fs::write(path, bytes).unwrap();
+}
+fn export(cell: &Cell, root: &std::path::Path) -> Result<(), String> {
+    let c = &cell.cfg;
+    let (_, _, raw, strides) = input(cell);
+    let config = c_config(c, false, 1);
+    let stream = zenjpegxs_cref::encode(&config, &raw, strides.map(|v| v as u32))
+        .map_err(|e| format!("C fixture encode {e:x}"))?;
+    let dir = root.join(&cell.name);
+    std::fs::create_dir_all(&dir).unwrap();
+    preserve_write(
+        dir.join("config.txt"),
+        config
+            .iter()
+            .map(|x| x.to_string())
+            .collect::<Vec<_>>()
+            .join(" "),
+    );
+    preserve_write(
+        dir.join("strides.txt"),
+        strides
+            .iter()
+            .map(|x| x.to_string())
+            .collect::<Vec<_>>()
+            .join(" "),
+    );
+    preserve_write(dir.join("stream.jxs"), &stream);
+    for p in 0..4 {
+        preserve_write(dir.join(format!("input{p}.raw")), &raw[p]);
+    }
+    for (proxy, id) in [
+        (ProxyMode::Full, 0),
+        (ProxyMode::Half, 1),
+        (ProxyMode::Quarter, 2),
+    ] {
+        let _ = proxy;
+        if id > c.decom_v as u32
+            || (c.format == ColourFormat::Yuv420 && id > c.decom_v.saturating_sub(1) as u32)
+        {
+            continue;
+        }
+        for msb in [false, true] {
+            let image = zenjpegxs_cref::decode(&stream, 1, false, id, msb, cell.pad as u32)
+                .map_err(|e| format!("C fixture decode {e:x}"))?;
+            for p in 0..image.count {
+                preserve_write(
+                    dir.join(format!("pixels-{id}-{}-{p}.raw", msb as u8)),
+                    &image.planes[p],
+                );
+            }
+        }
+    }
+    Ok(())
+}
 fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let suite = args.first().map(String::as_str).unwrap_or("smoke");
@@ -561,6 +680,13 @@ fn main() {
         .filter(|c| c.name.contains(filter))
         .collect();
     assert!(!cells.is_empty(), "no cells selected");
+    if let Some(root) = std::env::var_os("XS_EXPORT_FIXTURES") {
+        for cell in &cells {
+            export(cell, std::path::Path::new(&root)).unwrap();
+        }
+        println!("Exported {} real-C fixture cells", cells.len());
+        return;
+    }
     let mut passed = 0;
     let mut rejected = 0;
     let total = cells.len();

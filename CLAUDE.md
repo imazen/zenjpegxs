@@ -10,7 +10,10 @@ Do not weaken an existing gate to make the port pass. Enumerate missing coverage
 
 ## Known Bugs / incomplete translation
 
-Smoke is 37/38 (4:2:0 decoder mismatch); knob matrix 1440/1440, geometry 728/728 and lossless 816/816 identity cells pass. Configuration rejections are counted separately. Required work remains:
-decoder parallel execution, precise LowCpu temporary-layout audit,
-special hand-built decoder streams, corrupted-stream fuzzing,
-and SIMD tier parity. Inspect current source and measured test output before editing this list.
+Ordinary smoke (38/38), matrix (1488/1488), knobs (1440/1440), geometry (728/728),
+lossless (816/816), and expanded CPU profiles (1728/1728) pass their enumerated identity gates.
+Configuration rejections are counted separately. The profile gate includes Rust decoder workers 1/4.
+Encoder and decoder use scoped workers; WASI runtime fixtures pass 38/38. Bounded corruption and
+x86 dispatch gates pass. Native ARM execution, special NLT/Star-Tetrix/Sd/multi-column streams,
+and the LowCpu temporary scheduling audit remain required. Inspect source and current results
+before updating this list.

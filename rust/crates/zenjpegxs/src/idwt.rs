@@ -52,22 +52,32 @@ fn vertical(
     last: bool,
     height: u32,
 ) {
-    for x in 0..w {
-        let e = if height == 2 || first {
-            lf[x].wrapping_sub(hf1[x].wrapping_add(1) >> 1)
-        } else if last && height % 2 == 1 {
-            lf[x].wrapping_sub(hf0[x].wrapping_add(1) >> 1)
-        } else {
-            lf[x].wrapping_sub(hf0[x].wrapping_add(hf1[x]).wrapping_add(2) >> 2)
-        };
-        out[offsets[2] + x] = e;
-        if height == 2 {
-            out[offsets[3] + x] = hf1[x].wrapping_add(e);
-        } else if !first {
-            out[offsets[1] + x] = hf0[x].wrapping_add(out[offsets[0] + x].wrapping_add(e) >> 1);
-            if last && height % 2 == 0 {
-                out[offsets[3] + x] = hf1[x].wrapping_add(e);
-            }
+    if height == 2 || first {
+        kernels::dec_even_edge(&mut out[offsets[2]..offsets[2] + w], lf, hf1);
+    } else if last && height % 2 == 1 {
+        kernels::dec_even_edge(&mut out[offsets[2]..offsets[2] + w], lf, hf0);
+    } else {
+        kernels::dec_even(&mut out[offsets[2]..offsets[2] + w], lf, hf0, hf1);
+    }
+    if height == 2 {
+        let [dst, even] = out
+            .get_disjoint_mut([offsets[3]..offsets[3] + w, offsets[2]..offsets[2] + w])
+            .expect("IDWT distinct height-two rows");
+        kernels::dec_add(dst, hf1, even);
+    } else if !first {
+        let [dst, prev, even] = out
+            .get_disjoint_mut([
+                offsets[1]..offsets[1] + w,
+                offsets[0]..offsets[0] + w,
+                offsets[2]..offsets[2] + w,
+            ])
+            .expect("IDWT distinct odd rows");
+        kernels::dec_odd(dst, hf0, prev, even);
+        if last && height % 2 == 0 {
+            let [dst, even] = out
+                .get_disjoint_mut([offsets[3]..offsets[3] + w, offsets[2]..offsets[2] + w])
+                .expect("IDWT distinct last rows");
+            kernels::dec_add(dst, hf1, even);
         }
     }
 }
@@ -80,14 +90,13 @@ fn vertical_recalc(
     w: usize,
     idx: usize,
 ) {
-    for x in 0..w {
-        out[offset + x] = if idx > 1 {
-            lf[x].wrapping_sub(hf0[x].wrapping_add(hf1[x]).wrapping_add(2) >> 2)
-        } else {
-            lf[x].wrapping_sub(hf1[x].wrapping_add(1) >> 1)
-        };
+    if idx > 1 {
+        kernels::dec_even(&mut out[offset..offset + w], lf, hf0, hf1);
+    } else {
+        kernels::dec_even_edge(&mut out[offset..offset + w], lf, hf1);
     }
 }
+
 fn v1(
     comp: &Component,
     input: &Bands<'_>,

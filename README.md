@@ -3,7 +3,9 @@
 A safe Rust translation of [SVT-JPEG-XS](https://github.com/OpenVisualCloud/SVT-JPEG-XS), pinned to
 `01bc7cc7123d2e4a3e330632fabec873f3cee62b` (0.10.0).
 
-The encoder and decoder compile. The first smoke matrix passes 37/38 cells; a 4:2:0 decoder pixel mismatch remains.
+The encoder and decoder match the pinned C oracle in the enumerated differential suites, including
+1,728/1,728 CPU-profile cells and 38/38 WASI runtime fixtures. Special decoder stream coverage
+and native ARM validation are still in progress.
 This is an unpublished port in progress. See [PORTING.md](PORTING.md) for coverage and verification.
 
 The product crate forbids unsafe code and uses archmage/magetypes 0.9.31-beta.2 with attune dispatch.

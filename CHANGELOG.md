@@ -8,4 +8,4 @@
 
 ### Added
 
-- Safe Rust JPEG XS encoder/decoder translation targeting SVT-JPEG-XS 0.10.0; bit identity remains unverified.
+- Safe Rust JPEG XS encoder/decoder translation targeting SVT-JPEG-XS 0.10.0; enumerated C byte/pixel identity gates, scoped slice workers, and a WASI runtime gate (da50b61d).

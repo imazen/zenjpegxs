@@ -8,6 +8,7 @@ check:
 
 fmt:
     cd rust && cargo fmt -p zenjpegxs -p zenjpegxs-cref
+    cd tools/wasm-gate && cargo fmt
 
 clippy:
     df -h /home
@@ -45,3 +46,13 @@ corruption mode="payload" count="4096":
 check-target target="wasm32-unknown-unknown":
     df -h /home
     cd rust && TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo check -p zenjpegxs --lib --no-default-features --target '{{target}}' 2>&1 | tee "$HOME/tmp/zenjpegxs-check-{{target}}.log"
+
+wasm-fixtures:
+    mkdir -p /mnt/v/output/zenjpegxs/wasm-gate
+    df -h /home
+    cd rust && TMPDIR="$HOME/tmp" XS_EXPORT_FIXTURES=/mnt/v/output/zenjpegxs/wasm-gate flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo run -p zenjpegxs --example identity -- smoke 2>&1 | tee "$HOME/tmp/zenjpegxs-wasm-fixtures.log"
+
+wasm-gate:
+    df -h /home
+    cd tools/wasm-gate && TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo build --target wasm32-wasip1 2>&1 | tee "$HOME/tmp/zenjpegxs-wasm-build.log"
+    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- wasmtime --dir /mnt/v/output/zenjpegxs/wasm-gate tools/wasm-gate/target/wasm32-wasip1/debug/zenjpegxs-wasm-gate.wasm /mnt/v/output/zenjpegxs/wasm-gate 2>&1 | tee "$HOME/tmp/zenjpegxs-wasm-run.log"

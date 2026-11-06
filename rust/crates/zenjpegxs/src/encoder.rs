@@ -335,7 +335,7 @@ impl Encoder {
             )?;
         }
         let workers = {
-            #[cfg(feature = "std")]
+            #[cfg(all(feature = "std", not(target_arch = "wasm32")))]
             {
                 let available = std::thread::available_parallelism().map_or(1, usize::from);
                 (if self.config.threads == 0 {
@@ -346,7 +346,7 @@ impl Encoder {
                 .max(1)
                 .min(self.pi.slice_num as usize)
             }
-            #[cfg(not(feature = "std"))]
+            #[cfg(any(not(feature = "std"), target_arch = "wasm32"))]
             {
                 1usize
             }
@@ -424,17 +424,21 @@ impl Encoder {
                 Ok(sizes)
             };
         #[cfg(feature = "std")]
-        let results = std::thread::scope(|scope| {
-            let mut handles = Vec::new();
-            for (context, jobs) in contexts.iter_mut().zip(groups) {
-                handles.push(scope.spawn(move || worker(context, jobs)));
-            }
-            let mut results = Vec::new();
-            for handle in handles {
-                results.extend(handle.join().map_err(|_| Error::EncodeFrame)??);
-            }
-            Ok::<_, Error>(results)
-        })?;
+        let results = if contexts.len() == 1 {
+            worker(&mut contexts[0], groups.pop().unwrap())?
+        } else {
+            std::thread::scope(|scope| {
+                let mut handles = Vec::new();
+                for (context, jobs) in contexts.iter_mut().zip(groups) {
+                    handles.push(scope.spawn(move || worker(context, jobs)));
+                }
+                let mut results = Vec::new();
+                for handle in handles {
+                    results.extend(handle.join().map_err(|_| Error::EncodeFrame)??);
+                }
+                Ok::<_, Error>(results)
+            })?
+        };
         #[cfg(not(feature = "std"))]
         let results = worker(&mut contexts[0], groups.pop().unwrap())?;
         let mut lengths = vec![0usize; self.pi.slice_num as usize];

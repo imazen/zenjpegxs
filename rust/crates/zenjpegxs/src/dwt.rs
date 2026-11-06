@@ -65,6 +65,11 @@ impl DwtContext {
     fn horizontal(&mut self, lf: usize, hf: usize, input: usize, w: usize) {
         // Split borrows only once at the kernel boundary; copy overlapping input as the C in-place operation does.
         // hpass callers reserve nonoverlapping output regions. The tightly packed input copy is bounded by one row.
+        if input == lf && hf >= lf + w {
+            let (low, high) = self.mem.split_at_mut(hf);
+            kernels::dwt_h_inplace(&mut low[lf..lf + w], &mut high[..w / 2], w);
+            return;
+        }
         self.row[..w].copy_from_slice(&self.mem[input..input + w]);
         let input = &self.row[..w];
         let (a, b) = self.mem.split_at_mut(hf.max(lf));
@@ -231,15 +236,19 @@ impl DwtContext {
     }
     fn v2_recalc_prev(&mut self, w: usize, lines: [usize; 5], next: usize, on: usize, tmp: usize) {
         let [p6, p5, p4, p3, p2] = lines;
-        for x in 0..w {
-            let prev =
-                self.mem[p5 + x].wrapping_sub(self.mem[p6 + x].wrapping_add(self.mem[p4 + x]) >> 1);
-            let high =
-                self.mem[p3 + x].wrapping_sub(self.mem[p4 + x].wrapping_add(self.mem[p2 + x]) >> 1);
-            self.mem[on + x] = high;
-            self.mem[tmp + x] =
-                self.mem[p4 + x].wrapping_add(prev.wrapping_add(high).wrapping_add(2) >> 2);
-        }
+        let [lf, hf, p6, p5, p4, p3, p2] = self
+            .mem
+            .get_disjoint_mut([
+                tmp..tmp + w,
+                on..on + w,
+                p6..p6 + w,
+                p5..p5 + w,
+                p4..p4 + w,
+                p3..p3 + w,
+                p2..p2 + w,
+            ])
+            .expect("DWT recalc disjoint rows");
+        kernels::enc_x_prev(lf, hf, p6, p5, p4, p3, p2);
         self.horizontal(next + w.div_ceil(2), on + w, tmp, w);
     }
     fn v2_recalc_next(
@@ -407,6 +416,33 @@ impl DwtContext {
             return;
         }
         let packed = cfg.format == ColourFormat::PackedYuv444OrRgb;
+        if !packed && !cfg.color_transform {
+            let dst = &mut self.mem[at..at + w];
+            match input {
+                PlanesRef::U8(p) => kernels::scale_in_8(
+                    &p[c].0[y * p[c].1..y * p[c].1 + w],
+                    dst,
+                    (bw - cfg.bit_depth) as u32,
+                    1 << (bw - 1),
+                ),
+                PlanesRef::U16(p) => {
+                    let src = &p[c].0[y * p[c].1..y * p[c].1 + w];
+                    if cfg.msb_aligned {
+                        kernels::scale_in_16_msb(src, dst, (bw - 16) as u32, 1 << (bw - 1));
+                    } else {
+                        kernels::scale_in_16(
+                            src,
+                            dst,
+                            (bw - cfg.bit_depth) as u32,
+                            1 << (bw - 1),
+                            (1 << cfg.bit_depth) - 1,
+                        );
+                    }
+                }
+            }
+            return;
+        }
+
         let raw = |c: usize, x: usize| -> i32 {
             let (p, off) = if packed { (0, x * 3 + c) } else { (c, x) };
             match input {
@@ -429,14 +465,14 @@ impl DwtContext {
             let slot = y % 13;
             if self.rct_rows[slot] != y || self.rct_frames[slot] != self.frame {
                 for x in 0..w {
-                    let r = raw(0, x);
-                    let g = raw(1, x);
-                    let b = raw(2, x);
-                    self.rct[(slot * 3) * w + x] =
-                        r.wrapping_add(g.wrapping_mul(2)).wrapping_add(b) >> 2;
-                    self.rct[(slot * 3 + 1) * w + x] = b.wrapping_sub(g);
-                    self.rct[(slot * 3 + 2) * w + x] = r.wrapping_sub(g);
+                    for plane in 0..3 {
+                        self.rct[(slot * 3 + plane) * w + x] = raw(plane, x);
+                    }
                 }
+                let row = &mut self.rct[slot * 3 * w..(slot + 1) * 3 * w];
+                let (r, gb) = row.split_at_mut(w);
+                let (g, b) = gb.split_at_mut(w);
+                kernels::forward_rct(r, g, b);
                 self.rct_rows[slot] = y;
                 self.rct_frames[slot] = self.frame;
             }

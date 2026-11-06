@@ -268,54 +268,30 @@ impl Decoder {
             return Err(Error::ConfigChange);
         }
         let mut coeff = Coefficients::new(pi)?;
-        let cols = pi.precincts_col_num as usize;
-        let mut precincts = Vec::new();
-        for _ in 0..=cols {
-            precincts.push(DecPrecinct::new(pi)?);
-        }
-        for slice in 0..pi.slice_num {
-            if header::get_slice_header(&mut r)? as u32 != slice {
+        let mut ranges = Vec::new();
+        for slice in 0..pi.slice_num as usize {
+            let start = r.offset as usize;
+            if header::get_slice_header(&mut r)? as usize != slice {
                 return Err(Error::InvalidBitstream);
             }
-            let lines = (pi.precincts_line_num - slice * pi.precincts_per_slice)
-                .min(pi.precincts_per_slice);
-            for line in 0..lines {
-                for column in 0..cols {
-                    let idx = slice * pi.precincts_per_slice + line;
-                    let info_idx = usize::from(idx == pi.precincts_line_num - 1) * 2
-                        + usize::from(column == cols - 1);
-                    let info = &pi.p_info[info_idx];
-                    let (top, current) = precincts.split_at_mut(cols);
-                    unpack::unpack_precinct(
-                        &mut r,
-                        &mut current[0],
-                        if line == 0 { None } else { Some(&top[column]) },
-                        pi,
-                        info,
-                        &d,
-                    )?;
-                    unpack::reconstruct_coefficients(&mut current[0], pi, info, d.qpih != 0)?;
-                    for c in 0..pi.comps_num as usize {
-                        for b in 0..pi.components[c].bands_num as usize {
-                            let bi = info.b_info[c][b];
-                            let w = pi.components[c].bands[b].width as usize;
-                            let x = column * pi.p_info[PRECINCT_NORMAL].b_info[c][b].width as usize;
-                            for y in 0..bi.height as usize {
-                                let at =
-                                    idx as usize * coeff.stride + coeff.offsets[c][b] + y * w + x;
-                                let dst = coeff
-                                    .data
-                                    .get_mut(at..at + bi.width as usize)
-                                    .ok_or(Error::InvalidBitstream)?;
-                                dst.copy_from_slice(
-                                    &current[0].bands[c][b].coeff[y * w..y * w + bi.width as usize],
-                                );
-                            }
-                        }
-                    }
-                    precincts.swap(column, cols);
+            let count = (pi.precincts_line_num as usize - slice * pi.precincts_per_slice as usize)
+                .min(pi.precincts_per_slice as usize);
+            let header_bytes = 5 + (pi.bands_num_exists * 2).div_ceil(8);
+            for _ in 0..count * pi.precincts_col_num as usize {
+                if !r.enough_bytes(header_bytes) {
+                    return Err(Error::BitstreamTooShort);
                 }
+                let len = r.u24();
+                if len > header::PRECINCT_MAX_BYTES {
+                    return Err(Error::InvalidBitstream);
+                }
+                r.add_padding(header_bytes - 3);
+                if !r.enough_bytes(len) {
+                    return Err(Error::BitstreamTooShort);
+                }
+                r.add_padding(len);
             }
+            ranges.push((start..r.offset as usize, count));
         }
         if !r.enough_bytes(2) {
             return Err(Error::BitstreamTooShort);
@@ -323,6 +299,43 @@ impl Decoder {
         if r.u16() != header::EOC {
             return Err(Error::InvalidBitstream);
         }
+        let workers = self.workers().min(pi.slice_num as usize);
+        let mut groups: Vec<Vec<_>> = (0..workers).map(|_| Vec::new()).collect();
+        let mut remaining = coeff.data.as_mut_slice();
+        for (slice, (range, count)) in ranges.into_iter().enumerate() {
+            let (out, rest) = remaining.split_at_mut(count * coeff.stride);
+            remaining = rest;
+            groups[slice % workers].push((slice, &bitstream[range], out));
+        }
+        let stride = coeff.stride;
+        let offsets = coeff.offsets;
+        let worker = |jobs: Vec<(usize, &[u8], &mut [u16])>| -> Result<()> {
+            let mut precincts = Vec::new();
+            for _ in 0..=pi.precincts_col_num {
+                precincts.push(DecPrecinct::new(pi)?);
+            }
+            for (slice, stream, out) in jobs {
+                unpack_slice(pi, &d, slice, stream, out, stride, &offsets, &mut precincts)?;
+            }
+            Ok(())
+        };
+        #[cfg(feature = "std")]
+        if workers > 1 {
+            std::thread::scope(|scope| {
+                let handles: Vec<_> = groups
+                    .into_iter()
+                    .map(|jobs| scope.spawn(move || worker(jobs)))
+                    .collect();
+                for handle in handles {
+                    handle.join().map_err(|_| Error::InvalidBitstream)??;
+                }
+                Ok::<_, Error>(())
+            })?;
+        } else {
+            worker(groups.pop().unwrap())?;
+        }
+        #[cfg(not(feature = "std"))]
+        worker(groups.pop().unwrap())?;
         if h.cpih != 0 && !self.rct_precinct {
             self.whole_frame(&coeff, &d, &mut output)?;
         } else {
@@ -332,6 +345,21 @@ impl Decoder {
             layout: self.layout,
             bytes_consumed: r.offset as usize,
         })
+    }
+    fn workers(&self) -> usize {
+        #[cfg(all(feature = "std", not(target_arch = "wasm32")))]
+        {
+            let available = std::thread::available_parallelism().map_or(1, usize::from);
+            if self.config.threads == 0 {
+                available
+            } else {
+                self.config.threads.max(1)
+            }
+        }
+        #[cfg(any(not(feature = "std"), target_arch = "wasm32"))]
+        {
+            1
+        }
     }
     fn write_line(
         &self,
@@ -416,6 +444,56 @@ impl Decoder {
         d: &HeaderDynamic,
         output: &mut PlanesMut<'_>,
     ) -> Result<()> {
+        #[cfg(feature = "std")]
+        if !self.rct_precinct && self.workers() > 1 {
+            return std::thread::scope(|scope| {
+                let mut handles = Vec::new();
+                match output {
+                    PlanesMut::U8(planes) => {
+                        for (c, plane) in planes
+                            .iter_mut()
+                            .enumerate()
+                            .take(self.pi.comps_num as usize)
+                        {
+                            let plane = core::mem::replace(plane, (&mut [], 0));
+                            handles.push(scope.spawn(move || {
+                                let mut views = core::array::from_fn(|_| (&mut [][..], 0));
+                                views[c] = plane;
+                                self.slices_component(coeff, d, c, &mut PlanesMut::U8(views))
+                            }));
+                            if handles.len() >= self.workers() {
+                                for handle in handles.drain(..) {
+                                    handle.join().map_err(|_| Error::InvalidBitstream)??;
+                                }
+                            }
+                        }
+                    }
+                    PlanesMut::U16(planes) => {
+                        for (c, plane) in planes
+                            .iter_mut()
+                            .enumerate()
+                            .take(self.pi.comps_num as usize)
+                        {
+                            let plane = core::mem::replace(plane, (&mut [], 0));
+                            handles.push(scope.spawn(move || {
+                                let mut views = core::array::from_fn(|_| (&mut [][..], 0));
+                                views[c] = plane;
+                                self.slices_component(coeff, d, c, &mut PlanesMut::U16(views))
+                            }));
+                            if handles.len() >= self.workers() {
+                                for handle in handles.drain(..) {
+                                    handle.join().map_err(|_| Error::InvalidBitstream)??;
+                                }
+                            }
+                        }
+                    }
+                }
+                for handle in handles {
+                    handle.join().map_err(|_| Error::InvalidBitstream)??;
+                }
+                Ok(())
+            });
+        }
         let pi = &self.pi;
         // C worker context and final overlap context have distinct, persistent buffers.
         let mut inside = TransformBuffers::new(pi, false)?;
@@ -474,6 +552,61 @@ impl Decoder {
                         }
                     }
                 }
+            }
+        }
+        Ok(())
+    }
+    #[cfg(feature = "std")]
+    fn slices_component(
+        &self,
+        coeff: &Coefficients,
+        d: &HeaderDynamic,
+        c: usize,
+        output: &mut PlanesMut<'_>,
+    ) -> Result<()> {
+        let pi = &self.pi;
+        let mut inside = TransformBuffers::new(pi, false)?;
+        let mut overlap = TransformBuffers::new(pi, true)?;
+        let emit = |buffers: &mut TransformBuffers,
+                    slot: usize,
+                    idx: usize,
+                    output: &mut PlanesMut<'_>|
+         -> Result<()> {
+            let lines = buffers.transform(pi, coeff, c, slot, idx, d.fq as u32);
+            let mut y = (idx * pi.components[c].precinct_height as usize) as i32 + lines.delta;
+            let w = pi.components[c].width as usize;
+            for line in lines.start..=lines.stop {
+                let at = lines.offsets[line];
+                self.write_line(c, y as usize, &buffers.ring[slot][at..at + w], d, output)?;
+                y += 1;
+            }
+            Ok(())
+        };
+        for slice in 0..pi.slice_num as usize {
+            let first = slice * pi.precincts_per_slice as usize;
+            let count =
+                (pi.precincts_line_num as usize - first).min(pi.precincts_per_slice as usize);
+            for line in 0..count {
+                let idx = first + line;
+                if pi.decom_v == 0 {
+                    emit(&mut inside, c, idx, output)?;
+                } else if count > 2 {
+                    if line == 0 && slice != 0 {
+                        continue;
+                    }
+                    if line == 1 && slice != 0 {
+                        inside.initialize(pi, coeff, c, c, idx + 1, d.fq as u32);
+                    } else {
+                        emit(&mut inside, c, idx, output)?;
+                    }
+                }
+            }
+            if (slice == 0 && pi.precincts_per_slice > 2) || pi.decom_v == 0 {
+                continue;
+            }
+            overlap.initialize(pi, coeff, c, 0, first, d.fq as u32);
+            for line in 0..count.min(2) {
+                emit(&mut overlap, 0, first + line, output)?;
             }
         }
         Ok(())
@@ -552,4 +685,62 @@ impl Decoder {
         }
         Ok(())
     }
+}
+
+// Each call owns a disjoint slice of the coefficient frame. Ring state is worker-local.
+fn unpack_slice(
+    pi: &Pi,
+    d: &HeaderDynamic,
+    slice: usize,
+    stream: &[u8],
+    out: &mut [u16],
+    stride: usize,
+    offsets: &[[usize; 10]; 4],
+    precincts: &mut [DecPrecinct],
+) -> Result<()> {
+    let mut r = BitReader::new(stream);
+    if header::get_slice_header(&mut r)? as usize != slice {
+        return Err(Error::InvalidBitstream);
+    }
+    let cols = pi.precincts_col_num as usize;
+    let lines = (pi.precincts_line_num as usize - slice * pi.precincts_per_slice as usize)
+        .min(pi.precincts_per_slice as usize);
+    for line in 0..lines {
+        for column in 0..cols {
+            let idx = slice * pi.precincts_per_slice as usize + line;
+            let info_idx = usize::from(idx == pi.precincts_line_num as usize - 1) * 2
+                + usize::from(column == cols - 1);
+            let info = &pi.p_info[info_idx];
+            let (top, current) = precincts.split_at_mut(cols);
+            unpack::unpack_precinct(
+                &mut r,
+                &mut current[0],
+                if line == 0 { None } else { Some(&top[column]) },
+                pi,
+                info,
+                d,
+            )?;
+            unpack::reconstruct_coefficients(&mut current[0], pi, info, d.qpih != 0)?;
+            for c in 0..pi.comps_num as usize {
+                for b in 0..pi.components[c].bands_num as usize {
+                    let bi = info.b_info[c][b];
+                    let w = pi.components[c].bands[b].width as usize;
+                    let x = column * pi.p_info[PRECINCT_NORMAL].b_info[c][b].width as usize;
+                    for y in 0..bi.height as usize {
+                        let at = line * stride + offsets[c][b] + y * w + x;
+                        out.get_mut(at..at + bi.width as usize)
+                            .ok_or(Error::InvalidBitstream)?
+                            .copy_from_slice(
+                                &current[0].bands[c][b].coeff[y * w..y * w + bi.width as usize],
+                            );
+                    }
+                }
+            }
+            precincts.swap(column, cols);
+        }
+    }
+    if r.offset as usize != stream.len() {
+        return Err(Error::InvalidBitstream);
+    }
+    Ok(())
 }

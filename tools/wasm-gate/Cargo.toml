@@ -1,0 +1,10 @@
+[package]
+name = "zenjpegxs-wasm-gate"
+version = "0.0.1"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+zenjpegxs = { path = "../../rust/crates/zenjpegxs" }
