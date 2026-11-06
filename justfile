@@ -117,3 +117,7 @@ memcheck-runtime log_dir:
     fi
     flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- rustc --test --edition 2024 -C debuginfo=2 tools/memcheck-runtime-control.rs -o "$xs_log_dir/runtime-control" > "$xs_log_dir/build.log" 2>&1
     flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- valgrind --error-exitcode=99 --leak-check=full --show-leak-kinds=all --errors-for-leak-kinds=definite,indirect "--log-file=$xs_log_dir/memcheck.log" "$xs_log_dir/runtime-control" > "$xs_log_dir/unit.log" 2>&1
+
+# Check the recorded PID and artifacts, then update durable progress.
+memcheck-status log_dir:
+    python3 tools/memcheck-status.py '{{log_dir}}'
