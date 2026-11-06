@@ -15,6 +15,8 @@ in scoped workers; RCT components retain their coupled reconstruction order. WAS
 The oracle is CMake Release/NDEBUG with JPEGXS_LTO=OFF. All 686 reference blobs match the pinned Git tree.
 No threshold or established expectation may be loosened.
 
+Every source file is listed in [the reference inventory](docs/REFERENCE-SOURCES.md).
+
 ## Source map
 
 All paths below refer to `Source/Lib` in the reference. “Translated” means written and compiled,
@@ -86,7 +88,7 @@ DWT/IDWT, inverse vertical branches, forward predictors/updates, scaling, sign c
 quantization/dequantization match the actual exported C scalar symbols over the enumerated domains.
 Native NEON execution remains required; x86 permutation counts do not prove it.
 
-Bounded corruption gate (`just corruption`): initial synthetic seed passed 1024/1024 payload bit
+Bounded corruption gate (`just corruption`): initial synthetic seed passed 4096/4096 payload bit
 mutations, 880/880 single header-bit mutations, and all 4097/4097 truncation positions (including
 full length), with no Rust panics and matching scalar-C acceptance. This finite campaign is not
 an exhaustive malformed-stream proof.
