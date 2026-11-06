@@ -18,6 +18,7 @@
 
 ### Fixed
 
+- Retain decoder frame/reconstruction arenas and consolidate entropy storage, eliminating measured one-core steady-state allocation while preserving changed-frame/error recovery (34c1b5d1).
 - Compacted WGT indexing for missing 4:2:0 bands (da50b61d).
 - Sd component-count validation and whole-frame output alignment (ebd00207).
 - Oracle allocation geometry for subsampled Sd components (5951ea68).

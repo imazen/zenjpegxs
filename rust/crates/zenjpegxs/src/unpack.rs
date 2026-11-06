@@ -8,21 +8,40 @@ use crate::{
 use alloc::vec::Vec;
 
 #[derive(Default)]
-pub(crate) struct DecBand {
-    pub coeff: Vec<u16>,
-    pub gcli: Vec<u8>,
-    pub sig: Vec<u8>,
-    pub gtli: u8,
-    pub leftover: [u8; MAX_BAND_LINES],
+struct DecBand {
+    coeff: core::ops::Range<usize>,
+    gcli: core::ops::Range<usize>,
+    sig: core::ops::Range<usize>,
+    gtli: u8,
+    leftover: [u8; MAX_BAND_LINES],
+}
+struct BandData<'a> {
+    coeff: &'a mut [u16],
+    gcli: &'a mut [u8],
+    sig: &'a mut [u8],
+    gtli: u8,
+    leftover: &'a mut [u8; MAX_BAND_LINES],
+}
+#[derive(Clone, Copy)]
+struct Prediction<'a> {
+    gcli: &'a [u8],
+    gtli: u8,
 }
 pub(crate) struct DecPrecinct {
-    pub bands: [[DecBand; MAX_BANDS_PER_COMPONENT]; MAX_COMPONENTS],
+    bands: [[DecBand; MAX_BANDS_PER_COMPONENT]; MAX_COMPONENTS],
+    coeff: Vec<u16>,
+    gcli: Vec<u8>,
+    sig: Vec<u8>,
 }
 impl DecPrecinct {
     pub(crate) fn new(pi: &Pi) -> Result<Self> {
         let mut p = Self {
             bands: core::array::from_fn(|_| core::array::from_fn(|_| DecBand::default())),
+            coeff: Vec::new(),
+            gcli: Vec::new(),
+            sig: Vec::new(),
         };
+        let (mut coeff, mut gcli, mut sig) = (0, 0, 0);
         for c in 0..pi.comps_num as usize {
             for b in 0..pi.components[c].bands_num as usize {
                 let lines = pi.components[c].bands[b].height_lines_num as usize;
@@ -47,12 +66,41 @@ impl DecPrecinct {
                     return Err(Error::InvalidBitstream);
                 }
                 let band = &mut p.bands[c][b];
-                band.coeff = zeros(pi.components[c].bands[b].width as usize * lines)?;
-                band.gcli = zeros(gw * lines)?;
-                band.sig = zeros(sw * lines)?;
+                let width = pi.components[c].bands[b].width as usize * lines;
+                band.coeff = coeff..coeff + width;
+                band.gcli = gcli..gcli + gw * lines;
+                band.sig = sig..sig + sw * lines;
+                coeff += width;
+                gcli += gw * lines;
+                sig += sw * lines;
             }
         }
+        // Three contiguous slabs replace separate allocations for every band.
+        // Borrowed views split the disjoint element types at the phase boundary.
+        p.coeff = zeros(coeff)?;
+        p.gcli = zeros(gcli)?;
+        p.sig = zeros(sig)?;
         Ok(p)
+    }
+    pub(crate) fn coefficients(&self, c: usize, b: usize) -> &[u16] {
+        &self.coeff[self.bands[c][b].coeff.clone()]
+    }
+    fn data_mut(&mut self, c: usize, b: usize) -> BandData<'_> {
+        let band = &mut self.bands[c][b];
+        BandData {
+            coeff: &mut self.coeff[band.coeff.clone()],
+            gcli: &mut self.gcli[band.gcli.clone()],
+            sig: &mut self.sig[band.sig.clone()],
+            gtli: band.gtli,
+            leftover: &mut band.leftover,
+        }
+    }
+    fn prediction(&self, c: usize, b: usize) -> Prediction<'_> {
+        let band = &self.bands[c][b];
+        Prediction {
+            gcli: &self.gcli[band.gcli.clone()],
+            gtli: band.gtli,
+        }
     }
 }
 pub(crate) fn zeros<T: Default + Clone>(len: usize) -> Result<Vec<T>> {
@@ -199,8 +247,8 @@ fn unpack_data(
 
 fn read_gcli(
     r: &mut BitReader<'_>,
-    band: &mut DecBand,
-    top: Option<&DecBand>,
+    band: &mut BandData<'_>,
+    top: Option<Prediction<'_>>,
     bi: PrecinctBandInfo,
     y: usize,
     max_lines: usize,
@@ -362,8 +410,9 @@ pub(crate) fn unpack_precinct(
                 if modes[idx] & 2 != 0 {
                     let sw = bi.significance_width as usize;
                     spend(&mut left, sw as u32)?;
+                    let band = p.data_mut(c, b);
                     for i in 0..sw {
-                        p.bands[c][b].sig[y * sw + i] = r.bit();
+                        band.sig[y * sw + i] = r.bit();
                     }
                 }
             }
@@ -377,7 +426,7 @@ pub(crate) fn unpack_precinct(
             let c = g.comp_id as usize;
             let b = g.band_id as usize;
             let bi = info.b_info[c][b];
-            let band = &mut p.bands[c][b];
+            let mut band = p.data_mut(c, b);
             if raw {
                 let gw = bi.gcli_width as usize;
                 spend(&mut left, gw as u32 * 4)?;
@@ -387,8 +436,8 @@ pub(crate) fn unpack_precinct(
             } else {
                 read_gcli(
                     r,
-                    band,
-                    top.map(|t| &t.bands[c][b]),
+                    &mut band,
+                    top.map(|t| t.prediction(c, b)),
                     bi,
                     y,
                     pi.components[c].bands[b].height_lines_num as usize,
@@ -406,7 +455,7 @@ pub(crate) fn unpack_precinct(
             let c = g.comp_id as usize;
             let b = g.band_id as usize;
             let bi = info.b_info[c][b];
-            let band = &mut p.bands[c][b];
+            let band = p.data_mut(c, b);
             let off = y * pi.components[c].bands[b].width as usize;
             let dst = band
                 .coeff
@@ -431,7 +480,7 @@ pub(crate) fn unpack_precinct(
                 let c = g.comp_id as usize;
                 let b = g.band_id as usize;
                 let bi = info.b_info[c][b];
-                let band = &mut p.bands[c][b];
+                let band = p.data_mut(c, b);
                 let off = y * pi.components[c].bands[b].width as usize;
                 for v in &mut band.coeff[off..off + bi.width as usize] {
                     if *v != 0 {
@@ -464,7 +513,7 @@ pub(crate) fn reconstruct_coefficients(
     for c in 0..pi.comps_num as usize {
         for b in 0..pi.components[c].bands_num as usize {
             let bi = info.b_info[c][b];
-            let band = &mut p.bands[c][b];
+            let band = p.data_mut(c, b);
             let fullw = pi.components[c].bands[b].width as usize;
             for y in 0..bi.height as usize {
                 let data = &mut band.coeff[y * fullw..y * fullw + bi.width as usize];

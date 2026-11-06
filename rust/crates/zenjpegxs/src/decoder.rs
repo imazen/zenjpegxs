@@ -912,7 +912,7 @@ fn unpack_slice(
                         out.get_mut(at..at + bi.width as usize)
                             .ok_or(Error::InvalidBitstream)?
                             .copy_from_slice(
-                                &current[0].bands[c][b].coeff[y * w..y * w + bi.width as usize],
+                                &current[0].coefficients(c, b)[y * w..y * w + bi.width as usize],
                             );
                     }
                 }

@@ -123,6 +123,28 @@ that fixture in a separate C-only process before starting a profiler and records
 its command and hash. The failed attempts are retained; completed runs were not
 repeated or overwritten to hide a failure.
 
+## Contiguous entropy storage
+
+Decoder precinct coefficients, GCLI and significance data now occupy three
+contiguous slabs per entropy context. Band layouts retain ranges; the entropy
+phases borrow disjoint typed views. No pointers, self-references, interior locks
+or unsafe code were introduced. Precinct swaps move storage and layouts together.
+
+The one-loop-frame process allocation totals fell from 252 to 78 (LowLatency,
+one core), 869 to 173 (LowLatency, four cores), 246 to 72 (LowCpu, one core),
+and 939 to 243 (LowCpu, four cores). This reduces cold allocation as well as
+retaining zero incremental allocation on one core; it does not merely move the
+former per-band allocations into initialization. Scoped scheduling still accounts
+for the measured 34/60 incremental calls on four cores at this stage.
+
+The slab version passes 1,488/1,488 format/depth/rate matrix cells, the reused
+decoder recovery test, the special-stream gate, clippy with denied warnings and
+workspace tests. Its validation resource trailer is:
+
+```text
+run-heavy: done rc=0 21s | peak-RSS 0.40GiB | min-avail 26634MiB | peak-load 0.95
+```
+
 Baseline validation resource trailer:
 
 ```text
