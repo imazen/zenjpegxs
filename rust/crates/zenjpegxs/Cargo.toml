@@ -11,10 +11,12 @@ publish = false
 [features]
 default = ["std"]
 std = ["archmage/std", "magetypes/std"]
+avx512 = ["archmage/avx512", "magetypes/avx512"]
 
 [dependencies]
 archmage = { version = "=0.9.31-beta.2", default-features = false, features = ["macros"] }
 magetypes = { version = "=0.9.31-beta.2", default-features = false }
 
 [dev-dependencies]
+archmage = { version = "=0.9.31-beta.2", features = ["testable_dispatch"] }
 zenjpegxs-cref = { path = "../zenjpegxs-cref" }

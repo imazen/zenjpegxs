@@ -74,3 +74,9 @@ Initial `cargo check --workspace` passed on 2026-11-06; no identity claim is mad
 
 Geometry and lossless runs compare Rust threads 1 and 4 and C scalar/one-thread vs all-CPU/eight-thread outputs.
 Logs are produced by the just recipes. Counts describe these enumerated suites only, not every supported stream.
+
+Kernel oracle gate: `just test` enables AVX-512 generation and uses archmage's process-wide token
+permutation guard. On the initial x86 host it ran eight effective token permutations. Horizontal
+DWT/IDWT, inverse vertical branches, forward predictors/updates, scaling, sign conversion, RCT and
+quantization/dequantization match the actual exported C scalar symbols over the enumerated domains.
+NEON and WASM execution still require their target hosts/runtimes; x86 permutation counts do not prove them.

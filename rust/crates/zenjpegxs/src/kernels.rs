@@ -14,7 +14,7 @@ pub(crate) fn lshift32(v: i32, s: u32) -> i32 {
 /// Writes `out[i] = f(a[i], b[i])` for the three-input lifting steps.
 macro_rules! lifting3 {
     ($family:ident, $public:ident, |$a:ident, $b:ident, $c:ident, $tok:ident| $simd:expr, |$x:ident, $y:ident, $z:ident| $scalar:expr) => {
-        #[attune(_*_t, define(i32x8))]
+        #[attune(_*_t, +v4(cfg(avx512)), +v4x(cfg(avx512)), define(i32x8))]
         fn $family(token: Token, out: &mut [i32], a: &[i32], b: &[i32], c: &[i32]) {
             let $tok = token;
             let n = out.len().min(a.len()).min(b.len()).min(c.len());
@@ -42,14 +42,24 @@ macro_rules! lifting3 {
 
         #[inline]
         pub(crate) fn $public(out: &mut [i32], a: &[i32], b: &[i32], c: &[i32]) {
-            attuned!($family(out, a, b, c))
+            attuned!(
+                $family(out, a, b, c),
+                [
+                    _v4x(cfg(avx512)),
+                    _v4(cfg(avx512)),
+                    _v3,
+                    _neon,
+                    _wasm128,
+                    _scalar
+                ]
+            )
         }
     };
 }
 
 macro_rules! lifting2 {
     ($family:ident, $public:ident, |$a:ident, $b:ident, $tok:ident| $simd:expr, |$x:ident, $y:ident| $scalar:expr) => {
-        #[attune(_*_t, define(i32x8))]
+        #[attune(_*_t, +v4(cfg(avx512)), +v4x(cfg(avx512)), define(i32x8))]
         fn $family(token: Token, out: &mut [i32], a: &[i32], b: &[i32]) {
             let $tok = token;
             let n = out.len().min(a.len()).min(b.len());
@@ -74,7 +84,17 @@ macro_rules! lifting2 {
 
         #[inline]
         pub(crate) fn $public(out: &mut [i32], a: &[i32], b: &[i32]) {
-            attuned!($family(out, a, b))
+            attuned!(
+                $family(out, a, b),
+                [
+                    _v4x(cfg(avx512)),
+                    _v4(cfg(avx512)),
+                    _v3,
+                    _neon,
+                    _wasm128,
+                    _scalar
+                ]
+            )
         }
     };
 }
@@ -138,7 +158,7 @@ impl Lf<'_> {
     }
 }
 
-#[attune(_*_t, define(i32x8))]
+#[attune(_*_t, +v4(cfg(avx512)), +v4x(cfg(avx512)), define(i32x8))]
 fn k_idwt_h(token: Token, lf: Lf<'_>, hf: &[u16], out: &mut [i32], len: usize, shift: u32) {
     let h = |i: usize| lshift32(hf[i] as i16 as i32, shift);
     out[0] = lf.get(0, shift).wrapping_sub(h(0).wrapping_add(1) >> 1);
@@ -189,7 +209,17 @@ fn k_idwt_h(token: Token, lf: Lf<'_>, hf: &[u16], out: &mut [i32], len: usize, s
 /// `idwt_horizontal_line_lf16_hf16` and `idwt_horizontal_line_lf32_hf16`.
 #[inline]
 pub(crate) fn idwt_h(lf: Lf<'_>, hf: &[u16], out: &mut [i32], len: usize, shift: u32) {
-    attuned!(k_idwt_h(lf, hf, out, len, shift))
+    attuned!(
+        k_idwt_h(lf, hf, out, len, shift),
+        [
+            _v4x(cfg(avx512)),
+            _v4(cfg(avx512)),
+            _v3,
+            _neon,
+            _wasm128,
+            _scalar
+        ]
+    )
 }
 
 macro_rules! dwt_body {
@@ -249,12 +279,12 @@ macro_rules! dwt_body {
     }};
 }
 
-#[attune(_*_t, define(i32x8))]
+#[attune(_*_t, +v4(cfg(avx512)), +v4x(cfg(avx512)), define(i32x8))]
 fn k_dwt_h(token: Token, lf: &mut [i32], hf: &mut [i32], input: &[i32], len: usize) {
     dwt_body!(token, lf, hf, input, len)
 }
 
-#[attune(_*_t, define(i32x8))]
+#[attune(_*_t, +v4(cfg(avx512)), +v4x(cfg(avx512)), define(i32x8))]
 fn k_dwt_h_inplace(token: Token, buf: &mut [i32], hf: &mut [i32], len: usize) {
     dwt_body!(token, buf, hf, buf, len)
 }
@@ -262,13 +292,33 @@ fn k_dwt_h_inplace(token: Token, buf: &mut [i32], hf: &mut [i32], len: usize) {
 /// `dwt_horizontal_line` with separate input.
 #[inline]
 pub(crate) fn dwt_h(lf: &mut [i32], hf: &mut [i32], input: &[i32], len: usize) {
-    attuned!(k_dwt_h(lf, hf, input, len))
+    attuned!(
+        k_dwt_h(lf, hf, input, len),
+        [
+            _v4x(cfg(avx512)),
+            _v4(cfg(avx512)),
+            _v3,
+            _neon,
+            _wasm128,
+            _scalar
+        ]
+    )
 }
 
 /// `dwt_horizontal_line` with the input in the same buffer as the low band.
 #[inline]
 pub(crate) fn dwt_h_inplace(buf: &mut [i32], hf: &mut [i32], len: usize) {
-    attuned!(k_dwt_h_inplace(buf, hf, len))
+    attuned!(
+        k_dwt_h_inplace(buf, hf, len),
+        [
+            _v4x(cfg(avx512)),
+            _v4(cfg(avx512)),
+            _v3,
+            _neon,
+            _wasm128,
+            _scalar
+        ]
+    )
 }
 
 /// `transform_vertical_loop_lf_hf_line_x_prev`.
@@ -291,7 +341,7 @@ pub(crate) fn enc_x_prev(
 }
 
 /// `image_shift`: fixed-point coefficients to sign-magnitude 16-bit.
-#[attune(dispatch(pub(crate)))]
+#[attune(all(pub(crate)), +v4(cfg(avx512)), +v4x(cfg(avx512)))]
 pub(crate) fn image_shift(out: &mut [u16], input: &[i32], shift: u32, offset: i32) {
     for (o, &v) in out.iter_mut().zip(input) {
         let r = if v >= 0 {
@@ -304,28 +354,28 @@ pub(crate) fn image_shift(out: &mut [u16], input: &[i32], shift: u32, offset: i3
     }
 }
 
-#[attune(dispatch(pub(crate)))]
+#[attune(all(pub(crate)), +v4(cfg(avx512)), +v4x(cfg(avx512)))]
 pub(crate) fn scale_in_8(src: &[u8], dst: &mut [i32], shift: u32, offset: i32) {
     for (d, &s) in dst.iter_mut().zip(src) {
         *d = ((s as u32) << shift) as i32 - offset;
     }
 }
 
-#[attune(dispatch(pub(crate)))]
+#[attune(all(pub(crate)), +v4(cfg(avx512)), +v4x(cfg(avx512)))]
 pub(crate) fn scale_in_16(src: &[u16], dst: &mut [i32], shift: u32, offset: i32, mask: u16) {
     for (d, &s) in dst.iter_mut().zip(src) {
         *d = (((s & mask) as u32) << shift) as i32 - offset;
     }
 }
 
-#[attune(dispatch(pub(crate)))]
+#[attune(all(pub(crate)), +v4(cfg(avx512)), +v4x(cfg(avx512)))]
 pub(crate) fn scale_in_16_msb(src: &[u16], dst: &mut [i32], shift: u32, offset: i32) {
     for (d, &s) in dst.iter_mut().zip(src) {
         *d = ((s as u32) << shift).wrapping_sub(offset as u32) as i32;
     }
 }
 
-#[attune(dispatch(pub(crate)))]
+#[attune(all(pub(crate)), +v4(cfg(avx512)), +v4x(cfg(avx512)))]
 pub(crate) fn scale_out_8(
     input: &[i32],
     out: &mut [u8],
@@ -340,7 +390,7 @@ pub(crate) fn scale_out_8(
     }
 }
 
-#[attune(dispatch(pub(crate)))]
+#[attune(all(pub(crate)), +v4(cfg(avx512)), +v4x(cfg(avx512)))]
 pub(crate) fn scale_out_16(
     input: &[i32],
     out: &mut [u16],
@@ -357,7 +407,7 @@ pub(crate) fn scale_out_16(
 }
 
 /// `inv_sign`: sign-magnitude to two's complement.
-#[attune(dispatch(pub(crate)))]
+#[attune(all(pub(crate)), +v4(cfg(avx512)), +v4x(cfg(avx512)))]
 pub(crate) fn inv_sign(data: &mut [u16]) {
     for v in data.iter_mut() {
         *v = if *v & 0x8000 != 0 {
@@ -369,7 +419,7 @@ pub(crate) fn inv_sign(data: &mut [u16]) {
 }
 
 /// `inverse_rct_c` for one run of samples.
-#[attune(dispatch(pub(crate)))]
+#[attune(all(pub(crate)), +v4(cfg(avx512)), +v4x(cfg(avx512)))]
 pub(crate) fn inverse_rct(c0: &mut [i32], c1: &mut [i32], c2: &mut [i32]) {
     for ((a, b), c) in c0.iter_mut().zip(c1.iter_mut()).zip(c2.iter_mut()) {
         let (i0, i1, i2) = (*a, *b, *c);
@@ -381,7 +431,7 @@ pub(crate) fn inverse_rct(c0: &mut [i32], c1: &mut [i32], c2: &mut [i32]) {
 }
 
 /// `forward_rct_line`.
-#[attune(dispatch(pub(crate)))]
+#[attune(all(pub(crate)), +v4(cfg(avx512)), +v4x(cfg(avx512)))]
 pub(crate) fn forward_rct(c0: &mut [i32], c1: &mut [i32], c2: &mut [i32]) {
     for ((a, b), c) in c0.iter_mut().zip(c1.iter_mut()).zip(c2.iter_mut()) {
         let (o0, o1, o2) = (*a, *b, *c);
@@ -390,5 +440,195 @@ pub(crate) fn forward_rct(c0: &mut [i32], c1: &mut [i32], c2: &mut [i32]) {
         *a = o1.wrapping_add(i1.wrapping_add(i2) >> 2);
         *b = i1;
         *c = i2;
+    }
+}
+
+#[cfg(test)]
+mod parity {
+    use super::*;
+    use alloc::{vec, vec::Vec};
+    use archmage::testing::{CompileTimePolicy, for_each_token_permutation};
+    use zenjpegxs_cref::kernels as cref;
+    #[test]
+    fn all_dispatch_tiers_match_real_c_kernels() {
+        let mut seed = 0x8abcd123u32;
+        let mut random = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            seed
+        };
+        let data: Vec<i32> = (0..257)
+            .map(|_| (random() & 0xfffff) as i32 - 0x80000)
+            .collect();
+        let low16: Vec<u16> = (0..257).map(|_| random() as u16).collect();
+        let high16: Vec<u16> = (0..257).map(|_| random() as u16).collect();
+        let low32: Vec<i32> = low16.iter().map(|&v| (v as i16 as i32) << 8).collect();
+        let a = data.clone();
+        let b: Vec<i32> = data.iter().rev().copied().collect();
+        let c: Vec<i32> = data.iter().map(|v| v / 3).collect();
+        let report = for_each_token_permutation(CompileTimePolicy::Fail, |perm| {
+            for n in 2..=257 {
+                let expected = cref::dwt(&data[..n]);
+                let mut lf = vec![0; n.div_ceil(2)];
+                let mut hf = vec![0; n / 2];
+                dwt_h(&mut lf, &mut hf, &data[..n], n);
+                assert_eq!((&lf, &hf), (&expected.0, &expected.1), "dwt n={n} {perm}");
+                let mut inplace = data[..n].to_vec();
+                let mut ihf = vec![0; n / 2];
+                dwt_h_inplace(&mut inplace, &mut ihf, n);
+                assert_eq!(&inplace[..n.div_ceil(2)], &expected.0);
+                assert_eq!(ihf, expected.1);
+                for shift in [0, 6, 8] {
+                    let mut out = vec![0; n];
+                    idwt_h(Lf::S16(&low16), &high16, &mut out, n, shift);
+                    assert_eq!(
+                        out,
+                        cref::idwt16(&low16, &high16, n, shift as u8),
+                        "idwt16 n={n} {perm}"
+                    );
+                    idwt_h(Lf::S32(&low32), &high16, &mut out, n, shift);
+                    assert_eq!(
+                        out,
+                        cref::idwt32(&low32, &high16, n, shift as u8),
+                        "idwt32 n={n} {perm}"
+                    );
+                }
+            }
+            for n in 0..=257 {
+                for shift in [0, 6, 8] {
+                    let mut out = vec![0; n];
+                    image_shift(
+                        &mut out,
+                        &data[..n],
+                        shift,
+                        if shift == 0 { 0 } else { 1 << (shift - 1) },
+                    );
+                    assert_eq!(
+                        out,
+                        cref::image_shift(&data[..n], shift as u8),
+                        "shift n={n} {perm}"
+                    );
+                }
+                let mut p = [a[..n].to_vec(), b[..n].to_vec(), c[..n].to_vec()];
+                let mut expected = p.clone();
+                cref::rct(&mut expected, true);
+                let [p0, p1, p2] = &mut p;
+                forward_rct(p0, p1, p2);
+                assert_eq!(p, expected);
+                cref::rct(&mut expected, false);
+                let [p0, p1, p2] = &mut p;
+                inverse_rct(p0, p1, p2);
+                assert_eq!(p, expected);
+            }
+            for n in 0..=257 {
+                let mut high = vec![0; n];
+                let mut low = vec![0; n];
+                let expected = cref::enc_pair(&a[..n], &b[..n], &c[..n], &b[..n], true, true);
+                enc_sub(&mut high, &b[..n], &a[..n]);
+                enc_upd1(&mut low, &a[..n], &high);
+                assert_eq!((&low, &high), (&expected.0, &expected.1));
+                let expected = cref::enc_pair(&a[..n], &b[..n], &c[..n], &b[..n], false, false);
+                enc_pred(&mut high, &b[..n], &a[..n], &c[..n]);
+                enc_upd2(&mut low, &a[..n], &b[..n], &high);
+                assert_eq!((&low, &high), (&expected.0, &expected.1));
+                let bytes: Vec<u8> = low16[..n].iter().map(|&v| v as u8).collect();
+                let mut out = vec![0; n];
+                scale_in_8(&bytes, &mut out, 12, 1 << 19);
+                assert_eq!(out, cref::scale_in8(&bytes, 20));
+                for depth in [10, 12, 14, 16] {
+                    scale_in_16(
+                        &low16[..n],
+                        &mut out,
+                        20 - depth,
+                        1 << 19,
+                        ((1u32 << depth) - 1) as u16,
+                    );
+                    assert_eq!(out, cref::scale_in16(&low16[..n], depth as u8, 20, false));
+                    scale_in_16_msb(&low16[..n], &mut out, 4, 1 << 19);
+                    assert_eq!(out, cref::scale_in16(&low16[..n], depth as u8, 20, true));
+                    let mut words = vec![0; n];
+                    let shift = 20 - depth;
+                    let round = (1 << shift) >> 1;
+                    for msb in [false, true] {
+                        scale_out_16(
+                            &data[..n],
+                            &mut words,
+                            1 << 19,
+                            round,
+                            shift,
+                            (1 << depth) - 1,
+                            if msb { 16 - depth } else { 0 },
+                        );
+                        assert_eq!(words, cref::scale_out16(&data[..n], depth as u8, 20, msb));
+                    }
+                }
+                let mut bytes = vec![0; n];
+                scale_out_8(&data[..n], &mut bytes, 1 << 19, 1 << 11, 12, 255);
+                assert_eq!(bytes, cref::scale_out8(&data[..n], 20));
+                let (mut lf, mut hf) = (vec![0; n], vec![0; n]);
+                enc_x_prev(
+                    &mut lf,
+                    &mut hf,
+                    &a[..n],
+                    &b[..n],
+                    &c[..n],
+                    &a[..n],
+                    &b[..n],
+                );
+                assert_eq!(
+                    (lf, hf),
+                    cref::enc_prev([&a[..n], &b[..n], &c[..n], &a[..n], &b[..n]])
+                );
+            }
+            let mut all: Vec<u16> = (0..=u16::MAX).collect();
+            let mut expected = all.clone();
+            cref::inv_sign(&mut expected);
+            inv_sign(&mut all);
+            assert_eq!(all, expected);
+            // Each vertical branch is compared against the actual C vertical kernel.
+            for n in 2..=65 {
+                for (first, last, height) in [
+                    (true, false, 2),
+                    (true, false, 10),
+                    (false, false, 10),
+                    (false, true, 9),
+                    (false, true, 10),
+                ] {
+                    let mut expected = vec![19; 4 * n];
+                    cref::vertical(
+                        &a[..n],
+                        &b[..n],
+                        &c[..n],
+                        &mut expected,
+                        first,
+                        last,
+                        height,
+                    );
+                    let mut out = vec![19; 4 * n];
+                    if height == 2 || first {
+                        dec_even_edge(&mut out[2 * n..3 * n], &a[..n], &c[..n]);
+                    } else if last && height % 2 == 1 {
+                        dec_even_edge(&mut out[2 * n..3 * n], &a[..n], &b[..n]);
+                    } else {
+                        dec_even(&mut out[2 * n..3 * n], &a[..n], &b[..n], &c[..n]);
+                    }
+                    if height == 2 {
+                        let (prev, dst) = out.split_at_mut(3 * n);
+                        dec_add(dst, &c[..n], &prev[2 * n..3 * n]);
+                    } else if !first {
+                        let (prev, rest) = out.split_at_mut(n);
+                        let (odd, even) = rest.split_at_mut(n);
+                        dec_odd(odd, &b[..n], prev, &even[..n]);
+                        if last && height % 2 == 0 {
+                            let (prev, dst) = out.split_at_mut(3 * n);
+                            dec_add(dst, &c[..n], &prev[2 * n..3 * n]);
+                        }
+                    }
+                    assert_eq!(out, expected, "vertical n={n} {perm}");
+                }
+            }
+        });
+        std::eprintln!("{report}");
     }
 }

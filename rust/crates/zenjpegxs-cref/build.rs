@@ -49,6 +49,15 @@ fn main() {
         .arg("crs")
         .arg(lib.join("libxsbridge.a"))
         .arg(obj));
+    let obj2 = out.join("kernels.o");
+    run(Command::new("cc")
+        .args(["-O2", "-DNDEBUG", "-std=c11", "-c", "shims/kernels.c", "-o"])
+        .arg(&obj2));
+    run(Command::new("ar")
+        .arg("crs")
+        .arg(lib.join("libxsbridge.a"))
+        .arg(obj2));
+    println!("cargo:rerun-if-changed=shims/kernels.c");
     println!("cargo:rustc-link-search=native={}", lib.display());
     println!("cargo:rustc-link-lib=static=xsbridge");
     println!("cargo:rustc-link-lib=static=SvtJpegxs");

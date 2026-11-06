@@ -61,3 +61,52 @@ pub(crate) fn dequantize(coeff: &mut [u16], gcli: &[u8], gtli: u8, uniform: bool
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod parity {
+    use super::*;
+    use alloc::vec::Vec;
+    #[test]
+    fn all_truncation_positions_match_real_c() {
+        for gtli in 0..=15 {
+            for kind in [QuantType::Deadzone, QuantType::Uniform] {
+                for n in 1usize..=131 {
+                    let data: Vec<u16> = (0..n)
+                        .map(|i| ((i * 7919 + gtli as usize * 37) & 0xffff) as u16)
+                        .collect();
+                    let gcli: Vec<u8> = data
+                        .chunks(4)
+                        .map(|v| {
+                            let merge = v.iter().fold(0u16, |a, &b| a | b) << 1;
+                            if merge == 0 {
+                                0
+                            } else {
+                                (15 - merge.leading_zeros()) as u8
+                            }
+                        })
+                        .collect();
+                    let mut ours = data.clone();
+                    let mut c = data.clone();
+                    quantize(&mut ours, &gcli, gtli, kind).unwrap();
+                    zenjpegxs_cref::kernels::quant(
+                        &mut c,
+                        &gcli,
+                        gtli,
+                        kind == QuantType::Uniform,
+                        false,
+                    );
+                    assert_eq!(ours, c);
+                    dequantize(&mut ours, &gcli, gtli, kind == QuantType::Uniform).unwrap();
+                    zenjpegxs_cref::kernels::quant(
+                        &mut c,
+                        &gcli,
+                        gtli,
+                        kind == QuantType::Uniform,
+                        true,
+                    );
+                    assert_eq!(ours, c);
+                }
+            }
+        }
+    }
+}

@@ -31,3 +31,8 @@ identity suite="smoke" filter="":
     df -h /home
     free -h
     cd rust && TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo run -p zenjpegxs --example identity -- {{suite}} '{{filter}}' 2>&1 | tee "$HOME/tmp/zenjpegxs-identity-{{suite}}.log"
+
+test features="avx512":
+    df -h /home
+    free -h
+    cd rust && TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo test --workspace --features '{{features}}' -- --nocapture 2>&1 | tee "$HOME/tmp/zenjpegxs-tests.log"
