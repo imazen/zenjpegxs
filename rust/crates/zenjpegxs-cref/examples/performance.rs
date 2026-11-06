@@ -1,6 +1,8 @@
 //! Persistent, synchronous frame calls; input preparation and session setup are untimed.
 use std::{cell::RefCell, ffi::c_void, sync::Arc, time::Duration};
 use zenjpegxs::*;
+#[path = "performance/profiling.rs"]
+mod profiling;
 unsafe extern "C" {
     fn xs_bench_encoder_new(v: *const u32, capacity: *mut u32, error: *mut i32) -> *mut c_void;
     fn xs_bench_encode(
@@ -192,6 +194,11 @@ fn main() {
         1,
     ];
     let stride = [w as u32, w as u32, w as u32, 0];
+    if std::env::var_os("XS_PROFILE_ARM").is_some() {
+        let arm = std::env::var("XS_PROFILE_ARM").expect("UTF-8 profiling arm");
+        profiling::run(&arm, &a, &cfg, &ccfg, &input);
+        return;
+    }
     // This call anchors the bridge's native link metadata, and independently checks its persistent variant.
     let expected = zenjpegxs_cref::encode(&ccfg, &input, stride).unwrap();
     let mut ce = CEncoder::new(&ccfg);

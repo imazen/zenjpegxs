@@ -155,3 +155,23 @@ performance-resume binary inputs run label:
 performance-archive run logfile:
     test ! -e '{{logfile}}'
     TMPDIR="$HOME/tmp" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/archive-performance.py '{{run}}' 2>&1 | tee '{{logfile}}'
+
+profile-build features="" debug="line-tables-only" log="$HOME/tmp/zenjpegxs-profile-build.log":
+    test ! -e {{log}}
+    cd rust && cargo fmt -p zenjpegxs-cref
+    cd rust && TMPDIR="$HOME/tmp" CARGO_PROFILE_RELEASE_DEBUG='{{debug}}' ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo build --release -p zenjpegxs-cref --example performance --features '{{features}}' 2>&1 | tee {{log}}
+
+# Use a fresh tag: profiler recordings and parity fixtures are never overwritten.
+profile tool binary baseline output arm="rust-encode" frames="300" tag="profile" coz="":
+    TMPDIR="$HOME/tmp" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/profile-performance.py '{{binary}}' '{{baseline}}' '{{output}}' --tool '{{tool}}' --arm '{{arm}}' --frames '{{frames}}' --tag '{{tag}}' --coz '{{coz}}'
+
+profile-analyze directory tag:
+    TMPDIR="$HOME/tmp" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/analyze-profile.py '{{directory}}' --tag '{{tag}}'
+
+coz-build source work install log:
+    test ! -e '{{log}}'
+    TMPDIR="$HOME/tmp" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/build-coz.py '{{source}}' '{{work}}' '{{install}}' 2>&1 | tee '{{log}}'
+
+profile-asm symbol output:
+    test ! -e '{{output}}'
+    cd rust && TMPDIR="$HOME/tmp" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo asm -p zenjpegxs --lib --asm --full-name '{{symbol}}' > '{{output}}' 2>&1
