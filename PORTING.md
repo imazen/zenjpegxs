@@ -4,18 +4,24 @@ Reference: [SVT-JPEG-XS](https://github.com/OpenVisualCloud/SVT-JPEG-XS) commit
 `01bc7cc7123d2e4a3e330632fabec873f3cee62b` (0.10.0), BSD-2-Clause-Patent.
 The product crate forbids unsafe code. `zenjpegxs-cref` is test-only and unpublished.
 
-## Remaining oracle limitation
+## Deterministic oracle revision
 
-Four selected whole-frame Cpih + Sd streams have no stable C pixel oracle. The final Sd copy
-uses `height % component_precinct_height` even when the remainder is zero, leaving the last
-rows of C's colour-transform buffer uninitialized (`Decoder.c:981–983`). Repeated scalar C
-calls differ on the identical stream. Rust uses initialized storage and retains C's copy count;
-there is no single C output to reproduce for that undefined tail.
-`just special all` runs exact comparisons and fails on these oracle blockers. `just special`
-selects the determinate cases explicitly. No mismatching pixels are accepted as identity.
+The current oracle is the pinned base **plus**
+[0001-copy-full-final-sd-precinct.patch](reference/patches/README.md). The build applies it
+with zero fuzz to an isolated source copy; the pristine 686-blob reference remains unchanged.
+The patch and Rust copy `min(precinct_height, height - first_row)` rows for each Sd precinct.
+This reconstructs the full last precinct when its height divides evenly, instead of leaving
+uninitialized C rows or substituting zero-valued samples.
 
-The determinate special-stream gate passes 52/52 valid streams and two agreeing rejections on
-native ARM. It covers quadratic/extended NLT, both Star-Tetrix CFA layouts and Cf variants,
+Upstream `main` was checked on 2026-11-06 at
+[`4d7e116c`](https://github.com/OpenVisualCloud/SVT-JPEG-XS/blob/4d7e116c3ef259529a0917060e5b113834ed4894/Source/Lib/Decoder/Codec/Decoder.c)
+and still contains the faulty copy count. Its recent coefficient-buffer calloc change does
+not initialize this separate colour-transform buffer or correct the missing copy.
+
+The expanded special gate passes **128/128** valid streams and two agreeing rejections on x86
+and native ARM, with no oracle blockers. It includes all four formerly undefined cases by
+default, repeated scalar/all-CPU C calls, full and partial final precincts at V0/V1/V2,
+quadratic/extended NLT, both Star-Tetrix CFA layouts and Cf variants,
 10/12-bit whole-frame output, RCT fallback, Sd subsampling, multiple precinct columns, proxies,
 MSB requests, strided padding, and Rust workers 1/4 against C scalar/one-worker and all-CPU/eight-worker.
 Whole-frame C colour-transform output stays LSB-aligned regardless of the MSB request; the Rust
@@ -76,17 +82,18 @@ cache-hit `continue` are preserved. Coefficients remain sign-magnitude u16 throu
 then signed i16 through inverse lifting. GCLI inverse quantization uses signed int8 interpretation.
 Packet windows drop writes beyond their end while advancing the writer position. Reconstruction
 uses the non-synchronized slice path and separate overlap state, including its recalculation functions.
-Whole-frame colour transforms and non-Cpih Sd components follow their distinct C line-count behavior.
+Whole-frame colour transforms retain the explicitly corrected Sd tail extent; non-Cpih Sd components retain their distinct C line-count behavior.
 
-A consolidated [validation record](docs/VALIDATION-2026-11-06.md) separates valid identity cells,
-configuration rejections and oracle blockers, with external log locations and hashes.
+The [patched-oracle validation record](docs/VALIDATION-SD-TAIL-2026-11-06.md) records current results.
+The [original validation record](docs/VALIDATION-2026-11-06.md) preserves historical pristine-oracle
+measurements and the original blocker evidence, with external log locations and hashes.
 
 ## Commands and evidence
 
 `just check`, `just fmt`, `just clippy`. `just identity smoke`, `just identity matrix`, `just identity knobs`, `just verify-reference`.
 `cargo check --workspace` and the identity gates below pass; counts cover enumerated inputs.
 
-## Measured identity suites (2026-11-06)
+## Original identity suites (2026-11-06, pristine oracle)
 
 - Smoke: 38/38.
 - Format/depth/rate matrix: 1488/1488; 192 agreeing rejections out of 1680 selected configurations.
@@ -136,7 +143,10 @@ reports full-size Sd planes even for subsampled components; decoder initializati
 those dimensions with the sampled Pi geometry. Using scan geometry produced a harness stride/size
 difference rather than a product reconstruction difference. Stream length still comes from the scan.
 
-Reproduced oracle blockers (identical generated streams on x86 and ARM):
+## Historical pristine-oracle blockers (resolved locally by 71d0b4dd)
+
+The following identical streams reproduced the upstream copy-count bug on x86 and ARM before
+the explicit patch. These are historical observations, not current patched-oracle failures:
 
 | Case | Stream bytes | FNV-1a64 | ARM scalar-repeat first differing byte |
 |---|---:|---|---:|
@@ -145,8 +155,8 @@ Reproduced oracle blockers (identical generated streams on x86 and ARM):
 | rctfb-sd1-d12 | 12182 | `417a5c0b00813c50` | plane 0, 4260: 0 → 255 |
 | tetrixfb-sd1-d8 | 16054 | `f0ea13dd0f500ca3` | plane 0, 2059: 0 → 255 |
 
-Odd-height counterparts initialize the final row and pass exact identity. The nondeterminism
-is an upstream-oracle limit, not a waived tolerance or permission to substitute a different transform.
+Odd-height counterparts already initialized the final row and passed identity. The correction
+now reconstructs exact-multiple tails too. No tolerance or lenient pixel comparison was introduced.
 
 Complete frame paths under Sapphire Rapids emulation also pass 1488/1488 matrix cells, with
 192 agreeing rejections out of 1680 selected. `just sde-identity /path/to/sde64 matrix` partitions
@@ -154,10 +164,18 @@ the unchanged cells into 28 verified disjoint process groups to avoid SDE's cumu
 The completed run reported `rc=0 221s | peak-RSS 0.23GiB | min-avail 26981MiB | peak-load 2.66`.
 Interrupted debug/thread-limit runs were retained as incomplete logs and are excluded from these counts.
 
-The all-cases selector keeps all four known-undefined tails classified as oracle-blocked even
-when a particular pair of C calls happens to coincide. It still runs exact comparisons and
-records mismatches. A lucky allocation pattern cannot promote an undefined case to stable identity.
+Before 71d0b4dd the all-cases selector deliberately classified the four undefined tails as blockers,
+even on coincidentally equal calls. After the explicit C/Rust correction, `just special` and
+`just special all` both run every special case with exact comparisons and no exclusions.
 
 The AVX-512 emulated entropy/rate-control knob suite also passes 1404/1404 valid cells, with
 36 agreeing rejections out of 1440 selected, across 36 disjoint shards. Command: `just sde-identity
 /path/to/sde64 knobs`. Wrapper: `rc=0 179s | peak-RSS 0.22GiB | min-avail 26864MiB | peak-load 1.52`.
+
+## Verification after the Sd-tail correction
+
+On source 71d0b4dd, `just special all` passes 128/128 valid cells plus 2 agreeing rejections on
+x86 and native ARM. C scalar/one-thread and all-CPU/eight-thread outputs, repeated C calls,
+Rust one/four workers, both MSB requests and all allocated padding agree.
+`just identity matrix` passes 1488/1488 valid cells with 192 agreeing rejections. Workspace tests
+and clippy pass. See the current validation record for WASI, no_std and kernel execution checks.

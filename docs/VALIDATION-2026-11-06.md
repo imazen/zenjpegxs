@@ -1,15 +1,16 @@
-# Validation evidence — 2026-11-06
+# Historical pristine-oracle validation — 2026-11-06
 
 Reference: SVT-JPEG-XS `01bc7cc7123d2e4a3e330632fabec873f3cee62b` (686/686 source blobs verified).
 The product forbids unsafe code; native C is confined to the unpublished test oracle.
 These are enumerated synthetic configurations, not exhaustive coverage of JPEG XS inputs.
 
-## Remaining limit
+## Original oracle limit (resolved by the explicit patch)
 
-Four whole-frame Cpih+Sd fixtures read uninitialized tail rows in C. Repeated scalar C decodes
-of the same stream differ. `just special all` deliberately remains failing; its four known
-undefined cases cannot become stable identity through a coincidental match. Determinate odd-height
-counterparts pass. [PORTING.md](../PORTING.md) records stream hashes, byte differences and source lines.
+This record describes the original run before 71d0b4dd. Four whole-frame Cpih+Sd fixtures read
+uninitialized C tail rows; repeated scalar decodes differed and the all-cases gate deliberately
+failed. The [patched-oracle validation](VALIDATION-SD-TAIL-2026-11-06.md) supersedes that limitation:
+all four now run as ordinary strict cases in the 128/128 expanded gate. The measurements below
+and their archived logs remain unchanged as provenance.
 
 ## Measured gates
 
@@ -39,8 +40,8 @@ coverage. Workspace tests pass, clippy is clean, and the no_std wasm32-unknown-u
 ## Reproduction and artifacts
 
 Recipes are in [justfile](../justfile): `test`, `identity`, `special`, `corruption`, `check-target`,
-`wasm-fixtures`, `wasm-gate`, `wasm-simd`, `sde`, and `sde-identity`. Special mode `determinate` is the
-stable selector; mode `all` retains failing exact comparisons for the known-undefined C cases.
+`wasm-fixtures`, `wasm-gate`, `wasm-simd`, `sde`, and `sde-identity`. At this historical revision, mode `determinate` selected the stable subset and mode `all`
+retained failing comparisons for the undefined C cases. Current recipes run all special fixtures.
 
 Full local logs are preserved on i270 at `/mnt/v/output/zenjpegxs/validation-2026-11-06/`.
 Manifest SHA256: `0b070b63e42a8bac556e93531e50f27f42719addd82748fee401f185feb8b28b`.

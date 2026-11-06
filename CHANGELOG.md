@@ -11,10 +11,11 @@
 - Safe Rust JPEG XS encoder/decoder translation targeting SVT-JPEG-XS 0.10.0 (a06ed320).
 - Scoped slice workers and persistent RCT/DWT state (b2766e2c, 1bb889fd, 31d30bea).
 - C byte/pixel gates, native ARM and WASI execution, and AVX-512 emulation (e63aeaa1).
-- Explicit failing diagnostics for four undefined C colour-transform tails (ccafdac6).
+- Special-stream regressions for full/partial Sd tails at vertical levels 0/1/2 (71d0b4dd).
 
 ### Fixed
 
 - Compacted WGT indexing for missing 4:2:0 bands (da50b61d).
 - Sd component-count validation and whole-frame output alignment (ebd00207).
 - Oracle allocation geometry for subsampled Sd components (5951ea68).
+- Correct final Sd precinct reconstruction in the explicitly patched C oracle and Rust, replacing the four formerly unstable oracle cases with strict default identity checks (71d0b4dd).

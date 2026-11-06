@@ -1357,12 +1357,8 @@ fn special_streams() {
         }
         run!(name, emit_stream(&spec), FULL);
     }
-    // Sd comps carrying subsampling the C format table CAN represent (422/420
-    // trailing non-decomposed comp): legal streams, but cref::decode sizes
-    // its planes from xs_probe's fast scan, which reports Sd comps at full
-    // Wf x Hf (ParseHeader.c:813-815), while decoder_init uses Sx/Sy sizes
-    // (Decoder.c:205). Parent is fixing the bridge to use init geometry;
-    // until then the C plane layout is not comparable -> oracle-blocked.
+    // Subsampled Sd components supported by the C format table (422/420).
+    // The oracle uses decoder_init geometry because the fast scan reports full-size Sd planes.
     for (name, spec) in [
         ("sd-3c-dv1h1-sd1-422", {
             let mut s = base_spec(64, 32, &[(1, 1), (2, 1), (2, 1)]);
