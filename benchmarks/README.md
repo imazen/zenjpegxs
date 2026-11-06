@@ -55,3 +55,10 @@ runs under run-heavy, serially on one host. Use a fresh output directory each ti
 previous results and streams are never overwritten. Raw data over 30 KB lives
 outside git. A dated report records the artifact location, binary hashes, source
 identity, resource log and measured results.
+
+The [2026-11-06 results](performance_2026-11-06.md) include all 468 configurations,
+source/binary identities, timing-variance limits and the data-manifest hash.
+`just performance-audit <run>` checks every result/stream checksum, 30 rounds per
+arm, cross-core byte identity and all prepared/source input hashes. The caller can
+explicitly resume verified measurements with `just performance-resume`; it preserves
+the frozen plan and failed-attempt artifacts and reruns every unfinished case.

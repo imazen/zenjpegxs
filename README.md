@@ -16,6 +16,7 @@ The separate `zenjpegxs-cref` crate is reserved for the test-only C oracle.
 Run `just check` or `just special` from the repository root. Builds require Rust 1.89 or newer.
 The C test oracle also requires CMake, Ninja, a C compiler, and `patch`.
 The [performance protocol](benchmarks/README.md) compares persistent C and Rust frame calls on frozen real-image inputs.
+The [2026-11-06 RGB8 measurements](benchmarks/performance_2026-11-06.md) record the measured baseline.
 
 Code is available under AGPL-3.0-only or an Imazen commercial licence. Translated upstream code retains
 the [BSD-2-Clause-Patent notice](LICENSE-UPSTREAM-BSD-2-Clause-Patent.md).
