@@ -17,7 +17,8 @@ pub struct DecoderConfig {
     pub proxy: ProxyMode,
     /// Maximum workers; zero chooses the available parallelism.
     pub threads: usize,
-    /// Store high-bit-depth samples in the high bits of each u16.
+    /// Store high-bit-depth samples in the high bits of each u16 on line-based paths.
+    /// Whole-frame colour transforms retain the reference decoder's LSB alignment.
     pub msb_aligned: bool,
 }
 /// Geometry and bytes consumed by a decoded frame.

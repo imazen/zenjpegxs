@@ -4,10 +4,24 @@ Reference: [SVT-JPEG-XS](https://github.com/OpenVisualCloud/SVT-JPEG-XS) commit
 `01bc7cc7123d2e4a3e330632fabec873f3cee62b` (0.10.0), BSD-2-Clause-Patent.
 The product crate forbids unsafe code. `zenjpegxs-cref` is test-only and unpublished.
 
-## Missing verification and implementation
+## Remaining oracle limitation
 
-Special hand-built Star-Tetrix/NLT/Sd/multi-column stream gates remain in progress. Ordinary 4:2:0 decoding is fixed: WGT entries are
-compacted over existing bands, whereas the internal global-band table contains holes.
+Four selected whole-frame Cpih + Sd streams have no stable C pixel oracle. The final Sd copy
+uses `height % component_precinct_height` even when the remainder is zero, leaving the last
+rows of C's colour-transform buffer uninitialized (`Decoder.c:981–983`). Repeated scalar C
+calls differ on the identical stream. Rust uses initialized storage and retains C's copy count;
+there is no single C output to reproduce for that undefined tail.
+`just special all` runs exact comparisons and fails on these oracle blockers. `just special`
+selects the determinate cases explicitly. No mismatching pixels are accepted as identity.
+
+The determinate special-stream gate passes 52/52 valid streams and two agreeing rejections on
+native ARM. It covers quadratic/extended NLT, both Star-Tetrix CFA layouts and Cf variants,
+10/12-bit whole-frame output, RCT fallback, Sd subsampling, multiple precinct columns, proxies,
+MSB requests, strided padding, and Rust workers 1/4 against C scalar/one-worker and all-CPU/eight-worker.
+Whole-frame C colour-transform output stays LSB-aligned regardless of the MSB request; the Rust
+port preserves that path-specific behavior. WGT entries are compacted over existing bands,
+whereas the internal global-band table contains holes.
+
 Encoder slices run in scoped workers over disjoint fixed output windows with persistent DWT contexts.
 Decoder unpacking runs over disjoint coefficient chunks, then independent components reconstruct
 in scoped workers; RCT components retain their coupled reconstruction order. WASI and no_std use one worker.
@@ -118,3 +132,15 @@ The C oracle allocates decode planes using `decoder_init` geometry. The faster f
 reports full-size Sd planes even for subsampled components; decoder initialization replaces
 those dimensions with the sampled Pi geometry. Using scan geometry produced a harness stride/size
 difference rather than a product reconstruction difference. Stream length still comes from the scan.
+
+Reproduced oracle blockers (identical generated streams on x86 and ARM):
+
+| Case | Stream bytes | FNV-1a64 | ARM scalar-repeat first differing byte |
+|---|---:|---|---:|
+| rctfb-sd1-d8 | 12182 | `5e0eb352306b4f18` | plane 0, 2130: 0 → 255 |
+| rctfb-sd1-d10 | 12182 | `56afa27883a42820` | plane 0, 4264: 255 → 117 |
+| rctfb-sd1-d12 | 12182 | `417a5c0b00813c50` | plane 0, 4260: 0 → 255 |
+| tetrixfb-sd1-d8 | 16054 | `f0ea13dd0f500ca3` | plane 0, 2059: 0 → 255 |
+
+Odd-height counterparts initialize the final row and pass exact identity. The nondeterminism
+is an upstream-oracle limit, not a waived tolerance or permission to substitute a different transform.

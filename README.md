@@ -4,8 +4,8 @@ A safe Rust translation of [SVT-JPEG-XS](https://github.com/OpenVisualCloud/SVT-
 `01bc7cc7123d2e4a3e330632fabec873f3cee62b` (0.10.0).
 
 The encoder and decoder match the pinned C oracle in the enumerated differential suites, including
-1,728/1,728 CPU-profile cells and 38/38 WASI runtime fixtures. Special decoder stream coverage
-and native ARM validation are still in progress.
+1,728/1,728 CPU-profile cells and 38/38 WASI runtime fixtures. Native ARM and determinate special-stream gates also pass. Four whole-frame Cpih+Sd
+cases remain blocked by nondeterministic C output.
 This is an unpublished port in progress. See [PORTING.md](PORTING.md) for coverage and verification.
 
 The product crate forbids unsafe code and uses archmage/magetypes 0.9.31-beta.2 with attune dispatch.

@@ -51,8 +51,8 @@ C-specific asynchronous queues, allocation and logging ABIs are replaced by the 
 | `Source/Lib/Decoder/Codec/Dequant.c` | quant | Signed GCLI interpretation and dequantization |
 | `Source/Lib/Decoder/Codec/DwtDecoder.c` | idwt / kernels | Inverse wavelet branches/recalc translated |
 | `Source/Lib/Decoder/Codec/Idwt.c` | idwt / kernels | Inverse lifting translated |
-| `Source/Lib/Decoder/Codec/Mct.c` | mct / kernels | RCT and Star-Tetrix translated; special gate pending |
-| `Source/Lib/Decoder/Codec/NltDec.c` | nlt | Linear/quadratic/extended translated; special gate pending |
+| `Source/Lib/Decoder/Codec/Mct.c` | mct / kernels | RCT and Star-Tetrix translated; determinate special gate passes |
+| `Source/Lib/Decoder/Codec/NltDec.c` | nlt | Linear/quadratic/extended translated; determinate special gate passes |
 | `Source/Lib/Decoder/Codec/Packing.c` | unpack | Scalar VLC paths, precinct packets and signs |
 | `Source/Lib/Decoder/Codec/ParseHeader.c` | header | Marker parsing and probing |
 | `Source/Lib/Decoder/Codec/Precinct.c` | unpack | Owned coefficient/GCLI rings |
