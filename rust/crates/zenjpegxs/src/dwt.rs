@@ -19,6 +19,11 @@ pub(crate) struct DwtContext {
     next: usize,
     hf_next: usize,
     tmp: usize,
+    row: Vec<i32>,
+    rct: Vec<i32>,
+    rct_rows: [usize; 13],
+    rct_frames: [u64; 13],
+    frame: u64,
 }
 impl DwtContext {
     pub(crate) fn new(pi: &Pi) -> Result<Self> {
@@ -47,15 +52,21 @@ impl DwtContext {
             next,
             hf_next,
             tmp,
+            row: zeros(w)?,
+            rct: zeros(39 * w)?,
+            rct_rows: [usize::MAX; 13],
+            rct_frames: [u64::MAX; 13],
+            frame: 0,
         })
     }
-    fn copy(&mut self, dst: usize, src: usize, n: usize) {
-        self.mem.copy_within(src..src + n, dst);
+    pub(crate) fn begin_frame(&mut self, frame: u64) {
+        self.frame = frame;
     }
     fn horizontal(&mut self, lf: usize, hf: usize, input: usize, w: usize) {
         // Split borrows only once at the kernel boundary; copy overlapping input as the C in-place operation does.
         // hpass callers reserve nonoverlapping output regions. The tightly packed input copy is bounded by one row.
-        let input = self.mem[input..input + w].to_vec();
+        self.row[..w].copy_from_slice(&self.mem[input..input + w]);
+        let input = &self.row[..w];
         let (a, b) = self.mem.split_at_mut(hf.max(lf));
         if lf < hf {
             kernels::dwt_h(&mut a[lf..lf + w.div_ceil(2)], &mut b[..w / 2], &input, w);
@@ -140,32 +151,38 @@ impl DwtContext {
         first: bool,
         last_even: bool,
     ) {
-        for x in 0..w {
-            let a = self.mem[l0 + x];
-            let b = self.mem[l1 + x];
-            let high = if last_even {
-                b.wrapping_sub(a)
-            } else {
-                b.wrapping_sub(a.wrapping_add(self.mem[l2 + x]) >> 1)
-            };
-            self.mem[hf + x] = high;
-            self.mem[lf + x] = a.wrapping_add(if first {
-                high.wrapping_add(1) >> 1
-            } else {
-                self.mem[prev + x].wrapping_add(high).wrapping_add(2) >> 2
-            });
+        if last_even {
+            let [out, a, b] = self
+                .mem
+                .get_disjoint_mut([hf..hf + w, l1..l1 + w, l0..l0 + w])
+                .expect("DWT disjoint predictor rows");
+            kernels::enc_sub(out, a, b);
+        } else {
+            self.predict(hf, l0, l1, l2, w);
+        }
+        if first {
+            self.update_edge(lf, hf, l0, w);
+        } else {
+            let [out, a, b, c] = self
+                .mem
+                .get_disjoint_mut([lf..lf + w, l0..l0 + w, prev..prev + w, hf..hf + w])
+                .expect("DWT disjoint update rows");
+            kernels::enc_upd2(out, a, b, c);
         }
     }
     fn update_edge(&mut self, lf: usize, hf: usize, l0: usize, w: usize) {
-        for x in 0..w {
-            self.mem[lf + x] = self.mem[l0 + x].wrapping_add(self.mem[hf + x].wrapping_add(1) >> 1);
-        }
+        let [out, a, b] = self
+            .mem
+            .get_disjoint_mut([lf..lf + w, l0..l0 + w, hf..hf + w])
+            .expect("DWT disjoint edge rows");
+        kernels::enc_upd1(out, a, b);
     }
     fn predict(&mut self, hf: usize, l0: usize, l1: usize, l2: usize, w: usize) {
-        for x in 0..w {
-            self.mem[hf + x] =
-                self.mem[l1 + x].wrapping_sub(self.mem[l0 + x].wrapping_add(self.mem[l2 + x]) >> 1);
-        }
+        let [out, a, b, c] = self
+            .mem
+            .get_disjoint_mut([hf..hf + w, l1..l1 + w, l0..l0 + w, l2..l2 + w])
+            .expect("DWT disjoint prediction rows");
+        kernels::enc_pred(out, a, b, c);
     }
     fn v1(
         &mut self,
@@ -408,21 +425,30 @@ impl DwtContext {
                 }
             }
         };
-        for x in 0..w {
-            self.mem[at + x] = if cfg.color_transform && c < 3 {
-                let r = raw(0, x);
-                let g = raw(1, x);
-                let b = raw(2, x);
-                match c {
-                    0 => r.wrapping_add(g.wrapping_mul(2)).wrapping_add(b) >> 2,
-                    1 => b.wrapping_sub(g),
-                    _ => r.wrapping_sub(g),
+        if cfg.color_transform && c < 3 {
+            let slot = y % 13;
+            if self.rct_rows[slot] != y || self.rct_frames[slot] != self.frame {
+                for x in 0..w {
+                    let r = raw(0, x);
+                    let g = raw(1, x);
+                    let b = raw(2, x);
+                    self.rct[(slot * 3) * w + x] =
+                        r.wrapping_add(g.wrapping_mul(2)).wrapping_add(b) >> 2;
+                    self.rct[(slot * 3 + 1) * w + x] = b.wrapping_sub(g);
+                    self.rct[(slot * 3 + 2) * w + x] = r.wrapping_sub(g);
                 }
-            } else {
-                raw(c, x)
-            };
+                self.rct_rows[slot] = y;
+                self.rct_frames[slot] = self.frame;
+            }
+            self.mem[at..at + w]
+                .copy_from_slice(&self.rct[(slot * 3 + c) * w..(slot * 3 + c + 1) * w]);
+        } else {
+            for x in 0..w {
+                self.mem[at + x] = raw(c, x);
+            }
         }
     }
+
     pub(crate) fn calculate(
         &mut self,
         pi: &Pi,

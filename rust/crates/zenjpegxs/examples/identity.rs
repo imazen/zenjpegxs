@@ -243,6 +243,74 @@ fn cells(suite: &str) -> Vec<Cell> {
                 }
             }
         }
+        "edges" => {
+            for (w, h) in [
+                (4, 2),
+                (5, 3),
+                (8, 4),
+                (9, 5),
+                (17, 6),
+                (31, 7),
+                (32, 8),
+                (33, 9),
+                (65, 17),
+                (127, 31),
+                (129, 33),
+                (256, 65),
+            ] {
+                for v in 0..=2 {
+                    for dh in [1, 2, 5] {
+                        for slice in [1, 4, 8, 16, 128] {
+                            for profile in [CpuProfile::LowLatency, CpuProfile::LowCpu] {
+                                let mut c = base();
+                                c.width = w;
+                                c.height = h;
+                                c.decom_v = v;
+                                c.decom_h = dh;
+                                c.slice_height = slice;
+                                c.cpu_profile = profile;
+                                c.bpp_numerator = if w * h < 256 { 128 } else { 16 };
+                                add(format!("{w}x{h}-v{v}h{dh}-slice{slice}-{profile:?}"), c, 1);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        "lossless" => {
+            for f in [
+                ColourFormat::Yuv420,
+                ColourFormat::Yuv422,
+                ColourFormat::Yuv444,
+                ColourFormat::Rgb,
+                ColourFormat::FourComponents,
+                ColourFormat::Yuv422Alpha,
+                ColourFormat::PackedYuv444OrRgb,
+            ] {
+                for depth in [8, 10, 12, 14] {
+                    for v in 0..=2 {
+                        for dh in [1, 2, 5] {
+                            for content in 0..4 {
+                                let mut c = base();
+                                c.width = 128;
+                                c.height = 36;
+                                c.lossless = true;
+                                c.format = f;
+                                c.color_transform = f == ColourFormat::Rgb;
+                                c.bit_depth = depth;
+                                c.decom_v = v;
+                                c.decom_h = dh;
+                                add(
+                                    format!("lossless-{f:?}-d{depth}-v{v}h{dh}-c{content}"),
+                                    c,
+                                    content,
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
         _ => panic!("unknown suite {suite}; use smoke, matrix or knobs"),
     }
     out
@@ -374,15 +442,24 @@ fn rust_decode(
         Ok(p.map(|p| p.iter().flat_map(|x| x.to_ne_bytes()).collect()))
     }
 }
-fn run(cell: &Cell) -> Result<(), String> {
+fn error_code(e: Error) -> u32 {
+    match e {
+        Error::BadParameter => 0x80001005,
+        Error::ImpossibleCompression => 0x80001001,
+        Error::EncodeFrame => 0x80002035,
+        Error::OutOfMemory => 0x80001000,
+        _ => 0x80003001,
+    }
+}
+fn run(cell: &Cell) -> Result<bool, String> {
     let c = &cell.cfg;
     let (words, bytes, raw, strides) = input(cell);
     let expected = zenjpegxs_cref::encode(&c_config(c, false, 1), &raw, strides.map(|v| v as u32));
     let mut enc = match Encoder::new(c.clone()) {
         Ok(e) => e,
         Err(e) => {
-            return if expected.is_err() {
-                Ok(())
+            return if expected.as_ref().err().copied().map(|v| v as u32) == Some(error_code(e)) {
+                Ok(false)
             } else {
                 Err(format!("Rust init {e}, C accepted"))
             };
@@ -395,7 +472,8 @@ fn run(cell: &Cell) -> Result<(), String> {
     };
     let actual = enc.encode(src);
     let (actual, expected) = match (actual, expected) {
-        (Err(_), Err(_)) => return Ok(()),
+        (Err(a), Err(b)) if error_code(a) == b as u32 => return Ok(false),
+        (Err(a), Err(b)) => return Err(format!("error disagreement Rust {a} C {b:x}")),
         (Err(e), Ok(_)) => return Err(format!("Rust encode {e}, C accepted")),
         (Ok(_), Err(e)) => return Err(format!("C encode error {e:x}, Rust accepted")),
         (Ok(a), Ok(b)) => (a, b),
@@ -414,6 +492,17 @@ fn run(cell: &Cell) -> Result<(), String> {
             actual.data.get(i),
             expected.get(i)
         ));
+    }
+    for threads in [1, 4] {
+        let mut config = c.clone();
+        config.threads = threads;
+        let stream = Encoder::new(config)
+            .map_err(|e| format!("Rust threads init {e}"))?
+            .encode(src)
+            .map_err(|e| format!("Rust threads encode {e}"))?;
+        if stream.data != expected {
+            return Err(format!("Rust thread-count disagreement threads={threads}"));
+        }
     }
     let all = zenjpegxs_cref::encode(&c_config(c, true, 8), &raw, strides.map(|v| v as u32))
         .map_err(|e| format!("C ALL encode {e:x}"))?;
@@ -461,7 +550,7 @@ fn run(cell: &Cell) -> Result<(), String> {
             }
         }
     }
-    Ok(())
+    Ok(true)
 }
 fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
@@ -473,22 +562,28 @@ fn main() {
         .collect();
     assert!(!cells.is_empty(), "no cells selected");
     let mut passed = 0;
+    let mut rejected = 0;
     let total = cells.len();
     for cell in cells {
         let name = cell.name.clone();
         match std::panic::catch_unwind(|| run(&cell)) {
-            Ok(Ok(())) => {
+            Ok(Ok(true)) => {
                 passed += 1;
                 println!("PASS {name}");
+            }
+            Ok(Ok(false)) => {
+                rejected += 1;
+                println!("REJECT-AGREE {name}");
             }
             Ok(Err(e)) => println!("FAIL {name}: {e}"),
             Err(_) => println!("FAIL {name}: Rust panic"),
         }
     }
     println!(
-        "identity cells {passed}/{total} passed (cell includes encoder identity, C tier/thread checks, decoder pixels and strided padding)"
+        "identity cells {passed}/{} passed; agreeing rejections {rejected}/{total} selected configurations (identity includes encoder bytes, C tiers/threads, decoder pixels, strided padding)",
+        total - rejected
     );
-    if passed != total {
+    if passed + rejected != total {
         std::process::exit(1);
     }
 }

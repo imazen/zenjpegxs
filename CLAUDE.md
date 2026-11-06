@@ -10,7 +10,7 @@ Do not weaken an existing gate to make the port pass. Enumerate missing coverage
 
 ## Known Bugs / incomplete translation
 
-Initial translation compiles but has no differential evidence yet. Required work remains:
-parallel slice execution, precise LowCpu temporary scheduling, the cached 13-line RCT prepass,
+Smoke is 37/38 (4:2:0 decoder mismatch); knob matrix 1440/1440, geometry 728/728 and lossless 816/816 identity cells pass. Configuration rejections are counted separately. Required work remains:
+decoder parallel execution, precise LowCpu temporary-layout audit,
 special hand-built decoder streams, corrupted-stream fuzzing,
 and SIMD tier parity. Inspect current source and measured test output before editing this list.

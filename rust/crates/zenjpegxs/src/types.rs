@@ -165,6 +165,9 @@ impl PlanesRef<'_> {
         };
         let line = width as u64 * if packed { 3 } else { 1 };
         // The last row may be shorter than the stride, as in the C send_picture check.
+        if width == 0 || height == 0 || (stride as u64) < line {
+            return Err(Error::BadParameter);
+        }
         let min = stride as u64 * (height as u64 - 1) + line;
         if (len as u64) < min {
             return Err(Error::BadParameter);
@@ -179,7 +182,10 @@ impl PlanesMut<'_> {
             PlanesMut::U8(p) => (p[c].0.len(), p[c].1),
             PlanesMut::U16(p) => (p[c].0.len(), p[c].1),
         };
-        let min = stride as u64 * (height as u64).saturating_sub(1) + width as u64;
+        if width == 0 || height == 0 || stride < width as usize {
+            return Err(Error::BadParameter);
+        }
+        let min = stride as u64 * (height as u64 - 1) + width as u64;
         if (len as u64) < min {
             return Err(Error::BadParameter);
         }

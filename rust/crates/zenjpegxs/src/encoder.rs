@@ -86,6 +86,8 @@ pub struct Encoder {
     dynamic: HeaderDynamic,
     slice_sizes: Vec<u32>,
     layout: ImageLayout,
+    contexts: Vec<DwtContext>,
+    frame_tag: u64,
 }
 fn worst_case(pi: &Pi, raw: bool) -> u64 {
     let gc = if raw { 4 } else { 16 };
@@ -306,6 +308,8 @@ impl Encoder {
             dynamic: d,
             slice_sizes,
             layout,
+            contexts: Vec::new(),
+            frame_tag: 0,
         })
     }
     /// Required input geometry.
@@ -330,16 +334,47 @@ impl Encoder {
                 packed,
             )?;
         }
+        let workers = {
+            #[cfg(feature = "std")]
+            {
+                let available = std::thread::available_parallelism().map_or(1, usize::from);
+                (if self.config.threads == 0 {
+                    available
+                } else {
+                    self.config.threads
+                })
+                .max(1)
+                .min(self.pi.slice_num as usize)
+            }
+            #[cfg(not(feature = "std"))]
+            {
+                1usize
+            }
+        };
+        while self.contexts.len() < workers {
+            self.contexts.push(DwtContext::new(&self.pi)?);
+        }
+        self.frame_tag = self.frame_tag.wrapping_add(1);
+        let mut contexts = core::mem::take(&mut self.contexts);
+        for ctx in &mut contexts {
+            ctx.begin_frame(self.frame_tag);
+        }
+        let result = self.encode_workers(input, &mut contexts[..workers]);
+        self.contexts = contexts;
+        result
+    }
+    fn encode_workers(
+        &self,
+        input: PlanesRef<'_>,
+        contexts: &mut [DwtContext],
+    ) -> Result<EncodedFrame> {
         let mut data = zeros(self.dynamic.lcod as usize)?;
         data[..self.header.len()].copy_from_slice(&self.header);
-        let mut ranges = Vec::new();
-        let mut at = self.header.len();
-        let mut dwt = DwtContext::new(&self.pi)?;
-        let mut all_precincts = Vec::new();
+        let mut all = Vec::new();
         if self.config.cpu_profile == CpuProfile::LowCpu {
             for idx in 0..self.pi.precincts_line_num as usize {
                 let mut p = Precinct::new(&self.pi, idx);
-                dwt.calculate(
+                contexts[0].calculate(
                     &self.pi,
                     &self.pe,
                     &self.config,
@@ -350,63 +385,76 @@ impl Encoder {
                     self.dynamic.fq,
                     &mut p,
                 )?;
-                all_precincts.push(p);
+                all.push(p);
             }
         }
-        for slice in 0..self.pi.slice_num as usize {
-            let window = self.slice_sizes[slice] as usize;
-            let last = slice + 1 == self.pi.slice_num as usize;
+        struct Job<'a> {
+            slice: usize,
+            window: &'a mut [u8],
+            precincts: Option<Vec<Precinct>>,
+        }
+        let mut groups: Vec<Vec<Job<'_>>> = (0..contexts.len()).map(|_| Vec::new()).collect();
+        let mut remaining = &mut data[self.header.len()..];
+        for (slice, &size) in self.slice_sizes.iter().enumerate() {
+            let (window, rest) = remaining.split_at_mut(size as usize);
+            remaining = rest;
             let first = slice * self.pi.precincts_per_slice as usize;
             let count = (self.pi.precincts_line_num as usize - first)
                 .min(self.pi.precincts_per_slice as usize);
-            let mut precincts = if self.config.cpu_profile == CpuProfile::LowCpu {
-                all_precincts.drain(..count).collect::<Vec<_>>()
+            let precincts = if self.config.cpu_profile == CpuProfile::LowCpu {
+                Some(all.drain(..count).collect())
             } else {
-                let mut v = Vec::new();
-                for i in 0..count {
-                    let mut p = Precinct::new(&self.pi, first + i);
-                    dwt.calculate(
-                        &self.pi,
-                        &self.pe,
-                        &self.config,
-                        &input,
-                        first + i,
-                        i == 0,
-                        self.dynamic.bw,
-                        self.dynamic.fq,
-                        &mut p,
-                    )?;
-                    v.push(p);
-                }
-                v
+                None
             };
-            let mut w = BitWriter::new(&mut data[at..at + window]);
-            self.pack_slice(
+            let worker = slice % groups.len();
+            groups[worker].push(Job {
                 slice,
-                &mut precincts,
-                (window - 6 - if last { 2 } else { 0 }) as u32,
-                &mut w,
-            )?;
-            let mut actual = w.offset as usize;
-            if self.config.lossless {
-                if actual > window - if last { 2 } else { 0 } {
-                    return Err(Error::EncodeFrame);
+                window,
+                precincts,
+            });
+        }
+        let worker =
+            |context: &mut DwtContext, jobs: Vec<Job<'_>>| -> Result<Vec<(usize, usize)>> {
+                let mut sizes = Vec::new();
+                for job in jobs {
+                    let len =
+                        self.encode_slice(&input, job.slice, job.window, job.precincts, context)?;
+                    sizes.push((job.slice, len));
                 }
-            } else if actual != window - if last { 2 } else { 0 } {
-                return Err(Error::EncodeFrame);
+                Ok(sizes)
+            };
+        #[cfg(feature = "std")]
+        let results = std::thread::scope(|scope| {
+            let mut handles = Vec::new();
+            for (context, jobs) in contexts.iter_mut().zip(groups) {
+                handles.push(scope.spawn(move || worker(context, jobs)));
             }
-            if last {
-                w.u16(header::EOC);
-                actual += 2;
+            let mut results = Vec::new();
+            for handle in handles {
+                results.extend(handle.join().map_err(|_| Error::EncodeFrame)??);
+            }
+            Ok::<_, Error>(results)
+        })?;
+        #[cfg(not(feature = "std"))]
+        let results = worker(&mut contexts[0], groups.pop().unwrap())?;
+        let mut lengths = vec![0usize; self.pi.slice_num as usize];
+        for (slice, len) in results {
+            lengths[slice] = len;
+        }
+        let mut ranges = Vec::new();
+        let mut source = self.header.len();
+        let mut at = source;
+        for (slice, &window) in self.slice_sizes.iter().enumerate() {
+            let actual = lengths[slice];
+            if self.config.lossless {
+                data.copy_within(source..source + actual, at);
             }
             ranges.push(at..at + actual);
-            if self.config.lossless && actual < window {
-                let _ = window;
-            }
-            at += if self.config.lossless { actual } else { window };
+            at += actual;
+            source += window as usize;
         }
+        data.truncate(at);
         if self.config.lossless {
-            data.truncate(at);
             data[self.lcod_at..self.lcod_at + 4].copy_from_slice(&(at as u32).to_be_bytes());
         }
         let packets = if self.config.slice_packetization {
@@ -417,6 +465,60 @@ impl Encoder {
             vec![0..data.len()]
         };
         Ok(EncodedFrame { data, packets })
+    }
+    fn encode_slice(
+        &self,
+        input: &PlanesRef<'_>,
+        slice: usize,
+        window: &mut [u8],
+        precincts: Option<Vec<Precinct>>,
+        dwt: &mut DwtContext,
+    ) -> Result<usize> {
+        let last = slice + 1 == self.pi.slice_num as usize;
+        let first = slice * self.pi.precincts_per_slice as usize;
+        let count =
+            (self.pi.precincts_line_num as usize - first).min(self.pi.precincts_per_slice as usize);
+        let mut precincts = match precincts {
+            Some(p) => p,
+            None => {
+                let mut p = Vec::new();
+                for i in 0..count {
+                    let mut precinct = Precinct::new(&self.pi, first + i);
+                    dwt.calculate(
+                        &self.pi,
+                        &self.pe,
+                        &self.config,
+                        input,
+                        first + i,
+                        i == 0,
+                        self.dynamic.bw,
+                        self.dynamic.fq,
+                        &mut precinct,
+                    )?;
+                    p.push(precinct);
+                }
+                p
+            }
+        };
+        let capacity = window.len();
+        let mut w = BitWriter::new(window);
+        self.pack_slice(
+            slice,
+            &mut precincts,
+            (capacity - 6 - if last { 2 } else { 0 }) as u32,
+            &mut w,
+        )?;
+        let actual = w.offset as usize;
+        let available = capacity - if last { 2 } else { 0 };
+        if (self.config.lossless && actual > available)
+            || (!self.config.lossless && actual != available)
+        {
+            return Err(Error::EncodeFrame);
+        }
+        if last {
+            w.u16(header::EOC);
+        }
+        Ok(w.offset as usize)
     }
     fn pack_slice(
         &self,
