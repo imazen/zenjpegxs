@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Read artifact progress and verify the recorded driver and current child."""
-import argparse, hashlib, json, pathlib
-p=argparse.ArgumentParser();p.add_argument('run',type=pathlib.Path);p.add_argument('--verify-artifacts',action='store_true');a=p.parse_args()
+import argparse, csv, hashlib, json, pathlib
+p=argparse.ArgumentParser();p.add_argument('run',type=pathlib.Path);p.add_argument('--verify-artifacts',action='store_true');p.add_argument('--verify-inputs',action='store_true');a=p.parse_args()
 x=json.load((a.run/'progress.json').open());print(json.dumps(x))
 pid=x['pid'];proc=pathlib.Path(f'/proc/{pid}')
 if x['stage']=='running':
@@ -47,3 +47,19 @@ if a.verify_artifacts:
  assert {p.parent.name for p in files}==expected
  assert all(v=={1,4} for v in budgets.values())
  print(json.dumps(dict(verified_configurations=len(plan),verified_hashes=len(plan)*2,rounds_per_arm=30,arms_per_configuration=5,cross_core_pairs=len(streams))))
+
+if a.verify_inputs:
+ root=a.run.parent
+ def digest(path):
+  h=hashlib.sha256()
+  with path.open('rb') as f:
+   for chunk in iter(lambda:f.read(1024*1024),b''):h.update(chunk)
+  return h.hexdigest()
+ prepared=json.load((root/'input-hashes.json').open())
+ for row in prepared:
+  path=root/'inputs'/row['path']
+  assert path.stat().st_size==int(row['width'])*int(row['height'])*3,str(path)
+  assert digest(path)==row['sha256'],str(path)
+ sources=list(csv.DictReader((root/'sources/selection.tsv').open(),delimiter='\t'))
+ for row in sources:assert digest(root/'sources'/row['path'])==row['sha256'],row['path']
+ print(json.dumps(dict(verified_prepared_inputs=len(prepared),verified_png_sources=len(sources))))

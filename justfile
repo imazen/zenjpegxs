@@ -146,8 +146,12 @@ performance-report run analysis build output:
     python3 tools/report-performance.py '{{run}}' '{{analysis}}' '{{build}}' '{{output}}'
 
 performance-audit run:
-    TMPDIR="$HOME/tmp" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/performance-status.py '{{run}}' --verify-artifacts 2>&1 | tee '{{run}}/audit.log'
+    TMPDIR="$HOME/tmp" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/performance-status.py '{{run}}' --verify-artifacts --verify-inputs 2>&1 | tee '{{run}}/audit.log'
 
 performance-resume binary inputs run label:
     test ! -e '{{run}}-resume-{{label}}.log'
     TMPDIR="$HOME/tmp" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/run-performance.py '{{binary}}' '{{inputs}}' '{{run}}' --resume 2>&1 | tee '{{run}}-resume-{{label}}.log'
+
+performance-archive run logfile:
+    test ! -e '{{logfile}}'
+    TMPDIR="$HOME/tmp" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/archive-performance.py '{{run}}' 2>&1 | tee '{{logfile}}'

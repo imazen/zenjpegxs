@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Render measured ratios, requiring a complete run unless explicitly previewing."""
-import argparse, json, pathlib
+import argparse, collections, hashlib, json, pathlib
 p=argparse.ArgumentParser();p.add_argument('run',type=pathlib.Path);p.add_argument('analysis',type=pathlib.Path);p.add_argument('build',type=pathlib.Path);p.add_argument('output',type=pathlib.Path);p.add_argument('--allow-partial',action='store_true');a=p.parse_args()
 x=json.load((a.analysis/'summary.json').open());m=json.load(a.build.open());progress=json.load((a.run/'progress.json').open())
 complete=x['completed']==x['required'] and progress['stage']=='complete'
 assert complete or a.allow_partial,'Run is incomplete; use --allow-partial only for an explicitly labeled preview'
-resource=[line for line in a.run.with_suffix('.log').read_text().splitlines() if line.startswith('run-heavy: done')]
-assert a.allow_partial or resource and 'rc=0 ' in resource[-1],'Successful resource trailer is required'
+resource=[]
+for log in [a.run.with_suffix('.log'),*sorted(a.run.parent.glob(a.run.name+'-resume-*.log'))]:
+ trailers=[line for line in log.read_text().splitlines() if line.startswith('run-heavy: done')]
+ if trailers:resource.append((log.name,trailers[-1]))
+assert a.allow_partial or resource and 'rc=0 ' in resource[-1][1],'Successful final measurement-pass trailer is required'
 lines=['# Real-image C / Rust comparison — 2026-11-06','',f"Status: {'complete' if complete else 'INCOMPLETE PREVIEW'}; {x['completed']}/{x['required']} configurations. Global unreliable flags: {x['unreliable']}; incomplete results: {x['incomplete']}.",'','Ratios below are **Rust elapsed time / C elapsed time**. Values above 1 mean Rust takes longer. Each ratio is the geometric mean of matched configuration ratios, computed from each arm’s mean time. These describe this fixed evaluation set; they are not confidence intervals for a wider image population. Some individual-arm timings have variance warnings (25–35% CV in the 1024×768, 4 bpp, LowLatency, one-core photo case). Clear global flags do not imply low variance. Median sensitivity is reported below.','','| Long-edge bucket | Physical-core budget | Cases | Encode | Decode | Encode with C owned-output control |','|---|---:|---:|---:|---:|---:|']
 for edge,label in [(64,'64'),(256,'256'),(1024,'1024'),(4096,'Native, capped at 4096')]:
  for t in [1,4]:
@@ -21,6 +24,20 @@ lines+=['','The presets differ in color transform as well as CPU profile: C reje
 for t in [1,4]:
  g=x['groups'].get(f'threads={t}')
  if g:lines.append(f"- {t} core(s): encode {1/g['encode_median']:.2f}×; decode {1/g['decode_median']:.2f}× (mean-based: {1/g['encode']:.2f}× and {1/g['decode']:.2f}×).")
-lines+=['',f"Raw mean-time wins for Rust: encode {x['all']['encode_wins']}/{x['completed']}; decode {x['all']['decode_wins']}/{x['completed']}. These are descriptive counts, not significance tests.",'','Source and binary identity:','',f"- Rust codec source unchanged from `{m['product_commit']}`; benchmark build `{m['harness_commit']}`; driver `{m['driver_commit']}`.",f"- C `{m['c_base']}` (SVT-JPEG-XS 0.10.0) with the two explicit [Sd-row patches](../reference/patches/README.md).",f"- Measured executable SHA256: `{m['binaries']['performance-v5']['sha256']}`.",f"- Rust compiler: `{m['rustc'].splitlines()[0]}`; C compiler: `{m['cc'].splitlines()[0]}`.",'','Artifacts are on tower under `/mnt/user/coefficient/output/zenjpegxs/performance-2026-11-06/`: `full-v5/` contains the frozen plan, per-cell raw zenbench JSON, commands, logs, streams and hashes; `final-analysis/` contains the derived table; `build-v5.json` records build and dependency-lock hashes. Earlier pilots and the interrupted per-batch-session run remain separately labeled and are excluded from this report. No parameter, threshold or product default is fitted from these results.','','Whole-run resource usage (both implementations share the process; this is not a per-implementation memory comparison):','','```text',resource[-1] if resource else 'Run still active; final resource peak not available.','```','']
+lines+=['',f"Raw mean-time wins for Rust: encode {x['all']['encode_wins']}/{x['completed']}; decode {x['all']['decode_wins']}/{x['completed']}. These are descriptive counts, not significance tests.",'','Source and binary identity:','',f"- Rust codec source unchanged from `{m['product_commit']}`; benchmark build `{m['harness_commit']}`; driver `{m['driver_commit']}`.",f"- C `{m['c_base']}` (SVT-JPEG-XS 0.10.0) with the two explicit [Sd-row patches](../reference/patches/README.md).",f"- Measured executable SHA256: `{m['binaries']['performance-v5']['sha256']}`.",f"- Rust compiler: `{m['rustc'].splitlines()[0]}`; C compiler: `{m['cc'].splitlines()[0]}`.",'','Artifacts are on tower under `/mnt/user/coefficient/output/zenjpegxs/performance-2026-11-06/`: `full-v5/` contains the frozen plan, per-cell raw zenbench JSON, commands, logs, streams and hashes; `final-analysis/` contains the derived table; `build-v5.json` records build and dependency-lock hashes. Earlier pilots and the interrupted per-batch-session run remain separately labeled and are excluded from this report. No parameter, threshold or product default is fitted from these results.','','Whole-run resource usage (both implementations share the process; this is not a per-implementation memory comparison):','','```text','\n'.join(name+'\n'+line for name,line in resource) if resource else 'Run still active; final resource peak not available.','```','']
+if complete:
+ audits=[json.loads(line) for line in (a.run.parent/'final-audit.log').read_text().splitlines() if line.startswith('{')]
+ verified=next(v for v in audits if 'verified_configurations' in v)
+ inputs=next(v for v in audits if 'verified_prepared_inputs' in v)
+ assert verified['verified_configurations']==x['completed'] and verified['verified_hashes']==2*x['completed']
+ lines+=['',f"Archive audit passed: {verified['verified_configurations']} configurations, {verified['verified_hashes']} result/stream checksums, {verified['cross_core_pairs']} cross-core byte-identity pairs, {verified['rounds_per_arm']} rounds per arm, {inputs['verified_prepared_inputs']} prepared RGB inputs and {inputs['verified_png_sources']} source PNGs.",'']
+ cohorts=collections.Counter(pathlib.Path(json.load(p.open())[0]).name for p in a.run.glob('*/command.json') if (p.parent/'result.json').exists())
+ lines+=['','Measurement executable cohorts: '+', '.join(f'{name}: {n} configurations' for name,n in sorted(cohorts.items()))+'.']
+ resume_build=a.run.parent/'build-v6.json'
+ if resume_build.exists():
+  v6=json.load(resume_build.open())
+  lines+=['','The initial measurement pass stopped during an untimed procfs affinity audit when a joined thread disappeared between directory enumeration and reading its status. No codec parity mismatch occurred. Completed configurations were retained only after checksum and round-count verification. The failed attempt is preserved under `full-v5/failed-attempts/`; the remaining configurations were measured with the same frozen plan, timed operations and sampling parameters after hardening that audit.',f"Resume harness/driver commit: `{v6['harness_commit']}`. Resumed executable SHA256: `{v6['binaries']['performance-v6']['sha256']}`. Resource trailers above cover both measurement passes.",'']
+manifest=a.run.parent/'SHA256SUMS'
+if manifest.exists():lines+=['',f"Input/data/archive manifest: `SHA256SUMS`, SHA256 `{hashlib.sha256(manifest.read_bytes()).hexdigest()}`. The manifest covers inputs, binaries, final-run artifacts, derived tables and root JSON/log metadata; reports are separate.",'']
 assert not a.output.exists(),'Preserve previous reports; choose a fresh output path'
 a.output.write_text('\n'.join(lines))
