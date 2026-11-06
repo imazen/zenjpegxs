@@ -179,6 +179,10 @@ impl Decoder {
         let mut h = HeaderConst::default();
         let mut d = HeaderDynamic::default();
         header::get_header(&mut BitReader::new(bitstream), &mut h, &mut d)?;
+        // The public C frame scan rejects a frame with no decomposed component.
+        if h.sd >= h.comps_num as i32 {
+            return Err(Error::InvalidBitstream);
+        }
         let mut pi = Pi::compute(
             false,
             h.comps_num as u32,
@@ -386,7 +390,9 @@ impl Decoder {
                 for x in 0..w {
                     let v = crate::nlt::sample(input[x], self.layout.bit_depth, d)?;
                     data[y * *stride + x] = v
-                        << if self.config.msb_aligned {
+                        << if self.config.msb_aligned
+                            && (self.header.cpih == 0 || self.rct_precinct)
+                        {
                             16 - self.layout.bit_depth
                         } else {
                             0

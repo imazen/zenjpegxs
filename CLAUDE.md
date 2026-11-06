@@ -18,3 +18,7 @@ x86 dispatch gates pass. Native ARM matrix (1488/1488) and kernel dispatch gates
 follows C component-worker V1/V2 offsets and rotations, with changed/repeated frame checks.
 Special NLT/Star-Tetrix/Sd/multi-column stream gates remain required. Inspect source and current results
 before updating this list.
+
+Special-stream audit found that Decoder::new accepted Sd equal to the component count while
+the C frame scan rejects it. The correction is under verification. C whole-frame Cpih output
+uses LSB alignment even when MSB output is requested; preserve that separate path behavior.
