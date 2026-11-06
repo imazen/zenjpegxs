@@ -11,6 +11,8 @@ for r in rows:
   # Tiny frames have a large header floor: evaluate 8 bpp only, fixed before timings.
   if int(r['long_edge'])==64 and bpp!=8:continue
   cells.append((r,bpp,profile,threads))
+# Visit all content classes at each size before the next size; no input or setting changes.
+cells.sort(key=lambda c:(int(c[0]['long_edge']),c[0]['class'],c[0]['id'],*c[1:]))
 if a.pilot: cells=[c for c in cells if c[0]['id']=='1003' and c[0]['long_edge']=='1024' and c[1]==4]
 plan=[dict(input=r,bpp=b,profile=p,threads=t) for r,b,p,t in cells]
 assert not (a.run/'plan.json').exists(),'Use a fresh run directory; never overwrite prior timings'
