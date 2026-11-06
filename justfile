@@ -141,3 +141,6 @@ performance-analyze run output:
 
 performance-status run:
     python3 tools/performance-status.py '{{run}}'
+
+performance-report run analysis build output:
+    python3 tools/report-performance.py '{{run}}' '{{analysis}}' '{{build}}' '{{output}}'
