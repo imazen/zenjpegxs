@@ -18,7 +18,7 @@ Upstream `main` was checked on 2026-11-06 at
 and still contains the faulty copy count. Its recent coefficient-buffer calloc change does
 not initialize this separate colour-transform buffer or correct the missing copy.
 
-The expanded special gate passes **176/176** valid streams and two agreeing rejections on x86,
+The expanded special gate passes **200/200** valid streams and two agreeing rejections on x86 and native ARM,
 with no oracle blockers. The earlier 128/128 native ARM gate used patch 0001 only. It includes all four formerly undefined cases by
 default, repeated scalar/all-CPU C calls, full and partial final precincts at V0/V1/V2,
 quadratic/extended NLT, both Star-Tetrix CFA layouts and Cf variants,

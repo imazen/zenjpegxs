@@ -22,12 +22,15 @@ The logging-test child destroys its joined thread container before `_exit()`; Va
 64-byte possible-leak report is gone, with all logging assertions unchanged.
 
 With C patch 0002 but old Rust, 32/48 newly added non-Cpih streams fail exact pixel identity;
-16/48 V0 controls pass. After the Rust correction, the expanded special gate passes **176/176**
-valid streams plus two agreeing rejections, no oracle blockers, and no failures on x86.
+16/48 V0 controls pass. After the Rust correction, the expanded special gate passes **200/200**
+valid streams plus two agreeing rejections, no oracle blockers, and no failures on x86 and native ARM.
 Workspace tests and clippy pass. The ordinary matrix passes 1,488/1,488 valid cells with 192 agreeing
-rejections out of 1,680 selected. Implementation commit: `10edbb5b`.
+rejections out of 1,680 selected. Implementation commit: `10edbb5b`. An additional 24 RCT-plus-raw-alpha boundary streams
+are committed in `6fe05494`; they keep per-precinct RCT active while the alpha component uses the
+corrected row output. The full 200-case gate passes on native ARM at that source revision.
+Native ARM workspace tests and nine kernel-dispatch permutations also pass at source `783f574b`.
 
-The actual special-stream executable and C oracle also pass **176/176** under Valgrind, with two
+The actual special-stream executable and C oracle also pass **200/200** under Valgrind, with two
 agreed rejections and zero Memcheck errors, definite leaks or indirect leaks. The report includes
 48 possibly lost bytes and 548 still-reachable bytes from Rust libtest/runtime allocations.
 `just memcheck-runtime <new-log-directory>` reproduces the same 48/548-byte result with an empty
@@ -44,4 +47,5 @@ is not evidence of a completed clean sweep.
 
 Logs and progress: `/home/lilith/tmp/zenjpegxs-valgrind-20261106/` on i270. Source/binary identities,
 verified PID, stage and last check live in `progress.json` beside the logs. The final artifact pointer
-and hashes are recorded after completion.
+and hashes are recorded after completion. The full C++ sweep was stopped/resumed briefly to serialize
+other checks; its elapsed duration is not a performance measurement.

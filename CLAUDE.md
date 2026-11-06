@@ -17,7 +17,7 @@ Configuration rejections are counted separately. The profile gate includes Rust 
 Encoder and decoder use scoped workers; WASI runtime fixtures pass 38/38. Bounded corruption and
 x86 dispatch gates pass. Native ARM matrix (1488/1488) and kernel dispatch gates pass. LowCpu scratch layout now
 follows C component-worker V1/V2 offsets and rotations, with changed/repeated frame checks.
-The NLT/Star-Tetrix/Sd/multi-column gate passes 176/176 valid streams on x86,
+The NLT/Star-Tetrix/Sd/multi-column gate passes 200/200 valid streams on x86 and native ARM,
 with 2 agreeing rejections. The four former oracle-blocked whole-frame Cpih+Sd cases are now
 ordinary strict identity cases. The C oracle and Rust both copy min(precinct_height, remaining_rows)
 so an exact-multiple final precinct is fully reconstructed. Non-Cpih Sd output also scales every row, matching patch 0002. All special cases run by default.

@@ -45,7 +45,8 @@ The build cache key includes the ordered contents of both patches.
 
 Before correcting Rust, the second patched oracle exposed 32 pixel failures in the 48 new
 non-Cpih tail cases (16/48 passed). Correcting all serial, parallel, and slice-overlap output
-paths gives 176/176 valid special-stream identities plus two agreeing rejections on x86.
+paths gives 200/200 valid special-stream identities plus two agreeing rejections on x86 and native ARM.
+The expanded gate includes 24 streams that keep per-precinct RCT active alongside a raw alpha component.
 The earlier 128/128 ARM measurement used patch 0001 only; it is historical evidence for that revision.
 
 The upstream fork's `fix-final-sd-precinct` branch contains the first correction and its regression.

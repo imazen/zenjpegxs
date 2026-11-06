@@ -20,3 +20,4 @@
 - Oracle allocation geometry for subsampled Sd components (5951ea68).
 - Correct final Sd precinct reconstruction in the explicitly patched C oracle and Rust, replacing the four formerly unstable oracle cases with strict default identity checks (71d0b4dd).
 - Reconstruct every raw Sd row in serial, parallel and slice-overlap output, using an explicit second C oracle correction and 176-case special gate (10edbb5b).
+- Cover per-precinct RCT alongside raw alpha, extending the strict special gate to 200/200 on x86 and native ARM (6fe05494).
