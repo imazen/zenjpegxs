@@ -12,6 +12,7 @@ extern crate alloc;
 mod binary_search;
 mod dwt;
 mod error;
+mod execution;
 mod idwt;
 mod kernels;
 mod mct;

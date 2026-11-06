@@ -183,3 +183,7 @@ profile-annotate directory symbol output:
 optimize-check suite log:
     test ! -e '{{log}}'
     cd rust && TMPDIR="$HOME/tmp" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- bash -ec 'cargo fmt -p zenjpegxs; cargo clippy --workspace --all-targets -- -D warnings; cargo test --workspace; cargo build --release -p zenjpegxs --example identity; cargo build --release -p zenjpegxs-cref --example performance; target/release/examples/identity "$1"' -- '{{suite}}' 2>&1 | tee '{{log}}'
+
+optimize-portability log:
+    test ! -e '{{log}}'
+    cd rust && TMPDIR="$HOME/tmp" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- bash -ec 'cargo clippy -p zenjpegxs --lib --no-default-features -- -D warnings; for target in wasm32-unknown-unknown wasm32-wasip1 aarch64-unknown-linux-gnu armv7-unknown-linux-gnueabihf i686-unknown-linux-gnu; do cargo check -p zenjpegxs --lib --target "$target"; done' 2>&1 | tee '{{log}}'

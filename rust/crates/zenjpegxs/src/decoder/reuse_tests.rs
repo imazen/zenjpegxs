@@ -114,7 +114,7 @@ fn changed_repeated_and_failed_frames_match_c_with_reused_decoder() {
             _ => (67, 35),
         };
         for depth in [8, 12] {
-            for threads in [1, 4] {
+            for threads in [0, 1, 4] {
                 let mut encoder = Encoder::new(EncoderConfig {
                     width,
                     height,

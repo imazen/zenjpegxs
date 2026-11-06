@@ -145,6 +145,54 @@ workspace tests. Its validation resource trailer is:
 run-heavy: done rc=0 21s | peak-RSS 0.40GiB | min-avail 26634MiB | peak-load 0.95
 ```
 
+## Retained native scheduling
+
+Native std builds now use a per-session
+[rayon-core 1.13.0 pool](https://docs.rs/rayon-core/1.13.0/rayon_core/struct.ThreadPool.html)
+with stack-owned `join` jobs over disjoint buffers. No per-frame task vectors,
+scoped OS threads or global pool are needed. Both decoding phases use one pool
+size, including frames with fewer slices than components. Automatic worker
+selection resolves at construction; WASM/no_std retain serial execution. Panic
+recovery preserves the previous frame-error mapping and the sessions' Send,
+Sync and unwind auto-traits.
+
+Measured one-versus-ten-loop-frame controls for the same photo:
+
+| Preset | Cores | Rust total calls, 1 / 10 frames | C total calls, 1 / 10 frames | Additional calls for 9 frames, Rust / C |
+|---|---:|---:|---:|---:|
+| LowLatency + RCT | 1 | 78 / 78 | 407 / 407 | 0 / 0 |
+| LowLatency + RCT | 4 | 186 / 186 | 564 / 564 | 0 / 0 |
+| LowCpu, independent RGB | 1 | 72 / 72 | 391 / 391 | 0 / 0 |
+| LowCpu, independent RGB | 4 | 204 / 204 | 547 / 547 | 0 / 0 |
+
+Thus all four measured decoder configurations match C's zero steady-state
+allocation, with lower whole-process totals including initialization. Wider
+image/setting coverage and post-change memory-access attribution remain required.
+A separate 3,000-frame four-core parity run verified all five live workload
+threads had affinity exactly CPUs 2–5; its PID and masks are retained in
+`affinity-audit.json` with that run.
+
+The recovery regression now also exercises automatic worker selection: 42
+format/depth/proxy/worker configurations. The 1,728/1,728 CPU-profile identity
+cells and workspace/special-stream checks pass. Explicit worker-panic recovery
+and public auto-trait checks pass. The validation resource trailer is:
+
+```text
+run-heavy: done rc=0 22s | peak-RSS 0.40GiB | min-avail 26319MiB | peak-load 1.60
+```
+
+The latest four-cell zenbench pilot has decoder before/after median ratios
+1.003/1.032 for LowLatency and 1.050/1.292 for LowCpu on one/four cores. These
+are single candidate launches compared with two baseline launches, not a broad
+or statistically established speedup. The earlier large LowCpu/four-core encoder
+slowdown did not recur in this binary (its descriptive ratio is 1.037). That
+reinforces the need for paired controls and CPU attribution before assigning
+layout-sensitive timing movement to an allocation change.
+
+No-std clippy and library checks for WASM, WASI, AArch64, ARMv7 and i686 pass
+with the optional native worker dependency. These are compilation checks;
+post-change native ARM and WASI runtime gates are still outstanding.
+
 Baseline validation resource trailer:
 
 ```text

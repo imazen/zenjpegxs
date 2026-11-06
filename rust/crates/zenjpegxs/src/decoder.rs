@@ -19,7 +19,7 @@ mod reuse_tests;
 pub struct DecoderConfig {
     /// Output resolution.
     pub proxy: ProxyMode,
-    /// Maximum workers; zero chooses the available parallelism.
+    /// Maximum workers; zero chooses the available parallelism at construction.
     pub threads: usize,
     /// Store high-bit-depth samples in the high bits of each u16 on line-based paths.
     /// Whole-frame colour transforms retain the reference decoder's LSB alignment.
@@ -189,6 +189,7 @@ impl TransformBuffers {
 // Frame arenas are retained even after a malformed frame. Borrowed jobs are
 // described by disjoint slices, so no lifetime-bearing job vectors are needed.
 struct DecodeScratch {
+    workers: crate::execution::Workers,
     coeff: Coefficients,
     ranges: Vec<(core::ops::Range<usize>, usize)>,
     unpack: Vec<Vec<DecPrecinct>>,
@@ -202,6 +203,7 @@ impl DecodeScratch {
             .try_reserve_exact(pi.slice_num as usize)
             .map_err(|_| Error::OutOfMemory)?;
         Ok(Self {
+            workers: Default::default(),
             coeff: Coefficients::new(pi)?,
             ranges,
             unpack: Vec::new(),
@@ -234,7 +236,15 @@ impl Reconstruction {
 
 impl Decoder {
     /// Parse a frame header and prepare its output layout.
-    pub fn new(bitstream: &[u8], config: DecoderConfig) -> Result<Self> {
+    pub fn new(bitstream: &[u8], mut config: DecoderConfig) -> Result<Self> {
+        #[cfg(all(feature = "std", not(target_arch = "wasm32")))]
+        if config.threads == 0 {
+            config.threads = std::thread::available_parallelism().map_or(1, usize::from);
+        }
+        #[cfg(any(not(feature = "std"), target_arch = "wasm32"))]
+        {
+            config.threads = 1;
+        }
         let mut h = HeaderConst::default();
         let mut d = HeaderDynamic::default();
         header::get_header(&mut BitReader::new(bitstream), &mut h, &mut d)?;
@@ -349,6 +359,7 @@ impl Decoder {
     ) -> Result<DecodedInfo> {
         let pi = &self.pi;
         let DecodeScratch {
+            workers: executor,
             coeff,
             ranges,
             unpack,
@@ -387,7 +398,16 @@ impl Decoder {
         if r.u16() != header::EOC {
             return Err(Error::InvalidBitstream);
         }
-        let workers = self.workers().min(pi.slice_num as usize);
+        let limit = self.workers();
+        let workers = limit.min(pi.slice_num as usize);
+        let component_workers = if self.header.cpih == 0 {
+            limit.min(pi.comps_num as usize)
+        } else {
+            1
+        };
+        // Use one pool size across unpacking and reconstruction. Tiny frames
+        // may have fewer slices than independent components.
+        let pool_threads = workers.max(component_workers);
         while unpack.len() < workers {
             let mut precincts = Vec::new();
             precincts
@@ -399,59 +419,20 @@ impl Decoder {
             unpack.try_reserve(1).map_err(|_| Error::OutOfMemory)?;
             unpack.push(precincts);
         }
-        let stride = coeff.stride;
-        let offsets = coeff.offsets;
-        let worker = |first: usize,
-                      ranges: &[(core::ops::Range<usize>, usize)],
-                      mut out: &mut [u16],
-                      precincts: &mut [DecPrecinct]|
-         -> Result<()> {
-            for (i, (range, count)) in ranges.iter().enumerate() {
-                let (current, rest) = out.split_at_mut(count * stride);
-                out = rest;
-                unpack_slice(
-                    pi,
-                    d,
-                    first + i,
-                    &bitstream[range.clone()],
-                    current,
-                    stride,
-                    &offsets,
-                    precincts,
-                )?;
-            }
-            Ok(())
-        };
-        #[cfg(feature = "std")]
-        if workers > 1 {
-            std::thread::scope(|scope| {
-                let mut handles = Vec::new();
-                let mut remaining = coeff.data.as_mut_slice();
-                let mut jobs = ranges.as_slice();
-                let mut first = 0;
-                for (index, precincts) in unpack[..workers].iter_mut().enumerate() {
-                    let count =
-                        ranges.len() / workers + usize::from(index < ranges.len() % workers);
-                    let (current_jobs, rest) = jobs.split_at(count);
-                    jobs = rest;
-                    let length = current_jobs.iter().map(|(_, n)| n * stride).sum();
-                    let (out, rest) = remaining.split_at_mut(length);
-                    remaining = rest;
-                    let start = first;
-                    handles.push(scope.spawn(move || worker(start, current_jobs, out, precincts)));
-                    first += count;
-                }
-                for handle in handles {
-                    handle.join().map_err(|_| Error::InvalidBitstream)??;
-                }
-                Ok::<_, Error>(())
-            })?;
-        } else {
-            worker(0, ranges, &mut coeff.data, &mut unpack[0])?;
-        }
-        #[cfg(not(feature = "std"))]
-        worker(0, ranges, &mut coeff.data, &mut unpack[0])?;
-        let contexts = if !self.rct_precinct && self.workers() > 1 {
+        executor.run(pool_threads, Error::InvalidBitstream, || {
+            unpack_jobs(
+                pi,
+                d,
+                bitstream,
+                0,
+                ranges,
+                &mut coeff.data,
+                coeff.stride,
+                &coeff.offsets,
+                &mut unpack[..workers],
+            )
+        })?;
+        let contexts = if component_workers > 1 {
             pi.comps_num as usize
         } else {
             1
@@ -466,7 +447,14 @@ impl Decoder {
         if self.header.cpih != 0 && !self.rct_precinct {
             self.whole_frame(coeff, d, output, &mut transforms[0].overlap, whole)?;
         } else {
-            self.slices(coeff, d, output, &mut transforms[..contexts])?;
+            self.slices(
+                coeff,
+                d,
+                output,
+                &mut transforms[..contexts],
+                executor,
+                pool_threads,
+            )?;
         }
         Ok(DecodedInfo {
             layout: self.layout,
@@ -474,18 +462,7 @@ impl Decoder {
         })
     }
     fn workers(&self) -> usize {
-        #[cfg(all(feature = "std", not(target_arch = "wasm32")))]
-        {
-            if self.config.threads == 0 {
-                std::thread::available_parallelism().map_or(1, usize::from)
-            } else {
-                self.config.threads.max(1)
-            }
-        }
-        #[cfg(any(not(feature = "std"), target_arch = "wasm32"))]
-        {
-            1
-        }
+        self.config.threads.max(1)
     }
     fn write_line(
         &self,
@@ -635,65 +612,25 @@ impl Decoder {
         d: &HeaderDynamic,
         output: &mut PlanesMut<'_>,
         states: &mut [Reconstruction],
+        executor: &mut crate::execution::Workers,
+        threads: usize,
     ) -> Result<()> {
         #[cfg(feature = "std")]
-        if !self.rct_precinct && self.workers() > 1 {
-            return std::thread::scope(|scope| {
-                let mut handles = Vec::new();
+        if !self.rct_precinct && threads > 1 {
+            return executor.run(threads, Error::InvalidBitstream, || {
+                let count = self.pi.comps_num as usize;
                 match output {
                     PlanesMut::U8(planes) => {
-                        for (c, (plane, state)) in planes
-                            .iter_mut()
-                            .zip(states.iter_mut())
-                            .enumerate()
-                            .take(self.pi.comps_num as usize)
-                        {
-                            let plane = std::mem::take(plane);
-                            handles.push(scope.spawn(move || {
-                                let mut views = core::array::from_fn(|_| (&mut [][..], 0));
-                                views[c] = plane;
-                                self.slices_component(coeff, d, c, &mut PlanesMut::U8(views), state)
-                            }));
-                            if handles.len() >= self.workers() {
-                                for handle in handles.drain(..) {
-                                    handle.join().map_err(|_| Error::InvalidBitstream)??;
-                                }
-                            }
-                        }
+                        self.component_jobs(coeff, d, 0, &mut planes[..count], states, byte_output)
                     }
                     PlanesMut::U16(planes) => {
-                        for (c, (plane, state)) in planes
-                            .iter_mut()
-                            .zip(states.iter_mut())
-                            .enumerate()
-                            .take(self.pi.comps_num as usize)
-                        {
-                            let plane = std::mem::take(plane);
-                            handles.push(scope.spawn(move || {
-                                let mut views = core::array::from_fn(|_| (&mut [][..], 0));
-                                views[c] = plane;
-                                self.slices_component(
-                                    coeff,
-                                    d,
-                                    c,
-                                    &mut PlanesMut::U16(views),
-                                    state,
-                                )
-                            }));
-                            if handles.len() >= self.workers() {
-                                for handle in handles.drain(..) {
-                                    handle.join().map_err(|_| Error::InvalidBitstream)??;
-                                }
-                            }
-                        }
+                        self.component_jobs(coeff, d, 0, &mut planes[..count], states, word_output)
                     }
                 }
-                for handle in handles {
-                    handle.join().map_err(|_| Error::InvalidBitstream)??;
-                }
-                Ok(())
             });
         }
+        #[cfg(not(feature = "std"))]
+        let _ = (executor, threads);
         let pi = &self.pi;
         // C worker context and final overlap context have distinct, persistent buffers.
         let Reconstruction { inside, overlap } = &mut states[0];
@@ -740,6 +677,31 @@ impl Decoder {
             }
         }
         Ok(())
+    }
+    #[cfg(feature = "std")]
+    fn component_jobs<T: Send + 'static>(
+        &self,
+        coeff: &Coefficients,
+        d: &HeaderDynamic,
+        first: usize,
+        planes: &mut [(&mut [T], usize)],
+        states: &mut [Reconstruction],
+        make: PlaneFactory<T>,
+    ) -> Result<()> {
+        if planes.len() == 1 {
+            let mut views = core::array::from_fn(|_| (&mut [][..], 0));
+            views[first] = core::mem::take(&mut planes[0]);
+            return self.slices_component(coeff, d, first, &mut make(views), &mut states[0]);
+        }
+        let mid = planes.len() / 2;
+        let (left, right) = planes.split_at_mut(mid);
+        let (left_states, right_states) = states.split_at_mut(mid);
+        let (a, b) = crate::execution::join(
+            || self.component_jobs(coeff, d, first, left, left_states, make),
+            || self.component_jobs(coeff, d, first + mid, right, right_states, make),
+        );
+        a?;
+        b
     }
     #[cfg(feature = "std")]
     fn slices_component(
@@ -866,6 +828,86 @@ impl Decoder {
         }
         Ok(())
     }
+}
+
+#[cfg(feature = "std")]
+type PlaneFactory<T> = for<'a> fn([(&'a mut [T], usize); 4]) -> PlanesMut<'a>;
+
+#[cfg(feature = "std")]
+fn byte_output<'a>(planes: [(&'a mut [u8], usize); 4]) -> PlanesMut<'a> {
+    PlanesMut::U8(planes)
+}
+#[cfg(feature = "std")]
+fn word_output<'a>(planes: [(&'a mut [u16], usize); 4]) -> PlanesMut<'a> {
+    PlanesMut::U16(planes)
+}
+
+// Divide contiguous slice ranges and entropy states without allocating jobs.
+fn unpack_jobs(
+    pi: &Pi,
+    d: &HeaderDynamic,
+    bitstream: &[u8],
+    first: usize,
+    ranges: &[(core::ops::Range<usize>, usize)],
+    out: &mut [u16],
+    stride: usize,
+    offsets: &[[usize; 10]; 4],
+    contexts: &mut [Vec<DecPrecinct>],
+) -> Result<()> {
+    if contexts.len() == 1 {
+        let mut remaining = out;
+        for (i, (range, count)) in ranges.iter().enumerate() {
+            let (current, rest) = remaining.split_at_mut(count * stride);
+            remaining = rest;
+            unpack_slice(
+                pi,
+                d,
+                first + i,
+                &bitstream[range.clone()],
+                current,
+                stride,
+                offsets,
+                &mut contexts[0],
+            )?;
+        }
+        return Ok(());
+    }
+    let mid = contexts.len() / 2;
+    let count = ranges.len() / contexts.len() * mid + mid.min(ranges.len() % contexts.len());
+    let (left_jobs, right_jobs) = ranges.split_at(count);
+    let split = left_jobs.iter().map(|(_, n)| n * stride).sum();
+    let (left, right) = out.split_at_mut(split);
+    let (left_contexts, right_contexts) = contexts.split_at_mut(mid);
+    let (a, b) = crate::execution::join(
+        || {
+            unpack_jobs(
+                pi,
+                d,
+                bitstream,
+                first,
+                left_jobs,
+                left,
+                stride,
+                offsets,
+                left_contexts,
+            )
+        },
+        || {
+            unpack_jobs(
+                pi,
+                d,
+                bitstream,
+                first + count,
+                right_jobs,
+                right,
+                stride,
+                offsets,
+                right_contexts,
+            )
+        },
+    );
+    a?;
+    b
 }
 
 // Each call owns a disjoint slice of the coefficient frame. Ring state is worker-local.
