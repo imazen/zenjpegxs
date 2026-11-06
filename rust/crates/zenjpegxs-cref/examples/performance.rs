@@ -201,8 +201,17 @@ fn main() {
         .find(|l| l.starts_with("Cpus_allowed_list:"))
         .unwrap()
         .to_string();
+    let mut live_threads = 0;
     for task in std::fs::read_dir("/proc/self/task").unwrap() {
-        let status = std::fs::read_to_string(task.unwrap().path().join("status")).unwrap();
+        let path = task.unwrap().path().join("status");
+        let status = match std::fs::read_to_string(&path) {
+            Ok(status) => status,
+            // A joined thread can disappear while procfs is being enumerated.
+            // Its affinity no longer matters; every live thread is still checked.
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => panic!("read {}: {e}", path.display()),
+        };
+        live_threads += 1;
         assert_eq!(
             status
                 .lines()
@@ -212,7 +221,8 @@ fn main() {
             "C worker affinity"
         );
     }
-    println!("Verified inherited C worker affinity: {allowed}");
+    assert!(live_threads > 1, "C session must have live workers");
+    println!("Verified inherited C worker affinity: {allowed} ({live_threads} live threads)");
     let mut out = vec![0; ce.capacity];
     let used = ce.encode(&input, stride, &mut out);
     assert_eq!(&out[..used], expected);
