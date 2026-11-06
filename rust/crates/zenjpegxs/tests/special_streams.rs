@@ -1753,7 +1753,7 @@ fn special_streams() {
     for v in 0..=2 {
         for height in [31, 32, 33, 34] {
             for depth in [8, 12] {
-                for (cpih, sd) in [(1, 1), (1, 2), (3, 1)] {
+                for (cpih, sd) in [(0, 1), (0, 2), (1, 1), (1, 2), (3, 1)] {
                     let mut s = base_spec(64, height, if cpih == 3 { F4 } else { F444 });
                     s.cpih = cpih;
                     s.sd = sd;
@@ -1775,7 +1775,11 @@ fn special_streams() {
                             (0, 0),
                         ]);
                     }
-                    let family = if cpih == 3 { "tetrixfb" } else { "rctfb" };
+                    let family = match cpih {
+                        0 => "sdrows",
+                        1 => "rctfb",
+                        _ => "tetrixfb",
+                    };
                     run!(
                         format!("{family}-tail-v{v}-h{height}-d{depth}-sd{sd}"),
                         emit_stream(&s),

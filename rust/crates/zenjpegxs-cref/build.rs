@@ -20,11 +20,14 @@ fn copy_source(source: &Path, destination: &Path) {
         }
     }
 }
-fn patched_source(source: &Path, out: &Path, patch: &Path) -> PathBuf {
-    let patch_bytes = fs::read(patch).expect("read explicit oracle patch");
+fn patched_source(source: &Path, out: &Path, patches: &[PathBuf]) -> PathBuf {
     let mut key = DefaultHasher::new();
     BASE_REVISION.hash(&mut key);
-    patch_bytes.hash(&mut key);
+    for patch in patches {
+        fs::read(patch)
+            .expect("read explicit oracle patch")
+            .hash(&mut key);
+    }
     // A cache key only; immutable upstream blobs are verified by just verify-reference.
     let destination = out.join(format!("source-sd-tail-{:016x}", key.finish()));
     let stamp = destination.join(".zenjpegxs-patch-applied");
@@ -42,11 +45,13 @@ fn patched_source(source: &Path, out: &Path, patch: &Path) -> PathBuf {
         #[cfg(not(unix))]
         permissions.set_readonly(false);
         fs::set_permissions(&decoder, permissions).expect("make copied decoder patchable");
-        run(Command::new("patch")
-            .args(["--batch", "--forward", "--fuzz=0", "-p1", "-d"])
-            .arg(&destination)
-            .arg("-i")
-            .arg(patch));
+        for patch in patches {
+            run(Command::new("patch")
+                .args(["--batch", "--forward", "--fuzz=0", "-p1", "-d"])
+                .arg(&destination)
+                .arg("-i")
+                .arg(patch));
+        }
         fs::write(&stamp, BASE_REVISION).expect("record completed oracle patch");
     }
     assert_eq!(
@@ -72,12 +77,19 @@ fn main() {
         "missing pinned C reference; run just reference"
     );
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
-    let patch = root.join("reference/patches/0001-copy-full-final-sd-precinct.patch");
+    let patches: Vec<_> = [
+        "0001-copy-full-final-sd-precinct.patch",
+        "0002-copy-all-sd-precinct-rows.patch",
+    ]
+    .map(|name| root.join("reference/patches").join(name))
+    .into();
     let pristine_source = source;
-    let source = patched_source(&pristine_source, &out, &patch);
-    println!("cargo:rerun-if-changed={}", patch.display());
+    let source = patched_source(&pristine_source, &out, &patches);
+    for patch in &patches {
+        println!("cargo:rerun-if-changed={}", patch.display());
+    }
     println!(
-        "cargo:metadata=oracle_revision={BASE_REVISION}+0001-copy-full-final-sd-precinct.patch"
+        "cargo:metadata=oracle_revision={BASE_REVISION}+0001-copy-full-final-sd-precinct.patch+0002-copy-all-sd-precinct-rows.patch"
     );
     let build = out.join(format!(
         "cmake-{}",

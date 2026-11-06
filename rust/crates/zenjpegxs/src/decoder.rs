@@ -440,6 +440,41 @@ impl Decoder {
         }
         Ok(())
     }
+    fn transform_component(
+        &self,
+        coeff: &Coefficients,
+        d: &HeaderDynamic,
+        buffers: &mut TransformBuffers,
+        c: usize,
+        slot: usize,
+        idx: usize,
+        output: &mut PlanesMut<'_>,
+    ) -> Result<()> {
+        let pi = &self.pi;
+        let comp = &pi.components[c];
+        let w = comp.width as usize;
+        if c >= (pi.comps_num - pi.sd) as usize {
+            // No IDWT is needed, but the precinct still contains every raw row.
+            let first_y = idx * comp.precinct_height as usize;
+            let rows =
+                (comp.precinct_height as usize).min((comp.height as usize).saturating_sub(first_y));
+            let input = coeff.bands(pi, c, idx);
+            for row in 0..rows {
+                for (x, value) in buffers.ring[slot][..w].iter_mut().enumerate() {
+                    *value = (input[0][row * w + x] as i16 as i32).wrapping_shl(d.fq as u32);
+                }
+                self.write_line(c, first_y + row, &buffers.ring[slot][..w], d, output)?;
+            }
+            return Ok(());
+        }
+        let lines = buffers.transform(pi, coeff, c, slot, idx, d.fq as u32);
+        let first_y = (idx * comp.precinct_height as usize) as i32 + lines.delta;
+        for (y, line) in (first_y..).zip(lines.start..=lines.stop) {
+            let at = lines.offsets[line];
+            self.write_line(c, y as usize, &buffers.ring[slot][at..at + w], d, output)?;
+        }
+        Ok(())
+    }
     fn transform_all(
         &self,
         coeff: &Coefficients,
@@ -470,13 +505,7 @@ impl Decoder {
             c = 3;
         }
         for c in c..pi.comps_num as usize {
-            let lines = buffers.transform(pi, coeff, c, c, idx, d.fq as u32);
-            let first_y = (idx * pi.components[c].precinct_height as usize) as i32 + lines.delta;
-            let w = pi.components[c].width as usize;
-            for (y, line) in (first_y..).zip(lines.start..=lines.stop) {
-                let at = lines.offsets[line];
-                self.write_line(c, y as usize, &buffers.ring[c][at..at + w], d, output)?;
-            }
+            self.transform_component(coeff, d, buffers, c, c, idx, output)?;
         }
         Ok(())
     }
@@ -577,20 +606,7 @@ impl Decoder {
                     overlap.initialize(pi, coeff, c, 0, first, d.fq as u32);
                     for line in 0..count.min(2) {
                         let idx = first + line;
-                        let lines = overlap.transform(pi, coeff, c, 0, idx, d.fq as u32);
-                        let first_y =
-                            (idx * pi.components[c].precinct_height as usize) as i32 + lines.delta;
-                        let w = pi.components[c].width as usize;
-                        for (y, line) in (first_y..).zip(lines.start..=lines.stop) {
-                            let at = lines.offsets[line];
-                            self.write_line(
-                                c,
-                                y as usize,
-                                &overlap.ring[0][at..at + w],
-                                d,
-                                output,
-                            )?;
-                        }
+                        self.transform_component(coeff, d, &mut overlap, c, 0, idx, output)?;
                     }
                 }
             }
@@ -613,14 +629,7 @@ impl Decoder {
                     idx: usize,
                     output: &mut PlanesMut<'_>|
          -> Result<()> {
-            let lines = buffers.transform(pi, coeff, c, slot, idx, d.fq as u32);
-            let first_y = (idx * pi.components[c].precinct_height as usize) as i32 + lines.delta;
-            let w = pi.components[c].width as usize;
-            for (y, line) in (first_y..).zip(lines.start..=lines.stop) {
-                let at = lines.offsets[line];
-                self.write_line(c, y as usize, &buffers.ring[slot][at..at + w], d, output)?;
-            }
-            Ok(())
+            self.transform_component(coeff, d, buffers, c, slot, idx, output)
         };
         for slice in 0..pi.slice_num as usize {
             let first = slice * pi.precincts_per_slice as usize;
