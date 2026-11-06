@@ -145,6 +145,7 @@ fn main() {
     println!("cargo:rustc-link-lib=pthread");
     println!("cargo:rustc-link-lib=m");
     println!("cargo:rerun-if-changed=shims/bridge.c");
+    println!("cargo:rerun-if-changed=shims/bench.c");
     println!(
         "cargo:rerun-if-changed={}",
         pristine_source.join("Source").display()

@@ -3,3 +3,7 @@ name = "zenjpegxs-cref"
 version = "0.0.1"
 edition.workspace = true
 publish = false
+
+[dev-dependencies]
+zenjpegxs = { path = "../zenjpegxs" }
+zenbench = { version = "=0.1.11", default-features = false, features = ["precise-timing"] }

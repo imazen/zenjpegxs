@@ -61,3 +61,5 @@ int32_t xs_decode(const uint8_t *stream,size_t len,uint32_t threads,uint32_t all
     e=svt_jpeg_xs_decoder_send_frame(&api,&frame,1);if(!e)e=svt_jpeg_xs_decoder_get_frame(&api,&frame,1);
     svt_jpeg_xs_decoder_close(&api);return e;
 }
+
+#include "bench.c"

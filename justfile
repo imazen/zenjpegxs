@@ -121,3 +121,17 @@ memcheck-runtime log_dir:
 # Check the recorded PID and artifacts, then update durable progress.
 memcheck-status log_dir:
     python3 tools/memcheck-status.py '{{log_dir}}'
+
+performance-build:
+    cd rust && cargo fmt -p zenjpegxs-cref
+    cd rust && TMPDIR="$HOME/tmp" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo build --release -p zenjpegxs-cref --example performance 2>&1 | tee "$HOME/tmp/zenjpegxs-performance-build.log"
+
+performance-input-build:
+    cd tools/bench-inputs && cargo fmt
+    cd tools/bench-inputs && TMPDIR="$HOME/tmp" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo build --release 2>&1 | tee "$HOME/tmp/zenjpegxs-performance-input-build.log"
+
+performance-run binary inputs output:
+    TMPDIR="$HOME/tmp" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/run-performance.py '{{binary}}' '{{inputs}}' '{{output}}' 2>&1 | tee '{{output}}.log'
+
+performance-clippy:
+    cd rust && TMPDIR="$HOME/tmp" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo clippy --release -p zenjpegxs-cref --example performance -- -D warnings 2>&1 | tee "$HOME/tmp/zenjpegxs-performance-clippy.log"
