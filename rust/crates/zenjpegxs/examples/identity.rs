@@ -354,7 +354,8 @@ fn cells(suite: &str) -> Vec<Cell> {
     }
     out
 }
-fn input(cell: &Cell) -> ([Vec<u16>; 4], [Vec<u8>; 4], [Vec<u8>; 4], [usize; 4]) {
+type GeneratedInput = ([Vec<u16>; 4], [Vec<u8>; 4], [Vec<u8>; 4], [usize; 4]);
+fn input(cell: &Cell) -> GeneratedInput {
     let c = &cell.cfg;
     let packed = c.format == ColourFormat::PackedYuv444OrRgb;
     let count = if packed {
@@ -614,16 +615,16 @@ fn run(cell: &Cell) -> Result<bool, String> {
                     "Rust decoder thread disagreement proxy={proxy_id} msb={msb}"
                 ));
             }
-            for p in 0..c_pixels.count {
-                if ours[p] != c_pixels.planes[p] {
-                    let i = ours[p]
+            for (p, plane) in ours.iter().enumerate().take(c_pixels.count) {
+                if *plane != c_pixels.planes[p] {
+                    let i = plane
                         .iter()
                         .zip(&c_pixels.planes[p])
                         .position(|(a, b)| a != b)
-                        .unwrap_or(ours[p].len().min(c_pixels.planes[p].len()));
+                        .unwrap_or(plane.len().min(c_pixels.planes[p].len()));
                     return Err(format!(
                         "decoder proxy={proxy_id} msb={msb} plane={p} first byte={i} Rust {:?} C {:?}",
-                        ours[p].get(i),
+                        plane.get(i),
                         c_pixels.planes[p].get(i)
                     ));
                 }
@@ -677,8 +678,8 @@ fn export(cell: &Cell, root: &std::path::Path) -> Result<(), String> {
             .join(" "),
     );
     preserve_write(dir.join("stream.jxs"), &stream);
-    for p in 0..4 {
-        preserve_write(dir.join(format!("input{p}.raw")), &raw[p]);
+    for (p, plane) in raw.iter().enumerate() {
+        preserve_write(dir.join(format!("input{p}.raw")), plane);
     }
     for (proxy, id) in [
         (ProxyMode::Full, 0),

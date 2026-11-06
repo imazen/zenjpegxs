@@ -723,13 +723,17 @@ impl LowCpuContext {
                 let on = tmp + 5 * w + 1;
                 let prev_base = on + 3 * w / 2;
                 let next_base = prev_base + w + 1;
-                let (prev, next) = if idx % 2 == 0 {
+                let (prev, next) = if idx.is_multiple_of(2) {
                     (prev_base, next_base)
                 } else {
                     (next_base, prev_base)
                 };
                 // C swaps line_2 and line_6 at the start of every precinct.
-                let (line2, line6) = if idx % 2 == 0 { (4 * w, 0) } else { (0, 4 * w) };
+                let (line2, line6) = if idx.is_multiple_of(2) {
+                    (4 * w, 0)
+                } else {
+                    (0, 4 * w)
+                };
                 if idx == 0 {
                     d.load(2 * w, c, 0, pi, cfg, input, bw);
                     d.load(3 * w, c, 1, pi, cfg, input, bw);

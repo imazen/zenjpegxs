@@ -468,11 +468,11 @@ impl Encoder {
             data[self.lcod_at..self.lcod_at + 4].copy_from_slice(&(at as u32).to_be_bytes());
         }
         let packets = if self.config.slice_packetization {
-            let mut p = vec![0..self.header.len()];
+            let mut p = core::iter::once(0..self.header.len()).collect::<Vec<_>>();
             p.extend(ranges);
             p
         } else {
-            vec![0..data.len()]
+            core::iter::once(0..data.len()).collect::<Vec<_>>()
         };
         Ok(EncodedFrame { data, packets })
     }

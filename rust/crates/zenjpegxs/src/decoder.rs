@@ -454,8 +454,8 @@ impl Decoder {
                 core::array::from_fn(|c| buffers.transform(pi, coeff, c, c, idx, d.fq as u32));
             let w = pi.width as usize;
             let mut rows = [zeros(w)?, zeros(w)?, zeros(w)?];
-            let mut y = (idx * pi.components[0].precinct_height as usize) as i32 + lines[0].delta;
-            for line in lines[0].start..=lines[0].stop {
+            let first_y = (idx * pi.components[0].precinct_height as usize) as i32 + lines[0].delta;
+            for (y, line) in (first_y..).zip(lines[0].start..=lines[0].stop) {
                 for c in 0..3 {
                     let at = lines[c].offsets[line];
                     rows[c].copy_from_slice(&buffers.ring[c][at..at + w]);
@@ -465,18 +465,16 @@ impl Decoder {
                 for c in 0..3 {
                     self.write_line(c, y as usize, &rows[c], d, output)?;
                 }
-                y += 1;
             }
             c = 3;
         }
         for c in c..pi.comps_num as usize {
             let lines = buffers.transform(pi, coeff, c, c, idx, d.fq as u32);
-            let mut y = (idx * pi.components[c].precinct_height as usize) as i32 + lines.delta;
+            let first_y = (idx * pi.components[c].precinct_height as usize) as i32 + lines.delta;
             let w = pi.components[c].width as usize;
-            for line in lines.start..=lines.stop {
+            for (y, line) in (first_y..).zip(lines.start..=lines.stop) {
                 let at = lines.offsets[line];
                 self.write_line(c, y as usize, &buffers.ring[c][at..at + w], d, output)?;
-                y += 1;
             }
         }
         Ok(())
@@ -579,10 +577,10 @@ impl Decoder {
                     for line in 0..count.min(2) {
                         let idx = first + line;
                         let lines = overlap.transform(pi, coeff, c, 0, idx, d.fq as u32);
-                        let mut y =
+                        let first_y =
                             (idx * pi.components[c].precinct_height as usize) as i32 + lines.delta;
                         let w = pi.components[c].width as usize;
-                        for line in lines.start..=lines.stop {
+                        for (y, line) in (first_y..).zip(lines.start..=lines.stop) {
                             let at = lines.offsets[line];
                             self.write_line(
                                 c,
@@ -591,7 +589,6 @@ impl Decoder {
                                 d,
                                 output,
                             )?;
-                            y += 1;
                         }
                     }
                 }
@@ -616,12 +613,11 @@ impl Decoder {
                     output: &mut PlanesMut<'_>|
          -> Result<()> {
             let lines = buffers.transform(pi, coeff, c, slot, idx, d.fq as u32);
-            let mut y = (idx * pi.components[c].precinct_height as usize) as i32 + lines.delta;
+            let first_y = (idx * pi.components[c].precinct_height as usize) as i32 + lines.delta;
             let w = pi.components[c].width as usize;
-            for line in lines.start..=lines.stop {
+            for (y, line) in (first_y..).zip(lines.start..=lines.stop) {
                 let at = lines.offsets[line];
                 self.write_line(c, y as usize, &buffers.ring[slot][at..at + w], d, output)?;
-                y += 1;
             }
             Ok(())
         };

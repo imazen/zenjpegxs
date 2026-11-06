@@ -293,8 +293,7 @@ impl Pi {
             };
             n += 1;
         }
-        let mut n_bands = comp_with_decomp * c0_bands;
-        for c in comp_with_decomp..self.comps_num {
+        for (n_bands, c) in (comp_with_decomp * c0_bands..).zip(comp_with_decomp..self.comps_num) {
             for line in 0..self.components[c as usize].bands[0].height_lines_num {
                 if n >= MAX_PACKETS {
                     break;
@@ -306,7 +305,6 @@ impl Pi {
                 };
                 n += 1;
             }
-            n_bands += 1;
         }
         self.packets_num = n as u32;
     }

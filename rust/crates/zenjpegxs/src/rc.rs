@@ -217,8 +217,7 @@ fn band_methods(
                     }
                 }
             }
-            if vpred && top.is_some() {
-                let top = top.unwrap();
+            if vpred && let Some(top) = top {
                 let top_band = &top.bands[c][b];
                 let top_rows = pi.p_info[top.info].b_info[c][b].height as usize;
                 let mut normal = 0;
