@@ -8,6 +8,7 @@
 
 ### Added
 
+- Parity-gated isolated CPU/memory/heap profiling and optional Coz frame progress points, with attune/assembly attribution (caeab2c9).
 - Representative real-image input preparation and persistent C/Rust frame benchmarks (fca15b25, 3b9f2756, 5bf4a902).
 
 - Safe Rust JPEG XS encoder/decoder translation targeting SVT-JPEG-XS 0.10.0 (a06ed320).

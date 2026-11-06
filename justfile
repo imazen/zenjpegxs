@@ -175,3 +175,7 @@ coz-build source work install log:
 profile-asm symbol output:
     test ! -e '{{output}}'
     cd rust && TMPDIR="$HOME/tmp" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo asm -p zenjpegxs --lib --asm --full-name '{{symbol}}' > '{{output}}' 2>&1
+
+profile-annotate directory symbol output:
+    test ! -e '{{output}}'
+    TMPDIR="$HOME/tmp" DEBUGINFOD_URLS= ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- perf annotate -f --stdio --stdio-color never --no-source -i '{{directory}}/perf.data' -s '{{symbol}}' > '{{output}}' 2>&1
