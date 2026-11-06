@@ -55,15 +55,11 @@ pub(crate) fn precinct(
     let mut retrieved = 0;
     for (i, pkt) in pi.packets[..pi.packets_num as usize].iter().enumerate() {
         let y = pkt.line_idx as usize;
-        let entries: alloc::vec::Vec<_> = (pkt.band_start as usize..pkt.band_stop as usize)
-            .filter_map(|idx| {
-                let g = pi.global_band_info[idx];
-                let c = g.comp_id as usize;
-                let b = g.band_id as usize;
-                (y < pi.p_info[p.info].b_info[c][b].height as usize).then_some((c, b))
-            })
-            .collect();
-        if entries.is_empty() {
+        let entries = &pi.p_info[p.info].packet_bands[i];
+        if !entries.valid {
+            return Err(Error::EncodeFrame);
+        }
+        if entries.as_slice().is_empty() {
             continue;
         }
         let sign_at = crate::header::write_packet_header(
@@ -78,7 +74,10 @@ pub(crate) fn precinct(
         if p.raw[i] != 0 {
             let start = w.used_bytes();
             let mut nibbles = w.nibble_writer();
-            for &(c, b) in &entries {
+            for &idx in entries.as_slice() {
+                let g = pi.global_band_info[idx as usize];
+                let c = g.comp_id as usize;
+                let b = g.band_id as usize;
                 for &g in &p.bands[c][b].lines[y].gcli {
                     nibbles.put(g as u32);
                 }
@@ -87,7 +86,10 @@ pub(crate) fn precinct(
             align_check(w, start, p.gcli_size[i])?;
         } else {
             let start = w.used_bytes();
-            for &(c, b) in &entries {
+            for &idx in entries.as_slice() {
+                let g = pi.global_band_info[idx as usize];
+                let c = g.comp_id as usize;
+                let b = g.band_id as usize;
                 let band = &p.bands[c][b];
                 let cache = &band.cache[band.index];
                 let line = &band.lines[y];
@@ -105,7 +107,10 @@ pub(crate) fn precinct(
             let start = w.used_bytes();
             {
                 let mut run = w.run_writer();
-                for &(c, b) in &entries {
+                for &idx in entries.as_slice() {
+                    let g = pi.global_band_info[idx as usize];
+                    let c = g.comp_id as usize;
+                    let b = g.band_id as usize;
                     let band = &p.bands[c][b];
                     let cache = &band.cache[band.index];
                     let line = &band.lines[y];
@@ -129,7 +134,10 @@ pub(crate) fn precinct(
             align_check(w, start, p.gcli_size[i])?;
         }
         let start = w.used_bytes();
-        for &(c, b) in &entries {
+        for &idx in entries.as_slice() {
+            let g = pi.global_band_info[idx as usize];
+            let c = g.comp_id as usize;
+            let b = g.band_id as usize;
             let band = &p.bands[c][b];
             let line = &band.lines[y];
             for (group, data) in line.coeff.chunks(4).enumerate() {
@@ -152,7 +160,10 @@ pub(crate) fn precinct(
         align_check(w, start, p.data_size[i])?;
         if signs != SignHandling::Off {
             let start = w.used_bytes();
-            for &(c, b) in &entries {
+            for &idx in entries.as_slice() {
+                let g = pi.global_band_info[idx as usize];
+                let c = g.comp_id as usize;
+                let b = g.band_id as usize;
                 let band = &p.bands[c][b];
                 let line = &band.lines[y];
                 for (j, &v) in line.coeff.iter().enumerate() {

@@ -1,0 +1,85 @@
+# Allocation, locality and CPU optimization
+
+User objective: **cleanly optimize this codec to the same number of allocs,
+better memory locality and optimization as the C version**. Status: active.
+
+The [initial profiles](profiling_2026-11-06.md) and
+[representative baseline](performance_2026-11-06.md) remain immutable. New
+artifacts live on tower at
+`/mnt/user/coefficient/output/zenjpegxs/optimization-2026-11-06/`.
+Sources are built on i270; measurements run serially on Ryzen 9 5900XT with
+the same physical-core budgets and runtime dispatch as the baseline.
+
+## Completion requirements
+
+- Measure construction and steady-state allocations separately against C, using
+  matching ownership controls. Reuse decoder coefficients, transform buffers,
+  packet metadata, encoder precinct/rate-control buffers and scheduling state.
+  Moving all allocation into an oversized constructor does not establish better
+  memory locality or acceptable memory consumption.
+- Keep returned encoder ownership costs explicit: the existing API returns two
+  owned vectors, whereas C's ordinary API reuses caller buffers. Reaching zero
+  encoder output allocations requires a separately approved additive public API;
+  the existing API and its packet-boundary contract must remain supported.
+- Measure memory traffic/locality and CPU work after the allocation changes,
+  then improve the hot packing, dequantization and rate-control paths. Validate
+  real elapsed time with zenbench, C controls, repeated launches and unchanged
+  content/settings. Profiler results alone do not establish a speedup.
+- Preserve byte/pixel identity, changed/repeated-frame behavior, strided output,
+  error recovery, supported coding modes, no_std/WASM and worker configurations.
+  Run the existing identity suites and special-stream gates without weakening
+  assertions or adding skips. Native ARM and runtime-dispatch evidence must be
+  refreshed for changed hot kernels.
+- Re-run the representative comparison and allocation controls across its
+  configurations before making a broad comparison with C. A single photo pilot
+  is insufficient completion evidence for this objective.
+
+## Packet membership investigation
+
+The first change removes allocation for repeated packet-band membership lists.
+The original traversal order and invalid-band rejection remain part of the
+contract. Both a bounded-array version and a filtering-iterator version passed
+the 1,404/1,404 entropy/rate-control identity cells and workspace tests.
+
+For photo 1003, 1024×768, 4 bpp, LowLatency + RCT, one core, the array version's
+one-versus-ten-frame Heaptrack controls measured:
+
+| Arm | Calls, 1 loop frame | Calls, 10 loop frames | Additional calls for 9 frames |
+|---|---:|---:|---:|
+| Rust encode | 69,819 | 279,114 | 209,295 |
+| Rust decode | 1,621 | 8,695 | 7,074 |
+| C encode | 296 | 296 | 0 |
+| C decode | 407 | 407 | 0 |
+
+This removes 2,304 allocation calls per additional frame on each Rust side,
+compared with the earlier controls, leaving 23,255 encode and 786 decode.
+These are measured differences between complete runs, not constructor counts
+divided by a frame count. Setup includes PID recording added to the driver.
+
+The array version showed a four-core encoder slowdown in the first pilot.
+The iterator variant showed mixed results across repeated process launches,
+including a large spread in LowCpu/four-core medians. Neither establishes a
+wall-clock win. Their artifacts are retained separately. The current candidate
+precomputes compact packet membership with immutable picture geometry, avoiding
+both repeated filtering and per-packet stack initialization.
+
+Pilot cells are frozen at the existing `--pilot` settings: one photo, 4 bpp,
+both valid presets and one/four physical cores. Each arm keeps 30 interleaved
+zenbench rounds. Repeated before/after reports preserve the movement of C arms
+and verify identical encoded stream hashes; they are descriptive, not population
+confidence intervals.
+
+Baseline validation resource trailer:
+
+```text
+run-heavy: done rc=0 30s | peak-RSS 0.67GiB | min-avail 26209MiB | peak-load 1.49
+```
+
+Array validation and pilot resource trailers (profiler and both codecs share
+their process tree; these are not per-codec memory measurements):
+
+```text
+run-heavy: done rc=0 23s | peak-RSS 0.39GiB | min-avail 26685MiB | peak-load 1.28
+run-heavy: done rc=0 24s | peak-RSS 0.17GiB | min-avail 47739MiB | peak-load 1.72
+run-heavy: done rc=0 23s | peak-RSS 0.17GiB | min-avail 47896MiB | peak-load 1.83
+```

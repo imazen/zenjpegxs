@@ -314,21 +314,13 @@ pub(crate) fn unpack_precinct(
     }
     let start_precinct = r.offset;
     let mut left = (bytes * 8) as i32;
-    for pkt in &pi.packets[..pi.packets_num as usize] {
+    for (packet_idx, pkt) in pi.packets[..pi.packets_num as usize].iter().enumerate() {
         let y = pkt.line_idx as usize;
-        let mut bands = Vec::new();
-        for idx in pkt.band_start as usize..pkt.band_stop as usize {
-            let g = pi.global_band_info[idx];
-            if g.band_id == BAND_NOT_EXIST || g.comp_id == BAND_NOT_EXIST {
-                return Err(Error::InvalidBitstream);
-            }
-            let c = g.comp_id as usize;
-            let b = g.band_id as usize;
-            if y < info.b_info[c][b].height as usize {
-                bands.push((idx, c, b, info.b_info[c][b]));
-            }
+        let bands = &info.packet_bands[packet_idx];
+        if !bands.valid {
+            return Err(Error::InvalidBitstream);
         }
-        if bands.is_empty() {
+        if bands.as_slice().is_empty() {
             continue;
         }
         let header_bytes = if long { 7 } else { 5 };
@@ -361,7 +353,12 @@ pub(crate) fn unpack_precinct(
             return Err(Error::InvalidBitstream);
         }
         if !raw {
-            for &(idx, c, b, bi) in &bands {
+            for &idx in bands.as_slice() {
+                let idx = idx as usize;
+                let g = pi.global_band_info[idx];
+                let c = g.comp_id as usize;
+                let b = g.band_id as usize;
+                let bi = info.b_info[c][b];
                 if modes[idx] & 2 != 0 {
                     let sw = bi.significance_width as usize;
                     spend(&mut left, sw as u32)?;
@@ -374,7 +371,12 @@ pub(crate) fn unpack_precinct(
             left -= left & 7;
         }
         let start = r.offset;
-        for &(idx, c, b, bi) in &bands {
+        for &idx in bands.as_slice() {
+            let idx = idx as usize;
+            let g = pi.global_band_info[idx];
+            let c = g.comp_id as usize;
+            let b = g.band_id as usize;
+            let bi = info.b_info[c][b];
             let band = &mut p.bands[c][b];
             if raw {
                 let gw = bi.gcli_width as usize;
@@ -398,7 +400,12 @@ pub(crate) fn unpack_precinct(
         }
         finish_subpacket(r, start, gcli_len, &mut left)?;
         let start = r.offset;
-        for &(_, c, b, bi) in &bands {
+        for &idx in bands.as_slice() {
+            let idx = idx as usize;
+            let g = pi.global_band_info[idx];
+            let c = g.comp_id as usize;
+            let b = g.band_id as usize;
+            let bi = info.b_info[c][b];
             let band = &mut p.bands[c][b];
             let off = y * pi.components[c].bands[b].width as usize;
             let dst = band
@@ -418,7 +425,12 @@ pub(crate) fn unpack_precinct(
         finish_subpacket(r, start, data_len, &mut left)?;
         if d.fs != 0 {
             let start = r.offset;
-            for &(_, c, b, bi) in &bands {
+            for &idx in bands.as_slice() {
+                let idx = idx as usize;
+                let g = pi.global_band_info[idx];
+                let c = g.comp_id as usize;
+                let b = g.band_id as usize;
+                let bi = info.b_info[c][b];
                 let band = &mut p.bands[c][b];
                 let off = y * pi.components[c].bands[b].width as usize;
                 for v in &mut band.coeff[off..off + bi.width as usize] {
@@ -427,7 +439,7 @@ pub(crate) fn unpack_precinct(
                         *v |= (r.bit() as u16) << 15;
                     }
                 }
-                if bi.width % 4 != 0 {
+                if !bi.width.is_multiple_of(4) {
                     spend(&mut left, band.leftover[y] as u32)?;
                     r.skip_bits(band.leftover[y] as u32);
                 }

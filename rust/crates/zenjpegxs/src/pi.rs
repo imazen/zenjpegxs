@@ -39,11 +39,36 @@ pub(crate) struct PrecinctBandInfo {
     pub height: u32,
 }
 
+// Packet membership depends only on the picture geometry and precinct shape.
+// Store compact global-band indices once, rather than allocating or filtering
+// the same topology on every entropy-coding pass.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct PacketBands {
+    pub indices: [u8; MAX_BANDS],
+    pub count: u8,
+    pub valid: bool,
+}
+impl Default for PacketBands {
+    fn default() -> Self {
+        Self {
+            indices: [0; MAX_BANDS],
+            count: 0,
+            valid: true,
+        }
+    }
+}
+impl PacketBands {
+    pub(crate) fn as_slice(&self) -> &[u8] {
+        &self.indices[..self.count as usize]
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct PrecinctInfo {
     pub packets_exist_num: i32,
     pub b_info: [[PrecinctBandInfo; MAX_BANDS_PER_COMPONENT]; MAX_COMPONENTS],
     pub packet_size_gcli_raw_bytes: [u32; MAX_PACKETS],
+    pub packet_bands: [PacketBands; MAX_PACKETS],
 }
 
 impl Default for PrecinctInfo {
@@ -52,6 +77,7 @@ impl Default for PrecinctInfo {
             packets_exist_num: 0,
             b_info: [[PrecinctBandInfo::default(); MAX_BANDS_PER_COMPONENT]; MAX_COMPONENTS],
             packet_size_gcli_raw_bytes: [0; MAX_PACKETS],
+            packet_bands: [PacketBands::default(); MAX_PACKETS],
         }
     }
 }
@@ -196,6 +222,25 @@ impl Pi {
                         set_precinct(g, s, width_norm, height_last);
                     self.p_info[PRECINCT_LAST].b_info[c][b] =
                         set_precinct(g, s, width_last, height_last);
+                }
+            }
+        }
+        for info in &mut self.p_info {
+            for (packet, membership) in self.packets[..self.packets_num as usize]
+                .iter()
+                .zip(&mut info.packet_bands)
+            {
+                for idx in packet.band_start as usize..packet.band_stop as usize {
+                    let g = self.global_band_info[idx];
+                    if g.band_id == BAND_NOT_EXIST || g.comp_id == BAND_NOT_EXIST {
+                        membership.valid = false;
+                        continue;
+                    }
+                    if packet.line_idx < info.b_info[g.comp_id as usize][g.band_id as usize].height
+                    {
+                        membership.indices[membership.count as usize] = idx as u8;
+                        membership.count += 1;
+                    }
                 }
             }
         }
