@@ -9,7 +9,7 @@ import re
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("log_dir", type=pathlib.Path)
 args = parser.parse_args()
-root = args.log_dir
+root = args.log_dir.resolve()
 record_path = root / "progress.json"
 record = json.loads(record_path.read_text())
 unit = (root / "full-unit.log").read_text(errors="replace")
@@ -34,11 +34,11 @@ record.update(
     run_state=state,
     last_checked_utc=datetime.datetime.now(datetime.timezone.utc).isoformat(),
     tests_passed=unit.count("[       OK ]"),
-    tests_failed=unit.count("[  FAILED  ]"),
+    tests_failed=len(re.findall(r"^\[  FAILED  \].* \(\d+ ms\)$", unit, re.M)),
     active_test=unit.splitlines()[-1],
     memcheck_log_bytes=len(memcheck.encode()),
     error_reports=len(re.findall(
-        r"==\d+== (?:Invalid |Conditional |Use of |Syscall |Mismatched |Source and destination)",
+        r"==\d+== (?:Invalid |Conditional |Use of |Syscall |Mismatched |Source and destination|Jump to |Argument |Fishy value|Bad alignment)",
         memcheck,
     )),
 )
