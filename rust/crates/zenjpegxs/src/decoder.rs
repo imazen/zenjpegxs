@@ -199,14 +199,16 @@ impl Decoder {
         if pi.precincts_col_num >= 130 {
             return Err(Error::InvalidBitstream);
         }
+        let mut old_band_idx = 0usize;
         for b in 0..pi.bands_num_all as usize {
             let g = pi.global_band_info[b];
             if g.band_id == BAND_NOT_EXIST {
                 continue;
             }
             let band = &mut pi.components[g.comp_id as usize].bands[g.band_id as usize];
-            band.gain = h.gain[b];
-            band.priority = h.priority[b];
+            band.gain = h.gain[old_band_idx];
+            band.priority = h.priority[old_band_idx];
+            old_band_idx += 1;
         }
         pi.update_proxy_mode(config.proxy)?;
         let format = header::rgb_format(
