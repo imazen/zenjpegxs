@@ -15,7 +15,7 @@ Serial, parallel, and slice-overlap reconstruction share the corrected private R
 The upstream analytic regression adds 36 cases: V0/V1/V2, heights 4–9, 8/12-bit output with stride
 padding and coefficients varying by row and column. Before the fix: 12/36 pass, 24/36 fail.
 After: 36/36 pass, alongside all 36 original whole-frame tail regressions.
-The full updated C unit suite passes 12,426 tests, with 18 existing hardware/configuration skips
+At fork source `9623b216`, the full updated C unit suite passes 12,426 tests, with 18 existing hardware/configuration skips
 and 47 existing disabled tests. The focused 78-case set passes Valgrind and AddressSanitizer/UBSan.
 The helper tests now register without AVX-512 startup instructions and run on AVX2+BMI2 CPUs.
 The logging-test child destroys its joined thread container before `_exit()`; Valgrind's previous
@@ -59,3 +59,31 @@ performance measurement. Wrapper: `rc=0 3464s | peak-RSS 0.72GiB | min-avail 252
 Final clippy and no_std `wasm32-unknown-unknown` checks pass after the added alpha cases.
 The native ARM Cargo output created for these checks was removed after completion; the checkout
 is clean and its lock released. The existing fuzz service was left running.
+
+
+## Follow-up audit of reported skips and disabled instances
+
+At fork source `023e98fbbc5fe27c0c33d920cee8c5568d32cc67`, the two H=1/V=2 configuration
+skips are replaced by `BadParameter` and empty-output assertions. Valid encoding assertions remain
+unchanged. All 30 four-component configurations pass natively and under Valgrind, with zero errors
+and no allocations left at exit. Full native suite: **12,428 passed, 16 hardware skips, 47 disabled**.
+
+The 47 disabled x86 instances are 8 dequantization timing benchmarks, 38 inverse-DWT timing
+benchmarks, and one VLC matrix-printing diagnostic. They remain explicit opt-in tools; enabled
+correctness counterparts already test those operations. No timing campaign was run.
+
+The 16 explicitly skipped AVX-512 tests plus the GFNI case masked by Valgrind pass under SDE
+Sapphire Rapids emulation: **17/17 completed, zero skips/failures**. A strict JSON checker verifies
+that every requested case actually completes; a native control with genuine hardware skips is
+rejected by that checker. This adds emulated instruction execution, not native AVX-512 hardware or
+Memcheck coverage for those instructions. Legacy early-return fixtures still limit the interpretation
+of aggregate GoogleTest pass counts.
+
+Public reproduction: [fork skip audit](https://github.com/lilith/SVT-JPEG-XS/blob/fix-memory-checks/documentation/tests/SkippedAndDisabled.md).
+No upstream PR or comment was posted.
+
+Artifacts checked on i270: `/mnt/v/output/zenjpegxs/skip-audit-2026-11-06/`.
+Mirror: tower `/mnt/user/coefficient/output/zenjpegxs/skip-audit-2026-11-06/`.
+Three seeded random file hashes agree across copies. The per-file manifest `SHA256SUMS.json`
+has SHA256 `a97941abc6094576f023efe68fe1656639a6244d13477ff20419e0432f98bf20`.
+Source, binary hash, selected ISA test names and exact counts are in `provenance.json`.
