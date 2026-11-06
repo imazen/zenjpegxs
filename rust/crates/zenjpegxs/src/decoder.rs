@@ -455,7 +455,7 @@ impl Decoder {
                             .enumerate()
                             .take(self.pi.comps_num as usize)
                         {
-                            let plane = core::mem::replace(plane, (&mut [], 0));
+                            let plane = std::mem::take(plane);
                             handles.push(scope.spawn(move || {
                                 let mut views = core::array::from_fn(|_| (&mut [][..], 0));
                                 views[c] = plane;
@@ -474,7 +474,7 @@ impl Decoder {
                             .enumerate()
                             .take(self.pi.comps_num as usize)
                         {
-                            let plane = core::mem::replace(plane, (&mut [], 0));
+                            let plane = std::mem::take(plane);
                             handles.push(scope.spawn(move || {
                                 let mut views = core::array::from_fn(|_| (&mut [][..], 0));
                                 views[c] = plane;

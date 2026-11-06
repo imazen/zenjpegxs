@@ -470,13 +470,12 @@ pub(crate) fn precinct(
     if available <= headers {
         return Err(Error::ImpossibleCompression);
     }
-    if vpred {
-        if let Some(top) = top.as_mut() {
-            if top.need_recalculate {
-                p.reset(pi);
-                top.need_recalculate = false;
-            }
-        }
+    if vpred
+        && let Some(top) = top.as_mut()
+        && top.need_recalculate
+    {
+        p.reset(pi);
+        top.need_recalculate = false;
     }
     let data_available = available - headers;
     let q = search_quant(p, top.as_deref(), pi, pe, cfg, data_available, vpred, signs)?;

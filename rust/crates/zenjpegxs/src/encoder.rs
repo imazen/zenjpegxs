@@ -144,7 +144,7 @@ impl Encoder {
         }
         if c.slice_height >= c.height {
             c.slice_height = c.height;
-        } else if c.slice_height % (1 << c.decom_v) != 0 {
+        } else if !c.slice_height.is_multiple_of(1 << c.decom_v) {
             return Err(Error::BadParameter);
         }
         let mut bytes = 0u64;
@@ -175,11 +175,11 @@ impl Encoder {
         if matches!(
             c.format,
             ColourFormat::Yuv422 | ColourFormat::Yuv420 | ColourFormat::Yuv422Alpha
-        ) && c.width % 2 != 0
+        ) && !c.width.is_multiple_of(2)
         {
             return Err(Error::BadParameter);
         }
-        if c.format == ColourFormat::Yuv420 && c.height % 2 != 0 {
+        if c.format == ColourFormat::Yuv420 && !c.height.is_multiple_of(2) {
             return Err(Error::BadParameter);
         }
         if c.format == ColourFormat::PackedYuv444OrRgb && c.cpu_profile == CpuProfile::LowCpu {

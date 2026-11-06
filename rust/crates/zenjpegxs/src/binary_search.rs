@@ -39,7 +39,7 @@ impl BinarySearch {
             if self.below && (self.best == -1 || self.best < self.last) {
                 self.best = self.last;
             }
-            if self.end >= self.last + 1 {
+            if self.end > self.last {
                 self.beg = self.last + 1;
             } else {
                 return self.finish();
@@ -48,7 +48,7 @@ impl BinarySearch {
             if result == Step::TooBig && !self.below && (self.best == -1 || self.best > self.last) {
                 self.best = self.last;
             }
-            if self.beg <= self.last - 1 {
+            if self.beg < self.last {
                 self.end = self.last - 1;
             } else {
                 return self.finish();

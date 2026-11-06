@@ -550,7 +550,7 @@ pub fn probe_frame(buf: &[u8], fast_search: bool, proxy: ProxyMode) -> Result<Fr
                 if offset + header_size + 2 > size {
                     return Err(Error::BitstreamTooShort);
                 }
-                if comps_num < 1 || comps_num > SPEC_MAX_COMPONENTS {
+                if !(1..=SPEC_MAX_COMPONENTS).contains(&comps_num) {
                     return Err(Error::InvalidBitstream);
                 }
                 if (2 * comps_num + 2) as u64 > header_size {

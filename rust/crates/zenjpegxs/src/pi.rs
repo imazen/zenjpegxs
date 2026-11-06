@@ -23,7 +23,7 @@ pub(crate) const PRECINCT_LAST: usize = 3;
 
 #[inline]
 pub(crate) const fn div_round_up(val: u32, round: u32) -> u32 {
-    (val + round - 1) / round
+    val.div_ceil(round)
 }
 
 #[inline]
@@ -339,7 +339,7 @@ impl Pi {
             return Err(Error::BadParameter);
         }
         let precinct_height = 1u32 << decom_v;
-        if slice_height < height && slice_height % precinct_height != 0 {
+        if slice_height < height && !slice_height.is_multiple_of(precinct_height) {
             return Err(Error::BadParameter);
         }
         let mut pi = Pi {

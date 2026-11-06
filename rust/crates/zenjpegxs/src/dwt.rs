@@ -74,9 +74,9 @@ impl DwtContext {
         let input = &self.row[..w];
         let (a, b) = self.mem.split_at_mut(hf.max(lf));
         if lf < hf {
-            kernels::dwt_h(&mut a[lf..lf + w.div_ceil(2)], &mut b[..w / 2], &input, w);
+            kernels::dwt_h(&mut a[lf..lf + w.div_ceil(2)], &mut b[..w / 2], input, w);
         } else {
-            kernels::dwt_h(&mut b[..w.div_ceil(2)], &mut a[hf..hf + w / 2], &input, w);
+            kernels::dwt_h(&mut b[..w.div_ceil(2)], &mut a[hf..hf + w / 2], input, w);
         }
     }
     fn convert(&self, out: &mut [u16], at: usize, n: usize, fq: u8) {
@@ -213,7 +213,7 @@ impl DwtContext {
         } else if idx + 2 < height {
             self.pair(tmp, next, prev, l0, l1, l2, w, false, false);
             self.down(comp, pe, c, next, out, h + 1, 0, w, tmp + w, fq);
-        } else if height % 2 == 0 {
+        } else if height.is_multiple_of(2) {
             self.pair(tmp, next, prev, l0, l1, l2, w, false, true);
             self.down(comp, pe, c, next, out, h + 1, 0, w, tmp + w, fq);
         } else {
@@ -273,7 +273,7 @@ impl DwtContext {
             self.horizontal(mid, on + w, lf, w);
             if idx < 4 * ((height - 3) / 4) {
                 self.pair(lf, on, hf, l4, l5, l6, w, false, false);
-            } else if height % 2 == 0 {
+            } else if height.is_multiple_of(2) {
                 self.pair(lf, on, hf, l4, l5, l6, w, false, true);
             } else {
                 self.update_edge(lf, hf, l4, w);
@@ -366,14 +366,14 @@ impl DwtContext {
                 self.down(comp, pe, c, hf, out, down, 1, w, v1tmp, fq);
                 self.horizontal(mid, on + w, lf, w);
                 self.convert(&mut out[right_at + rightw..], on + w, rightw, fq);
-                if height % 2 == 0 {
+                if height.is_multiple_of(2) {
                     self.pair(lf, on, hf, l4, l5, l6, w, false, true);
                 } else {
                     self.update_edge(lf, hf, l4, w);
                 }
                 self.horizontal(next + w.div_ceil(2), on + w, lf, w);
             } else if !two {
-                if height % 2 == 0 {
+                if height.is_multiple_of(2) {
                     self.pair(lf, hf, on, l2, l3, l4, w, false, true);
                     self.down(comp, pe, c, hf, out, down, 1, w, v1tmp, fq);
                 } else {

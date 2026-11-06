@@ -188,11 +188,11 @@ impl<'a> BitWriter<'a> {
             bits -= 8;
             at += 1;
         }
-        if bits != 0 {
-            if let Some(b) = self.mem.get_mut(at) {
-                *b &= !((((1u32 << bits) - 1) << (8 - bits)) as u8);
-                *b |= ((input & ((1 << bits) - 1)) << (8 - bits)) as u8;
-            }
+        if bits != 0
+            && let Some(b) = self.mem.get_mut(at)
+        {
+            *b &= !((((1u32 << bits) - 1) << (8 - bits)) as u8);
+            *b |= ((input & ((1 << bits) - 1)) << (8 - bits)) as u8;
         }
     }
 
@@ -292,10 +292,10 @@ impl RunWriter<'_, '_> {
             }
             self.pos += 1;
         }
-        if n != 0 {
-            if let Some(b) = self.w.mem.get_mut(self.pos) {
-                *b = ((a & ((1u64 << n) - 1)) << (8 - n)) as u8;
-            }
+        if n != 0
+            && let Some(b) = self.w.mem.get_mut(self.pos)
+        {
+            *b = ((a & ((1u64 << n) - 1)) << (8 - n)) as u8;
         }
         self.w.offset = self.pos as u32;
         self.w.bits_used = n;
@@ -332,10 +332,10 @@ impl NibbleWriter<'_, '_> {
             self.pos += 1;
             n -= 2;
         }
-        if n == 1 {
-            if let Some(b) = self.w.mem.get_mut(self.pos) {
-                *b = ((a & 0xF) << 4) as u8;
-            }
+        if n == 1
+            && let Some(b) = self.w.mem.get_mut(self.pos)
+        {
+            *b = ((a & 0xF) << 4) as u8;
         }
         self.w.offset = self.pos as u32;
         self.w.bits_used = n * 4;

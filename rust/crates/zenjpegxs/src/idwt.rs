@@ -20,7 +20,7 @@ fn h0(comp: &Component, input: &Bands<'_>, h: usize, out: &mut [i32], tmp: &mut 
     }
     for b in 2..=h {
         len += comp.bands[b].width as usize;
-        if (h - b) % 2 == 0 {
+        if (h - b).is_multiple_of(2) {
             kernels::idwt_h(Lf::S32(tmp), input[b], out, len, shift);
         } else {
             kernels::idwt_h(Lf::S32(out), input[b], tmp, len, shift);
@@ -73,7 +73,7 @@ fn vertical(
             ])
             .expect("IDWT distinct odd rows");
         kernels::dec_odd(dst, hf0, prev, even);
-        if last && height % 2 == 0 {
+        if last && height.is_multiple_of(2) {
             let [dst, even] = out
                 .get_disjoint_mut([offsets[3]..offsets[3] + w, offsets[2]..offsets[2] + w])
                 .expect("IDWT distinct last rows");
@@ -111,7 +111,7 @@ fn v1(
 ) {
     let (hf, lf) = tmp.split_at_mut(2 * w);
     let (first, second) = hf.split_at_mut(w);
-    let (hf0, hf1) = if idx % 2 == 0 {
+    let (hf0, hf1) = if idx.is_multiple_of(2) {
         (first, second)
     } else {
         (second, first)
@@ -149,7 +149,11 @@ fn v1_recalc(
     // h0's scratch aliases the second HF line regardless of index in C.
     h0(comp, prev1, h, lf, &mut hf[w..], shift);
     let (a, b) = hf.split_at_mut(w);
-    let (hf0, hf1) = if idx % 2 == 0 { (b, a) } else { (a, b) };
+    let (hf0, hf1) = if idx.is_multiple_of(2) {
+        (b, a)
+    } else {
+        (a, b)
+    };
     if idx > 1 {
         horizontal16(prev2, h + 1, 0, comp, hf0, w, shift);
     }
@@ -179,7 +183,7 @@ fn v2(
     if comp.height <= 4 || idx == 0 {
         kernels::idwt_h(Lf::S32(&middle[mid[2]..]), input[n - 3], lf, w, shift);
         horizontal16(input, n - 2, 0, comp, &mut hf[..w], w, shift);
-        if comp.height == 4 || comp.height > 4 {
+        if comp.height >= 4 {
             horizontal16(input, n - 2, 1, comp, &mut hf[w..], w, shift);
         }
         vertical(
