@@ -138,3 +138,6 @@ performance-clippy:
 
 performance-analyze run output:
     python3 tools/analyze-performance.py '{{run}}' '{{output}}'
+
+performance-status run:
+    python3 tools/performance-status.py '{{run}}'
