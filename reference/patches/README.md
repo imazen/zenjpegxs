@@ -2,7 +2,7 @@
 
 Base: SVT-JPEG-XS `01bc7cc7123d2e4a3e330632fabec873f3cee62b`.
 `just verify-reference` verifies the untouched source under `reference/SVT-JPEG-XS`.
-The test-only build copies that tree into Cargo's OUT_DIR, applies the listed patch with
+The test-only build copies that tree into Cargo's OUT_DIR, applies the listed patches in order with
 `patch --fuzz=0`, and builds the copy. Source-copy and CMake cache paths include a patch-content
 cache key. An interrupted source preparation fails explicitly rather than using a partial copy.
 Normal Rust dependencies and WASM builds do not link this oracle.
@@ -15,7 +15,7 @@ The correction copies `min(precinct_height, height - first_row)` rows. It restor
 coefficients rather than substituting zero samples. Rust uses the same corrected row extent.
 
 Patch SHA256: `48743b8877bec33c93cfe1a743c2ab8b1d2d65b20717735d3677ad3c9a5256c5`.
-The oracle identity is **pinned base + this patch**, not pristine upstream output.
+The oracle identity is **pinned base + the listed patches**, not pristine upstream output.
 
 Checked upstream `main` on 2026-11-06: head
 [`4d7e116c3ef259529a0917060e5b113834ed4894`](https://github.com/OpenVisualCloud/SVT-JPEG-XS/commit/4d7e116c3ef259529a0917060e5b113834ed4894).
@@ -30,3 +30,24 @@ RCT cases use one/two Sd components; Star-Tetrix cases use one. Each compares C 
 all-CPU/eight-thread, and repeated C calls with Rust one/four workers and both alignment requests.
 Before the Rust fix, the patched C oracle was deterministic and exposed four Rust pixel failures.
 After the fix the expanded gate passes 128/128 valid streams plus two agreeing rejections.
+
+## 0002-copy-all-sd-precinct-rows.patch
+
+Without a whole-frame colour transform, the per-precinct output treated each undecomposed
+component as a one-row V0 transform. V1/V2 precincts can contain two/four raw rows, so the
+other output rows were left unwritten. The correction scales each available coefficient row
+through the existing one-row scratch buffer, preserving output stride and MSB handling.
+
+Patch SHA256: `8540a16e4ce58e598c667d7495c3c989b58b9666173de137ba2c4512fdc14ab1`.
+It is the C change from [fork commit e877ad14](https://github.com/lilith/SVT-JPEG-XS/commit/e877ad14277e),
+applied to the pinned source with zero fuzz. All 686 pristine reference blobs remain unchanged.
+The build cache key includes the ordered contents of both patches.
+
+Before correcting Rust, the second patched oracle exposed 32 pixel failures in the 48 new
+non-Cpih tail cases (16/48 passed). Correcting all serial, parallel, and slice-overlap output
+paths gives 176/176 valid special-stream identities plus two agreeing rejections on x86.
+The earlier 128/128 ARM measurement used patch 0001 only; it is historical evidence for that revision.
+
+The upstream fork's `fix-final-sd-precinct` branch contains the first correction and its regression.
+The `fix-memory-checks` branch adds this row-copy correction, sanitizer startup and logging-test fixes.
+No upstream issue, comment, or pull request was posted.

@@ -3,7 +3,7 @@
 Read README.md, PORTING.md and justfile before changing the port.
 The product is safe Rust (`forbid(unsafe_code)`). C reference use belongs only in the test oracle crate.
 Keep `reference/SVT-JPEG-XS` read-only. The oracle is base
-01bc7cc7123d2e4a3e330632fabec873f3cee62b plus the explicit patch in reference/patches,
+01bc7cc7123d2e4a3e330632fabec873f3cee62b plus the explicit patches in reference/patches,
 built with CMake Release/NDEBUG in an isolated Cargo OUT_DIR copy. Never silently patch the pristine tree.
 Preserve integer widths, quantization rounding, band cache state, buffer layouts and slice-boundary recalculation.
 Whole-frame encoder byte identity and decoder pixel identity decide parity; a compilation is not that evidence.
@@ -17,10 +17,11 @@ Configuration rejections are counted separately. The profile gate includes Rust 
 Encoder and decoder use scoped workers; WASI runtime fixtures pass 38/38. Bounded corruption and
 x86 dispatch gates pass. Native ARM matrix (1488/1488) and kernel dispatch gates pass. LowCpu scratch layout now
 follows C component-worker V1/V2 offsets and rotations, with changed/repeated frame checks.
-The NLT/Star-Tetrix/Sd/multi-column gate passes 128/128 valid streams on x86 and ARM,
+The NLT/Star-Tetrix/Sd/multi-column gate passes 176/176 valid streams on x86,
 with 2 agreeing rejections. The four former oracle-blocked whole-frame Cpih+Sd cases are now
 ordinary strict identity cases. The C oracle and Rust both copy min(precinct_height, remaining_rows)
-so an exact-multiple final precinct is fully reconstructed. All special cases run by default.
+so an exact-multiple final precinct is fully reconstructed. Non-Cpih Sd output also scales every row, matching patch 0002. All special cases run by default.
+The earlier 128/128 ARM run used patch 0001 only. The follow-up memory-check record owns current coverage.
 Upstream main 4d7e116c was checked on 2026-11-06 and still contains the faulty zero-remainder copy.
 Historical pristine-oracle evidence is retained; distinguish it from patched-oracle results.
 Native AVX-512 hardware and Windows/macOS execution remain unmeasured. See PORTING.md.

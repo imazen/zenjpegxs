@@ -5,8 +5,9 @@ A safe Rust translation of [SVT-JPEG-XS](https://github.com/OpenVisualCloud/SVT-
 
 The encoder and decoder match the pinned C oracle in the enumerated differential suites, including
 1,728/1,728 CPU-profile cells and 38/38 WASI runtime fixtures. Native ARM, AVX-512 emulation,
-and 128/128 special-stream cases on x86/ARM also pass. The C test oracle applies an
-[explicit Sd-tail correction](reference/patches/README.md) to its pinned source; Rust includes the same correction.
+and the original 128/128 special-stream cases on x86/ARM also pass. With both explicit
+[Sd row corrections](reference/patches/README.md), the expanded gate passes 176/176 on x86;
+Rust includes the same corrections.
 This is an unpublished port in progress. See [PORTING.md](PORTING.md) for coverage and verification.
 
 The product crate forbids unsafe code and uses archmage/magetypes 0.9.31-beta.2 with attune dispatch.

@@ -7,7 +7,7 @@ The product crate forbids unsafe code. `zenjpegxs-cref` is test-only and unpubli
 ## Deterministic oracle revision
 
 The current oracle is the pinned base **plus**
-[0001-copy-full-final-sd-precinct.patch](reference/patches/README.md). The build applies it
+[the two explicit Sd patches](reference/patches/README.md). The build applies them
 with zero fuzz to an isolated source copy; the pristine 686-blob reference remains unchanged.
 The patch and Rust copy `min(precinct_height, height - first_row)` rows for each Sd precinct.
 This reconstructs the full last precinct when its height divides evenly, instead of leaving
@@ -18,8 +18,8 @@ Upstream `main` was checked on 2026-11-06 at
 and still contains the faulty copy count. Its recent coefficient-buffer calloc change does
 not initialize this separate colour-transform buffer or correct the missing copy.
 
-The expanded special gate passes **128/128** valid streams and two agreeing rejections on x86
-and native ARM, with no oracle blockers. It includes all four formerly undefined cases by
+The expanded special gate passes **176/176** valid streams and two agreeing rejections on x86,
+with no oracle blockers. The earlier 128/128 native ARM gate used patch 0001 only. It includes all four formerly undefined cases by
 default, repeated scalar/all-CPU C calls, full and partial final precincts at V0/V1/V2,
 quadratic/extended NLT, both Star-Tetrix CFA layouts and Cf variants,
 10/12-bit whole-frame output, RCT fallback, Sd subsampling, multiple precinct columns, proxies,
@@ -82,7 +82,9 @@ cache-hit `continue` are preserved. Coefficients remain sign-magnitude u16 throu
 then signed i16 through inverse lifting. GCLI inverse quantization uses signed int8 interpretation.
 Packet windows drop writes beyond their end while advancing the writer position. Reconstruction
 uses the non-synchronized slice path and separate overlap state, including its recalculation functions.
-Whole-frame colour transforms retain the explicitly corrected Sd tail extent; non-Cpih Sd components retain their distinct C line-count behavior.
+Whole-frame colour transforms retain the explicitly corrected Sd tail extent. Non-Cpih Sd output
+also reconstructs every row through the explicit second C patch and the matching Rust correction.
+Both patches restore unwritten rows; they do not substitute zero-valued samples.
 
 The [patched-oracle validation record](docs/VALIDATION-SD-TAIL-2026-11-06.md) records current results.
 The [original validation record](docs/VALIDATION-2026-11-06.md) preserves historical pristine-oracle
@@ -179,3 +181,10 @@ x86 and native ARM. C scalar/one-thread and all-CPU/eight-thread outputs, repeat
 Rust one/four workers, both MSB requests and all allocated padding agree.
 `just identity matrix` passes 1488/1488 valid cells with 192 agreeing rejections. Workspace tests
 and clippy pass. See the current validation record for WASI, no_std and kernel execution checks.
+
+## Follow-up memory checks
+
+[The memory-check record](docs/VALIDATION-MEMCHECK-2026-11-06.md) covers the second Sd correction,
+the upstream fork, and the full unit-suite and special-stream Memcheck runs. `just memcheck-special
+<new-log-directory>` runs the real Rust differential test executable and its patched C oracle under
+Valgrind, preserving all logs and failing on memory errors or definite/indirect leaks.
