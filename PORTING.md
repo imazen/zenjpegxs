@@ -80,3 +80,8 @@ permutation guard. On the initial x86 host it ran eight effective token permutat
 DWT/IDWT, inverse vertical branches, forward predictors/updates, scaling, sign conversion, RCT and
 quantization/dequantization match the actual exported C scalar symbols over the enumerated domains.
 NEON and WASM execution still require their target hosts/runtimes; x86 permutation counts do not prove them.
+
+Bounded corruption gate (`just corruption`): initial synthetic seed passed 1024/1024 payload bit
+mutations, 880/880 single header-bit mutations, and all 4097/4097 truncation positions (including
+full length), with no Rust panics and matching scalar-C acceptance. This finite campaign is not
+an exhaustive malformed-stream proof.
