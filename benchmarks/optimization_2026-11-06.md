@@ -69,6 +69,60 @@ zenbench rounds. Repeated before/after reports preserve the movement of C arms
 and verify identical encoded stream hashes; they are descriptive, not population
 confidence intervals.
 
+## Retained decoder arenas
+
+The decoder now retains its frame coefficient storage, range table, entropy
+contexts, reconstruction contexts, RCT row scratch and whole-frame transform
+planes. Borrowed entropy jobs use disjoint contiguous frame slices rather than
+allocated job groups. An error returns the arenas to the decoder; buffers that
+previously started zeroed are reset before reuse. Explicit worker budgets avoid
+an unnecessary OS parallelism query.
+
+For the same photo/size/rate, one-versus-ten-frame Heaptrack controls measured:
+
+| Preset | Cores | Rust calls, 1 loop frame | Rust calls, 10 loop frames | Rust calls per added frame | C calls per added frame |
+|---|---:|---:|---:|---:|---:|
+| LowLatency + RCT | 1 | 252 | 252 | 0 | 0 |
+| LowLatency + RCT | 4 | 869 | 1,175 | 34 | 0 |
+| LowCpu, independent RGB | 1 | 246 | 246 | 0 | 0 |
+| LowCpu, independent RGB | 4 | 939 | 1,479 | 60 | 0 |
+
+These totals include harness setup and the first warmed decode. They are not
+constructor-only allocation counts. The retained single-core buffers therefore
+match C's zero *incremental* allocation result on these two cases. This is not
+yet allocation parity across the full evaluation set or worker configurations.
+Four-core scoped worker creation remains to be replaced with retained scheduling.
+Many separate entropy-band buffers also remain candidates for contiguous slabs.
+
+The new reuse regression compares against the independent C decoder over 28
+format/depth/proxy/worker configurations. Each decodes changed content, rejects
+a malformed second precinct after entropy work has begun, and then decodes the
+original frame again. Strided output padding is included in pixel comparisons.
+The 1,728/1,728 CPU-profile identity cells, 200-case special-stream gate and
+workspace checks pass with the retained arenas.
+
+Pilot wall-clock results remain descriptive and mixed. The first retained-arena
+pilot's decoder before/after median ratios are 1.049/1.096 for LowLatency on
+one/four cores and 1.126/1.168 for LowCpu. C controls move too, and repeated
+launches are required before assigning a stable speedup. LowCpu/four-core
+encoder timing varies substantially among these builds despite no DWT or
+rate-control algorithm change; it remains an unresolved performance finding,
+not a claimed improvement. Encoder arena reuse and follow-up CPU attribution
+are still required by the objective.
+
+Retained-decoder validation resource trailer:
+
+```text
+run-heavy: done rc=0 23s | peak-RSS 0.39GiB | min-avail 26320MiB | peak-load 1.20
+```
+
+An analysis-driver attempt initially treated a completed zenbench directory as
+a profiler case. It now distinguishes the two progress schemas. A later preset
+control lacked its independently decoded pixel fixture; the driver now prepares
+that fixture in a separate C-only process before starting a profiler and records
+its command and hash. The failed attempts are retained; completed runs were not
+repeated or overwritten to hide a failure.
+
 Baseline validation resource trailer:
 
 ```text

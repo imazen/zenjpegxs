@@ -21,7 +21,11 @@ for directory in sorted(args.directory.iterdir()):
     progress = directory / "progress.json"
     if not progress.is_file():
         continue
-    if json.loads(progress.read_text())["stage"] != "complete":
+    status = json.loads(progress.read_text())
+    if "completed" in status and "required" in status:
+        # A mixed optimization archive also contains ordinary zenbench runs.
+        continue
+    if status["stage"] != "complete":
         continue
     meta = json.loads((directory / "command.json").read_text())
     tool = meta["tool"]

@@ -32,7 +32,15 @@ env.update(XS_PROFILE_ARM='prepare' if a.tool == 'prepare' else a.arm, XS_PROFIL
 if a.tool == 'prepare':
     assert not fixture.exists()
 elif a.arm.endswith('decode'):
-    assert fixture.is_file(), 'Run --tool prepare first'
+    if not fixture.is_file():
+        # The independent C fixture is prepared in a separate, unprofiled
+        # process before constructing any profiler command or control FIFO.
+        # This also supports explicit non-default preset/geometry selections.
+        prepare_env = dict(env, XS_PROFILE_ARM='prepare')
+        (d / 'prepare-command.json').write_text(json.dumps(args, indent=2) + '\n')
+        with (d / 'prepare.log').open('x') as prepare_log:
+            subprocess.run(args, env=prepare_env, stdout=prepare_log, stderr=subprocess.STDOUT, check=True)
+    assert fixture.stat().st_size == 3 * int(row['width']) * int(row['height'])
 command = args
 if a.tool in ['stat', 'cpu', 'memory']:
     scratch = pathlib.Path(os.environ['TMPDIR']) / 'zenjpegxs-profiler-control' / d.name
@@ -56,6 +64,8 @@ elif a.tool == 'coz':
     assert a.coz
     command = [a.coz, 'run', '-o', str(d / 'profile.coz'), '--source-scope', '%zenjpegxs/src/%', '---', *args]
 meta = dict(command=command, arm=a.arm, frames=a.frames, tool=a.tool, input=row, binary_sha256=hashlib.sha256(a.binary.read_bytes()).hexdigest(), stream_sha256=hashlib.sha256(pathlib.Path(args[9]).read_bytes()).hexdigest(), environment={k: env[k] for k in env if k.startswith('XS_')})
+if fixture.is_file():
+    meta['pixel_fixture_sha256'] = hashlib.sha256(fixture.read_bytes()).hexdigest()
 (d / 'command.json').write_text(json.dumps(meta, indent=2) + '\n')
 print('RUN', d, flush=True)
 with (d / 'stdout.log').open('w') as log:
