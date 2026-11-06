@@ -1,0 +1,587 @@
+//! Dwt.c and GcStageProcess.c. Safe indices retain the C temporary layout and swaps.
+use crate::{
+    encoder::EncoderConfig, error::Result, kernels, pi::*, pi_enc::PiEnc, rc::Precinct, types::*,
+    unpack::zeros,
+};
+use alloc::vec::Vec;
+#[derive(Clone, Copy, Default)]
+struct ComponentState {
+    first: usize,
+    hf: usize,
+    line2: usize,
+    prev: usize,
+    on_place: usize,
+}
+pub(crate) struct DwtContext {
+    mem: Vec<i32>,
+    state: [ComponentState; 4],
+    lines: [usize; 7],
+    next: usize,
+    hf_next: usize,
+    tmp: usize,
+}
+impl DwtContext {
+    pub(crate) fn new(pi: &Pi) -> Result<Self> {
+        let w = pi.width as usize;
+        let mut at = 0;
+        let mut allocate = |n| {
+            let pos = at;
+            at += n;
+            pos
+        };
+        let tmp = allocate(8 * w + 8);
+        let lines = core::array::from_fn(|_| allocate(w));
+        let next = allocate(w + 1);
+        let hf_next = allocate(w);
+        let state = core::array::from_fn(|_| ComponentState {
+            first: allocate(w),
+            hf: allocate(w),
+            line2: allocate(w),
+            prev: allocate(w + 1),
+            on_place: allocate(3 * w / 2 + 1),
+        });
+        Ok(Self {
+            mem: zeros(at)?,
+            state,
+            lines,
+            next,
+            hf_next,
+            tmp,
+        })
+    }
+    fn copy(&mut self, dst: usize, src: usize, n: usize) {
+        self.mem.copy_within(src..src + n, dst);
+    }
+    fn horizontal(&mut self, lf: usize, hf: usize, input: usize, w: usize) {
+        // Split borrows only once at the kernel boundary; copy overlapping input as the C in-place operation does.
+        // hpass callers reserve nonoverlapping output regions. The tightly packed input copy is bounded by one row.
+        let input = self.mem[input..input + w].to_vec();
+        let (a, b) = self.mem.split_at_mut(hf.max(lf));
+        if lf < hf {
+            kernels::dwt_h(&mut a[lf..lf + w.div_ceil(2)], &mut b[..w / 2], &input, w);
+        } else {
+            kernels::dwt_h(&mut b[..w.div_ceil(2)], &mut a[hf..hf + w / 2], &input, w);
+        }
+    }
+    fn convert(&self, out: &mut [u16], at: usize, n: usize, fq: u8) {
+        kernels::image_shift(
+            &mut out[..n],
+            &self.mem[at..at + n],
+            fq as u32,
+            if fq == 0 { 0 } else { 1 << (fq - 1) },
+        );
+    }
+    fn horizontal_bands(
+        &mut self,
+        comp: &Component,
+        pe: &PiEnc,
+        c: usize,
+        input: usize,
+        out: &mut [u16],
+        h: usize,
+        w: usize,
+        tmp: usize,
+        fq: u8,
+    ) {
+        let high = tmp + w;
+        self.horizontal(tmp, high, input, w);
+        let n = comp.bands[h].width as usize;
+        let at = pe.bands[c][h].coeff;
+        self.convert(&mut out[at..], high, n, fq);
+        let mut width = w - n;
+        for b in (1..h).rev() {
+            self.horizontal(tmp, high, tmp, width);
+            let n = comp.bands[b].width as usize;
+            let at = pe.bands[c][b].coeff;
+            self.convert(&mut out[at..], high, n, fq);
+            width -= n;
+        }
+        self.convert(out, tmp, comp.bands[0].width as usize, fq);
+    }
+    fn down(
+        &mut self,
+        comp: &Component,
+        pe: &PiEnc,
+        c: usize,
+        input: usize,
+        out: &mut [u16],
+        start: usize,
+        row: usize,
+        w: usize,
+        tmp: usize,
+        fq: u8,
+    ) {
+        self.horizontal(tmp, tmp + w, input, w);
+        let low = comp.bands[start].width as usize;
+        let high = comp.bands[start + 1].width as usize;
+        self.convert(
+            &mut out[pe.bands[c][start].coeff + row * low..],
+            tmp,
+            low,
+            fq,
+        );
+        self.convert(
+            &mut out[pe.bands[c][start + 1].coeff + row * high..],
+            tmp + w,
+            high,
+            fq,
+        );
+    }
+    // Predict and update one vertical pair. C's line_0 and last-even kernels differ only in the HF predictor.
+    fn pair(
+        &mut self,
+        lf: usize,
+        hf: usize,
+        prev: usize,
+        l0: usize,
+        l1: usize,
+        l2: usize,
+        w: usize,
+        first: bool,
+        last_even: bool,
+    ) {
+        for x in 0..w {
+            let a = self.mem[l0 + x];
+            let b = self.mem[l1 + x];
+            let high = if last_even {
+                b.wrapping_sub(a)
+            } else {
+                b.wrapping_sub(a.wrapping_add(self.mem[l2 + x]) >> 1)
+            };
+            self.mem[hf + x] = high;
+            self.mem[lf + x] = a.wrapping_add(if first {
+                high.wrapping_add(1) >> 1
+            } else {
+                self.mem[prev + x].wrapping_add(high).wrapping_add(2) >> 2
+            });
+        }
+    }
+    fn update_edge(&mut self, lf: usize, hf: usize, l0: usize, w: usize) {
+        for x in 0..w {
+            self.mem[lf + x] = self.mem[l0 + x].wrapping_add(self.mem[hf + x].wrapping_add(1) >> 1);
+        }
+    }
+    fn predict(&mut self, hf: usize, l0: usize, l1: usize, l2: usize, w: usize) {
+        for x in 0..w {
+            self.mem[hf + x] =
+                self.mem[l1 + x].wrapping_sub(self.mem[l0 + x].wrapping_add(self.mem[l2 + x]) >> 1);
+        }
+    }
+    fn v1(
+        &mut self,
+        comp: &Component,
+        pe: &PiEnc,
+        c: usize,
+        idx: usize,
+        w: usize,
+        height: usize,
+        l0: usize,
+        l1: usize,
+        l2: usize,
+        out: &mut [u16],
+        h: usize,
+        prev: usize,
+        next: usize,
+        tmp: usize,
+        fq: u8,
+    ) {
+        if idx == 0 {
+            self.pair(tmp, next, prev, l0, l1, l2, w, true, height == 2);
+            self.down(comp, pe, c, next, out, h + 1, 0, w, tmp + w, fq);
+        } else if idx + 2 < height {
+            self.pair(tmp, next, prev, l0, l1, l2, w, false, false);
+            self.down(comp, pe, c, next, out, h + 1, 0, w, tmp + w, fq);
+        } else if height % 2 == 0 {
+            self.pair(tmp, next, prev, l0, l1, l2, w, false, true);
+            self.down(comp, pe, c, next, out, h + 1, 0, w, tmp + w, fq);
+        } else {
+            self.update_edge(tmp, prev, l0, w);
+        }
+        self.horizontal_bands(comp, pe, c, tmp, out, h, w, tmp + w, fq);
+    }
+    fn v2_recalc_zero(
+        &mut self,
+        w: usize,
+        l0: usize,
+        l1: usize,
+        l2: usize,
+        next: usize,
+        on: usize,
+        tmp: usize,
+    ) {
+        self.pair(tmp, on, 0, l0, l1, l2, w, true, false);
+        self.horizontal(next + w.div_ceil(2), on + w, tmp, w);
+    }
+    fn v2_recalc_prev(&mut self, w: usize, lines: [usize; 5], next: usize, on: usize, tmp: usize) {
+        let [p6, p5, p4, p3, p2] = lines;
+        for x in 0..w {
+            let prev =
+                self.mem[p5 + x].wrapping_sub(self.mem[p6 + x].wrapping_add(self.mem[p4 + x]) >> 1);
+            let high =
+                self.mem[p3 + x].wrapping_sub(self.mem[p4 + x].wrapping_add(self.mem[p2 + x]) >> 1);
+            self.mem[on + x] = high;
+            self.mem[tmp + x] =
+                self.mem[p4 + x].wrapping_add(prev.wrapping_add(high).wrapping_add(2) >> 2);
+        }
+        self.horizontal(next + w.div_ceil(2), on + w, tmp, w);
+    }
+    fn v2_recalc_next(
+        &mut self,
+        comp: &Component,
+        idx: usize,
+        w: usize,
+        height: usize,
+        lines: [usize; 5],
+        prev: usize,
+        next: usize,
+        on: usize,
+        tmp: usize,
+    ) {
+        let [l2, l3, l4, l5, l6] = lines;
+        let lf = tmp;
+        let hf = tmp + w;
+        let mid = tmp + 2 * w;
+        let half = w.div_ceil(2);
+        if idx < 4 * ((height - 3) / 4) || height > idx + 4 {
+            self.pair(lf, hf, on, l2, l3, l4, w, false, false);
+            self.horizontal(mid, on + w, lf, w);
+            if idx < 4 * ((height - 3) / 4) {
+                self.pair(lf, on, hf, l4, l5, l6, w, false, false);
+            } else if height % 2 == 0 {
+                self.pair(lf, on, hf, l4, l5, l6, w, false, true);
+            } else {
+                self.update_edge(lf, hf, l4, w);
+            }
+            self.horizontal(next + half, on + w, lf, w);
+        }
+        self.predict(
+            next,
+            prev + half,
+            mid,
+            next + half,
+            comp.bands[comp.bands_num as usize - 2].width as usize,
+        );
+    }
+    fn v2_recalc(
+        &mut self,
+        comp: &Component,
+        idx: usize,
+        w: usize,
+        height: usize,
+        lines: [usize; 9],
+        next: usize,
+        on: usize,
+        tmp: usize,
+    ) {
+        let [p6, p5, p4, p3, p2, p1, l0, l1, l2] = lines;
+        let prev = tmp;
+        let temp = tmp + w + 1;
+        if idx == 0 {
+            self.v2_recalc_zero(w, l0, l1, l2, next, on, temp);
+        } else {
+            if idx == 4 {
+                self.v2_recalc_zero(w, p4, p3, p2, prev, on, temp);
+            } else {
+                self.v2_recalc_prev(w, [p6, p5, p4, p3, p2], prev, on, temp);
+            }
+            self.v2_recalc_next(
+                comp,
+                idx - 4,
+                w,
+                height,
+                [p2, p1, l0, l1, l2],
+                prev,
+                next,
+                on,
+                temp,
+            );
+        }
+    }
+    fn v2(
+        &mut self,
+        comp: &Component,
+        pe: &PiEnc,
+        c: usize,
+        idx: usize,
+        w: usize,
+        height: usize,
+        lines: [usize; 5],
+        out: &mut [u16],
+        prev: usize,
+        next: usize,
+        on: usize,
+        tmp: usize,
+        fq: u8,
+    ) {
+        let [l2, l3, l4, l5, l6] = lines;
+        let n = comp.bands_num as usize;
+        let down = n - 2;
+        let right = n - 3;
+        let half = comp.bands[down].width as usize;
+        let rightw = comp.bands[right].width as usize;
+        let right_at = pe.bands[c][right].coeff;
+        let lf = tmp;
+        let hf = tmp + w;
+        let v1tmp = tmp + 2 * w;
+        let mid = tmp + 2 * w + 5 * w / 2;
+        self.down(comp, pe, c, on, out, down, 0, w, v1tmp, fq);
+        self.convert(&mut out[right_at..], on + w, rightw, fq);
+        if idx < 4 * ((height - 3) / 4) {
+            self.pair(lf, hf, on, l2, l3, l4, w, false, false);
+            self.down(comp, pe, c, hf, out, down, 1, w, v1tmp, fq);
+            self.horizontal(mid, on + w, lf, w);
+            self.convert(&mut out[right_at + rightw..], on + w, rightw, fq);
+            self.pair(lf, on, hf, l4, l5, l6, w, false, false);
+            self.horizontal(next + w.div_ceil(2), on + w, lf, w);
+        } else {
+            let two = height - 4 * ((height - 3) / 4) > 4;
+            if height > idx + 4 {
+                self.pair(lf, hf, on, l2, l3, l4, w, false, false);
+                self.down(comp, pe, c, hf, out, down, 1, w, v1tmp, fq);
+                self.horizontal(mid, on + w, lf, w);
+                self.convert(&mut out[right_at + rightw..], on + w, rightw, fq);
+                if height % 2 == 0 {
+                    self.pair(lf, on, hf, l4, l5, l6, w, false, true);
+                } else {
+                    self.update_edge(lf, hf, l4, w);
+                }
+                self.horizontal(next + w.div_ceil(2), on + w, lf, w);
+            } else if !two {
+                if height % 2 == 0 {
+                    self.pair(lf, hf, on, l2, l3, l4, w, false, true);
+                    self.down(comp, pe, c, hf, out, down, 1, w, v1tmp, fq);
+                } else {
+                    self.update_edge(lf, on, l2, w);
+                }
+                self.horizontal(mid, on + w, lf, w);
+                self.convert(&mut out[right_at + rightw..], on + w, rightw, fq);
+            }
+        }
+        self.v1(
+            comp,
+            pe,
+            c,
+            idx / 2,
+            half,
+            comp.bands[right].height as usize,
+            prev + w.div_ceil(2),
+            mid,
+            next + w.div_ceil(2),
+            out,
+            comp.decom_h as usize - 1,
+            prev,
+            next,
+            v1tmp,
+            fq,
+        );
+    }
+    fn load(
+        &mut self,
+        at: usize,
+        c: usize,
+        y: usize,
+        pi: &Pi,
+        cfg: &EncoderConfig,
+        input: &PlanesRef<'_>,
+        bw: u8,
+    ) {
+        let w = pi.components[c].width as usize;
+        if y >= pi.components[c].height as usize {
+            return;
+        }
+        let packed = cfg.format == ColourFormat::PackedYuv444OrRgb;
+        let raw = |c: usize, x: usize| -> i32 {
+            let (p, off) = if packed { (0, x * 3 + c) } else { (c, x) };
+            match input {
+                PlanesRef::U8(planes) => {
+                    ((planes[p].0[y * planes[p].1 + off] as i32) << (bw - cfg.bit_depth))
+                        - (1 << (bw - 1))
+                }
+                PlanesRef::U16(planes) => {
+                    let v = planes[p].0[y * planes[p].1 + off];
+                    let (v, shift) = if cfg.msb_aligned {
+                        (v, bw - 16)
+                    } else {
+                        (v & ((1 << cfg.bit_depth) - 1), bw - cfg.bit_depth)
+                    };
+                    ((v as i32) << shift) - (1 << (bw - 1))
+                }
+            }
+        };
+        for x in 0..w {
+            self.mem[at + x] = if cfg.color_transform && c < 3 {
+                let r = raw(0, x);
+                let g = raw(1, x);
+                let b = raw(2, x);
+                match c {
+                    0 => r.wrapping_add(g.wrapping_mul(2)).wrapping_add(b) >> 2,
+                    1 => b.wrapping_sub(g),
+                    _ => r.wrapping_sub(g),
+                }
+            } else {
+                raw(c, x)
+            };
+        }
+    }
+    pub(crate) fn calculate(
+        &mut self,
+        pi: &Pi,
+        pe: &PiEnc,
+        cfg: &EncoderConfig,
+        input: &PlanesRef<'_>,
+        idx: usize,
+        first: bool,
+        bw: u8,
+        fq: u8,
+        p: &mut Precinct,
+    ) -> Result<()> {
+        for c in 0..pi.comps_num as usize {
+            let comp = &pi.components[c];
+            let w = comp.width as usize;
+            let height = comp.height as usize;
+            let y = idx * comp.precinct_height as usize;
+            let mut out = zeros(pe.coeff_size[c])?;
+            let s = self.state[c];
+            match comp.decom_v {
+                0 => {
+                    self.load(self.lines[0], c, y, pi, cfg, input, bw);
+                    self.horizontal_bands(
+                        comp,
+                        pe,
+                        c,
+                        self.lines[0],
+                        &mut out,
+                        comp.decom_h as usize,
+                        w,
+                        self.tmp,
+                        fq,
+                    );
+                }
+                1 => {
+                    if first {
+                        self.load(s.first, c, y, pi, cfg, input, bw);
+                        if y > 0 {
+                            self.load(self.lines[1], c, y - 2, pi, cfg, input, bw);
+                            self.load(self.lines[2], c, y - 1, pi, cfg, input, bw);
+                            self.predict(s.hf, self.lines[1], self.lines[2], s.first, w);
+                        }
+                    }
+                    self.load(self.lines[1], c, y + 1, pi, cfg, input, bw);
+                    self.load(self.lines[2], c, y + 2, pi, cfg, input, bw);
+                    self.v1(
+                        comp,
+                        pe,
+                        c,
+                        y,
+                        w,
+                        height,
+                        s.first,
+                        self.lines[1],
+                        self.lines[2],
+                        &mut out,
+                        comp.decom_h as usize,
+                        s.hf,
+                        self.hf_next,
+                        self.tmp,
+                        fq,
+                    );
+                    core::mem::swap(&mut self.state[c].first, &mut self.lines[2]);
+                    core::mem::swap(&mut self.state[c].hf, &mut self.hf_next);
+                }
+                _ => {
+                    if first {
+                        let p6 = self.tmp + 7 * w / 2 + 2;
+                        let p5 = p6 + w;
+                        let p4 = p5 + w;
+                        let p3 = p4 + w;
+                        for (distance, at) in [
+                            (6, p6),
+                            (5, p5),
+                            (4, p4),
+                            (3, p3),
+                            (2, self.lines[3]),
+                            (1, self.lines[4]),
+                        ] {
+                            if y >= distance {
+                                self.load(at, c, y - distance, pi, cfg, input, bw);
+                            }
+                        }
+                        self.load(self.lines[5], c, y, pi, cfg, input, bw);
+                        self.load(self.lines[6], c, y + 1, pi, cfg, input, bw);
+                        self.load(s.line2, c, y + 2, pi, cfg, input, bw);
+                        self.v2_recalc(
+                            comp,
+                            y,
+                            w,
+                            height,
+                            [
+                                p6,
+                                p5,
+                                p4,
+                                p3,
+                                self.lines[3],
+                                self.lines[4],
+                                self.lines[5],
+                                self.lines[6],
+                                s.line2,
+                            ],
+                            s.prev,
+                            s.on_place,
+                            self.tmp,
+                        );
+                    }
+                    for i in 3..=6 {
+                        self.load(self.lines[i], c, y + i, pi, cfg, input, bw);
+                    }
+                    self.v2(
+                        comp,
+                        pe,
+                        c,
+                        y,
+                        w,
+                        height,
+                        [
+                            s.line2,
+                            self.lines[3],
+                            self.lines[4],
+                            self.lines[5],
+                            self.lines[6],
+                        ],
+                        &mut out,
+                        s.prev,
+                        self.next,
+                        s.on_place,
+                        self.tmp,
+                        fq,
+                    );
+                    core::mem::swap(&mut self.state[c].line2, &mut self.lines[6]);
+                    core::mem::swap(&mut self.state[c].prev, &mut self.next);
+                }
+            }
+            for b in 0..comp.bands_num as usize {
+                let bi = pi.p_info[p.info].b_info[c][b];
+                let width = bi.width as usize;
+                let at = pe.bands[c][b].coeff;
+                for y in 0..bi.height as usize {
+                    let line = &mut p.bands[c][b].lines[y];
+                    line.coeff = out[at + y * width..at + (y + 1) * width].to_vec();
+                    line.gcli = zeros(bi.gcli_width as usize)?;
+                    for (group, data) in line.coeff.chunks(4).enumerate() {
+                        let merged = data.iter().fold(0u16, |a, &b| a | b).wrapping_shl(1);
+                        line.gcli[group] = if merged == 0 {
+                            0
+                        } else {
+                            (15 - merged.leading_zeros()) as u8
+                        };
+                    }
+                    line.sig = line
+                        .gcli
+                        .chunks(8)
+                        .map(|v| v.iter().copied().max().unwrap_or(0))
+                        .collect();
+                }
+            }
+        }
+        Ok(())
+    }
+}

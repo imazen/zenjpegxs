@@ -1,0 +1,190 @@
+//! PackPrecinct.c and QuantStageProcess.c.
+use crate::{
+    error::{Error, Result},
+    pi::*,
+    rc::Precinct,
+    types::*,
+    writer::BitWriter,
+};
+fn align_check(w: &mut BitWriter<'_>, start: u32, expected: u32) -> Result<()> {
+    w.align();
+    if w.offset - start != expected {
+        Err(Error::EncodeFrame)
+    } else {
+        Ok(())
+    }
+}
+pub(crate) fn quantize(p: &mut Precinct, pi: &Pi, kind: QuantType) -> Result<()> {
+    for c in 0..pi.comps_num as usize {
+        for b in 0..pi.components[c].bands_num as usize {
+            let band = &mut p.bands[c][b];
+            for line in &mut band.lines[..pi.p_info[p.info].b_info[c][b].height as usize] {
+                crate::quant::quantize(&mut line.coeff, &line.gcli, band.gtli, kind)?;
+            }
+        }
+    }
+    Ok(())
+}
+pub(crate) fn precinct(
+    w: &mut BitWriter<'_>,
+    p: &mut Precinct,
+    pi: &Pi,
+    signs: SignHandling,
+) -> Result<()> {
+    let start = w.offset;
+    let header = (40 + 2 * pi.bands_num_exists).div_ceil(8);
+    let bytes = p.total.checked_sub(header).ok_or(Error::EncodeFrame)?;
+    let length_at = w.used_bits();
+    w.u24(bytes);
+    w.u8(p.quant);
+    w.u8(p.refinement);
+    for g in &pi.global_band_info[..pi.bands_num_all as usize] {
+        if g.band_id == BAND_NOT_EXIST {
+            continue;
+        }
+        let c = g.comp_id as usize;
+        let b = g.band_id as usize;
+        let band = &p.bands[c][b];
+        w.bits2(if pi.p_info[p.info].b_info[c][b].height != 0 {
+            band.cache[band.index].method
+        } else {
+            0
+        });
+    }
+    w.align();
+    let mut retrieved = 0;
+    for (i, pkt) in pi.packets[..pi.packets_num as usize].iter().enumerate() {
+        let y = pkt.line_idx as usize;
+        let entries: alloc::vec::Vec<_> = (pkt.band_start as usize..pkt.band_stop as usize)
+            .filter_map(|idx| {
+                let g = pi.global_band_info[idx];
+                let c = g.comp_id as usize;
+                let b = g.band_id as usize;
+                (y < pi.p_info[p.info].b_info[c][b].height as usize).then_some((c, b))
+            })
+            .collect();
+        if entries.is_empty() {
+            continue;
+        }
+        let sign_at = crate::header::write_packet_header(
+            w,
+            !pi.use_short_header,
+            p.raw[i],
+            p.data_size[i],
+            p.gcli_size[i],
+            p.sign_size[i],
+        );
+        w.align();
+        if p.raw[i] != 0 {
+            let start = w.offset;
+            for &(c, b) in &entries {
+                for &g in &p.bands[c][b].lines[y].gcli {
+                    w.nibble(g);
+                }
+            }
+            align_check(w, start, p.gcli_size[i])?;
+        } else {
+            let start = w.offset;
+            for &(c, b) in &entries {
+                let band = &p.bands[c][b];
+                let cache = &band.cache[band.index];
+                let line = &band.lines[y];
+                if cache.method == 2 {
+                    for &s in &line.sig {
+                        w.bit((s <= band.gtli) as u8);
+                    }
+                } else if cache.method == 3 {
+                    for &s in &cache.lines[y].vp_sig {
+                        w.bit(s);
+                    }
+                }
+            }
+            align_check(w, start, p.sig_size[i])?;
+            let start = w.offset;
+            {
+                let mut run = w.run_writer();
+                for &(c, b) in &entries {
+                    let band = &p.bands[c][b];
+                    let cache = &band.cache[band.index];
+                    let line = &band.lines[y];
+                    for (group, &g) in line.gcli.iter().enumerate() {
+                        if cache.method == 2 && line.sig[group / 8] <= band.gtli {
+                            continue;
+                        }
+                        if cache.method == 3 && cache.lines[y].vp_sig[group / 8] != 0 {
+                            continue;
+                        }
+                        let bits = if cache.method & 1 != 0 {
+                            cache.lines[y].vp[group]
+                        } else {
+                            g.saturating_sub(band.gtli)
+                        };
+                        run.unary(bits);
+                    }
+                }
+                run.finish();
+            }
+            align_check(w, start, p.gcli_size[i])?;
+        }
+        let start = w.offset;
+        for &(c, b) in &entries {
+            let band = &p.bands[c][b];
+            let line = &band.lines[y];
+            for (group, data) in line.coeff.chunks(4).enumerate() {
+                let g = line.gcli[group];
+                if g <= band.gtli {
+                    continue;
+                }
+                if signs == SignHandling::Off {
+                    for j in 0..4 {
+                        w.bit(data.get(j).copied().unwrap_or(0).wrapping_shr(15) as u8);
+                    }
+                }
+                for bit in (band.gtli..g).rev() {
+                    for j in 0..4 {
+                        w.bit((data.get(j).copied().unwrap_or(0) >> bit) as u8);
+                    }
+                }
+            }
+        }
+        align_check(w, start, p.data_size[i])?;
+        if signs != SignHandling::Off {
+            let start = w.offset;
+            for &(c, b) in &entries {
+                let band = &p.bands[c][b];
+                let line = &band.lines[y];
+                for (j, &v) in line.coeff.iter().enumerate() {
+                    if line.gcli[j / 4] > band.gtli && v != 0 {
+                        w.bit((v >> 15) as u8);
+                    }
+                }
+            }
+            w.align();
+            let actual = w.offset - start;
+            if signs == SignHandling::Full {
+                if actual != p.sign_size[i] {
+                    return Err(Error::EncodeFrame);
+                }
+            } else {
+                if actual > p.sign_size[i] {
+                    return Err(Error::EncodeFrame);
+                }
+                w.update_bits(sign_at, actual, if pi.use_short_header { 11 } else { 15 });
+                retrieved += p.sign_size[i] - actual;
+            }
+        }
+    }
+    if w.offset - start != p.total - p.padding - retrieved {
+        return Err(Error::EncodeFrame);
+    }
+    if signs == SignHandling::Fast {
+        p.retrieved = retrieved;
+        if p.cut {
+            w.update_bits(length_at, bytes - retrieved, 24);
+        } else {
+            w.padding_bytes(retrieved);
+        }
+    }
+    w.padding_bytes(p.padding);
+    Ok(())
+}

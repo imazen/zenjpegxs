@@ -1,0 +1,66 @@
+# C to Rust port map
+
+Reference: [SVT-JPEG-XS](https://github.com/OpenVisualCloud/SVT-JPEG-XS) commit
+`01bc7cc7123d2e4a3e330632fabec873f3cee62b` (0.10.0), BSD-2-Clause-Patent.
+The product crate forbids unsafe code. `zenjpegxs-cref` is test-only and unpublished.
+
+## Missing verification and implementation
+
+No encoder-byte or decoder-pixel identity cells have run. Compiler acceptance establishes only typing.
+Parallel execution, exact LowCpu buffer scheduling, and the cached RCT prepass remain to be completed.
+The differential oracle, broad parameter matrix, hand-built Star-Tetrix/NLT/Sd/multi-column streams,
+corrupted-stream fuzzing and tier parity are required gates. SWE-2 tuning starts after the harness
+can report reproducible first divergence. No threshold or established expectation may be loosened.
+
+## Source map
+
+All paths below refer to `Source/Lib` in the reference. “Translated” means written and compiled,
+not differential-gated.
+
+| C source | Rust module | Status |
+|---|---|---|
+| Common/Codec/Pi.c, EncDec.c | pi | Translated |
+| Decoder/Codec/BitstreamReader.c | reader | Translated |
+| Encoder/Codec/BitstreamWriter.c | writer | Translated |
+| Decoder/Codec/ParseHeader.c | header | Translated |
+| Encoder/Codec/PackHeaders.c | header | Translated |
+| Decoder/Codec/Packing.c | unpack | Translated scalar path; VLC refill branches retained |
+| Decoder/Codec/Precinct.c, Dequant.c | unpack, quant | Translated |
+| Decoder/Codec/Idwt.c, DwtDecoder.c | idwt, kernels | Translated, including recalc |
+| Decoder/Codec/Mct.c, NltDec.c | mct, nlt, kernels | Translated |
+| Decoder/Codec/Decoder.c, DecHandle.c | decoder | Frame orchestration translated; API queues replaced with synchronous facade |
+| Decoder/Codec/DecThreadInit.c, DecThreadSlice.c, DecThreadFinal.c, DecThreads.c | decoder | Frame/slice ordering translated; parallel scheduling incomplete |
+| Decoder/Codec/UnpackShared.c | unpack | Scalar unary path; C run placeholder does no decoding |
+| Encoder/Codec/EncHandle.c | encoder | Configuration, headers and slice allocation translated |
+| Encoder/Codec/WeightTable.c | weights, weight_tables | Exact initializers plus recalculation translated |
+| Encoder/Codec/ProfileLevel.c | profile | Translated |
+| Encoder/Codec/PiEnc.c | pi_enc | Translated |
+| Encoder/Codec/PrecinctEnc.c | rc | Owned precinct/band state translated |
+| Encoder/Codec/RateControl.c, BinarySearch.c | rc, binary_search | Release search/cache traversal translated; direct cost sums replace LUT acceleration |
+| Encoder/Codec/Dwt.c, DwtInput.c, NltEnc.c, MctEnc.c | dwt, kernels | Precinct transforms translated; RCT cache incomplete |
+| Encoder/Codec/GcStageProcess.c | dwt | Scaling, transforms and GCLI/significance translated; buffer flow needs differential evidence |
+| Encoder/Codec/DwtStageProcess.c | encoder, dwt | Whole-frame scheduling present; exact LowCpu layout incomplete |
+| Encoder/Codec/Quant.c, QuantStageProcess.c | quant, pack | Translated |
+| Encoder/Codec/PackPrecinct.c, PackIn.c, PackOut.c | pack, encoder | Translated |
+| Encoder/Codec/PackStageProcess.c, PreRcStageProcess.c | encoder, rc | Rate allocation/packing translated; parallel slice execution incomplete |
+| Encoder/Codec/FinalStageProcess.c | encoder | Real lossless size, EOC and Lcod compaction translated |
+| Encoder/Codec/InitStageProcess.c, PictureControlSet.c | encoder | Owned frame lifecycle; no C queue ABI |
+| Common/Codec/ImageBuffer.c | types | Caller-owned strided views |
+| Common/Codec/ProfileLevelNames.c, SvtLog.c, SvtUtility.c | facade / integer helpers | C logging and allocation ABI not part of product |
+| Common/Codec/Threads/*.c | Rust ownership / scoped threads | C thread/queue wrappers not shipped |
+| Common/Codec/common_dsp_rtcd.c, Decoder/Codec/decoder_dsp_rtcd.c, Encoder/Codec/encoder_dsp_rtcd.c | kernels | attune dispatch; tier gate not run |
+| Decoder/ASM_*, Encoder/ASM_*, Common/ASM_* | kernels | Generic magetypes kernels; ISA-specific identity gate not run |
+
+## Bit-exact constraints
+
+Release oracle uses NDEBUG: its debug rate-control cache reset is excluded. Cache index changes and
+cache-hit `continue` are preserved. Coefficients remain sign-magnitude u16 through entropy coding,
+then signed i16 through inverse lifting. GCLI inverse quantization uses signed int8 interpretation.
+Packet windows drop writes beyond their end while advancing the writer position. Reconstruction
+uses the non-synchronized slice path and separate overlap state, including its recalculation functions.
+Whole-frame colour transforms and non-Cpih Sd components follow their distinct C line-count behavior.
+
+## Commands and evidence
+
+`just check`, `just fmt`, `just clippy`. Test/oracle commands will be added with the harness.
+Initial `cargo check --workspace` passed on 2026-11-06; no identity claim is made.

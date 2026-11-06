@@ -120,7 +120,12 @@ pub(crate) struct Pi {
 
 fn set_precinct(group: u32, sig: u32, width: u32, height: u32) -> PrecinctBandInfo {
     let gcli_width = div_round_up(width, group);
-    PrecinctBandInfo { width, height, gcli_width, significance_width: div_round_up(gcli_width, sig) }
+    PrecinctBandInfo {
+        width,
+        height,
+        gcli_width,
+        significance_width: div_round_up(gcli_width, sig),
+    }
 }
 
 impl Pi {
@@ -133,12 +138,17 @@ impl Pi {
                 for b in 0..self.components[c].bands_num as usize {
                     let band = self.components[c].bands[b];
                     let height_norm = band.height_lines_num;
-                    let height_last =
-                        band.height.wrapping_sub((self.precincts_line_num - 1).wrapping_mul(height_norm));
-                    self.p_info[PRECINCT_NORMAL].b_info[c][b] = set_precinct(g, s, band.width, height_norm);
-                    self.p_info[PRECINCT_NORMAL_LAST].b_info[c][b] = set_precinct(g, s, band.width, height_norm);
-                    self.p_info[PRECINCT_LAST_NORMAL].b_info[c][b] = set_precinct(g, s, band.width, height_last);
-                    self.p_info[PRECINCT_LAST].b_info[c][b] = set_precinct(g, s, band.width, height_last);
+                    let height_last = band
+                        .height
+                        .wrapping_sub((self.precincts_line_num - 1).wrapping_mul(height_norm));
+                    self.p_info[PRECINCT_NORMAL].b_info[c][b] =
+                        set_precinct(g, s, band.width, height_norm);
+                    self.p_info[PRECINCT_NORMAL_LAST].b_info[c][b] =
+                        set_precinct(g, s, band.width, height_norm);
+                    self.p_info[PRECINCT_LAST_NORMAL].b_info[c][b] =
+                        set_precinct(g, s, band.width, height_last);
+                    self.p_info[PRECINCT_LAST].b_info[c][b] =
+                        set_precinct(g, s, band.width, height_last);
                 }
             }
         } else {
@@ -150,7 +160,12 @@ impl Pi {
                 .wrapping_mul(precinct_width)
                 .wrapping_mul(sx_max)
                 .wrapping_mul(1 << self.decom_h);
-            self.precincts_col_num = self.width.wrapping_add(cs).wrapping_sub(1).checked_div(cs).unwrap_or(0);
+            self.precincts_col_num = self
+                .width
+                .wrapping_add(cs)
+                .wrapping_sub(1)
+                .checked_div(cs)
+                .unwrap_or(0);
             for c in 0..self.comps_num as usize {
                 let comp = self.components[c];
                 for b in 0..comp.bands_num as usize {
@@ -167,14 +182,22 @@ impl Pi {
                             .checked_div(denom)
                             .unwrap_or(0)
                     };
-                    let width_last =
-                        w_b.wrapping_sub(self.precincts_col_num.wrapping_sub(1).wrapping_mul(width_norm));
-                    let height_last =
-                        band.height.wrapping_sub((self.precincts_line_num - 1).wrapping_mul(height_norm));
-                    self.p_info[PRECINCT_NORMAL].b_info[c][b] = set_precinct(g, s, width_norm, height_norm);
-                    self.p_info[PRECINCT_NORMAL_LAST].b_info[c][b] = set_precinct(g, s, width_last, height_norm);
-                    self.p_info[PRECINCT_LAST_NORMAL].b_info[c][b] = set_precinct(g, s, width_norm, height_last);
-                    self.p_info[PRECINCT_LAST].b_info[c][b] = set_precinct(g, s, width_last, height_last);
+                    let width_last = w_b.wrapping_sub(
+                        self.precincts_col_num
+                            .wrapping_sub(1)
+                            .wrapping_mul(width_norm),
+                    );
+                    let height_last = band
+                        .height
+                        .wrapping_sub((self.precincts_line_num - 1).wrapping_mul(height_norm));
+                    self.p_info[PRECINCT_NORMAL].b_info[c][b] =
+                        set_precinct(g, s, width_norm, height_norm);
+                    self.p_info[PRECINCT_NORMAL_LAST].b_info[c][b] =
+                        set_precinct(g, s, width_last, height_norm);
+                    self.p_info[PRECINCT_LAST_NORMAL].b_info[c][b] =
+                        set_precinct(g, s, width_norm, height_last);
+                    self.p_info[PRECINCT_LAST].b_info[c][b] =
+                        set_precinct(g, s, width_last, height_last);
                 }
             }
         }
@@ -187,7 +210,11 @@ impl Pi {
                 let mut skip = true;
                 for band_idx in pkt.band_start..pkt.band_stop {
                     let g = self.global_band_info[band_idx as usize];
-                    if pkt.line_idx < self.p_info[PRECINCT_LAST_NORMAL].b_info[g.comp_id as usize][g.band_id as usize].height {
+                    if pkt.line_idx
+                        < self.p_info[PRECINCT_LAST_NORMAL].b_info[g.comp_id as usize]
+                            [g.band_id as usize]
+                            .height
+                    {
                         skip = false;
                         break;
                     }
@@ -223,7 +250,11 @@ impl Pi {
         let comp_with_decomp = self.comps_num - self.sd;
         let mut n = 0usize;
         let band_stop = self.decom_h.max(self.decom_v) - self.decom_h.min(self.decom_v) + 1;
-        self.packets[n] = Packet { line_idx: 0, band_start: 0, band_stop: band_stop * comp_with_decomp };
+        self.packets[n] = Packet {
+            line_idx: 0,
+            band_start: 0,
+            band_stop: band_stop * comp_with_decomp,
+        };
         n += 1;
         let c0_bands = self.components[0].bands_num;
         for band_start in band_stop..c0_bands {
@@ -234,7 +265,11 @@ impl Pi {
                     stop += 1;
                 }
             }
-            self.packets[n] = Packet { line_idx: 0, band_start: start, band_stop: stop };
+            self.packets[n] = Packet {
+                line_idx: 0,
+                band_start: start,
+                band_stop: stop,
+            };
             n += 1;
         }
         for band_start in band_stop..c0_bands {
@@ -246,12 +281,18 @@ impl Pi {
             for i in start..(band_start + 1) * comp_with_decomp {
                 let g = self.global_band_info[i as usize];
                 if g.band_id != BAND_NOT_EXIST
-                    && self.components[g.comp_id as usize].bands[g.band_id as usize].height_lines_num > 1
+                    && self.components[g.comp_id as usize].bands[g.band_id as usize]
+                        .height_lines_num
+                        > 1
                 {
                     stop += 1;
                 }
             }
-            self.packets[n] = Packet { line_idx: 1, band_start: start, band_stop: stop };
+            self.packets[n] = Packet {
+                line_idx: 1,
+                band_start: start,
+                band_stop: stop,
+            };
             n += 1;
         }
         let mut n_bands = comp_with_decomp * c0_bands;
@@ -260,7 +301,11 @@ impl Pi {
                 if n >= MAX_PACKETS {
                     break;
                 }
-                self.packets[n] = Packet { line_idx: line, band_start: n_bands, band_stop: n_bands + 1 };
+                self.packets[n] = Packet {
+                    line_idx: line,
+                    band_start: n_bands,
+                    band_stop: n_bands + 1,
+                };
                 n += 1;
             }
             n_bands += 1;
@@ -316,7 +361,10 @@ impl Pi {
             slice_num: div_round_up(height, slice_height),
             use_short_header: false,
             components: [Component::default(); MAX_COMPONENTS],
-            global_band_info: [GlobalBand { comp_id: BAND_NOT_EXIST, band_id: BAND_NOT_EXIST }; MAX_BANDS],
+            global_band_info: [GlobalBand {
+                comp_id: BAND_NOT_EXIST,
+                band_id: BAND_NOT_EXIST,
+            }; MAX_BANDS],
             packets_num: 0,
             packets: [Packet::default(); MAX_PACKETS],
             p_info: Default::default(),
@@ -361,11 +409,19 @@ impl Pi {
             let mut band_id = c as u32;
             for i in 0..bands_num {
                 pi.components[c].bands[i as usize].band_id = band_id;
-                let g = pi.global_band_info.get_mut(band_id as usize).ok_or(Error::BadParameter)?;
+                let g = pi
+                    .global_band_info
+                    .get_mut(band_id as usize)
+                    .ok_or(Error::BadParameter)?;
                 g.comp_id = c as u8;
                 g.band_id = i as u8;
                 band_id += comp_with_decomp;
-                if bands_to_ignore > 0 && i == bands_num.wrapping_sub(bands_at_the_end).wrapping_add(1).wrapping_sub(bands_to_ignore) {
+                if bands_to_ignore > 0
+                    && i == bands_num
+                        .wrapping_sub(bands_at_the_end)
+                        .wrapping_add(1)
+                        .wrapping_sub(bands_to_ignore)
+                {
                     band_id += comp_with_decomp * bands_to_ignore;
                 }
             }
@@ -374,9 +430,13 @@ impl Pi {
             if pi.components[c].bands_num != 1 {
                 return Err(Error::BadParameter);
             }
-            let band_id = comp_with_decomp * pi.components[0].bands_num + c as u32 - comp_with_decomp;
+            let band_id =
+                comp_with_decomp * pi.components[0].bands_num + c as u32 - comp_with_decomp;
             pi.components[c].bands[0].band_id = band_id;
-            let g = pi.global_band_info.get_mut(band_id as usize).ok_or(Error::BadParameter)?;
+            let g = pi
+                .global_band_info
+                .get_mut(band_id as usize)
+                .ok_or(Error::BadParameter)?;
             g.comp_id = c as u8;
             g.band_id = 0;
         }
@@ -425,7 +485,11 @@ impl Pi {
             }
             let bands_2_lines = if comp.decom_v == 2 { 3 } else { 0 };
             for l in 0..comp.bands_num {
-                comp.bands[l as usize].height_lines_num = if l < comp.bands_num - bands_2_lines { 1 } else { 2 };
+                comp.bands[l as usize].height_lines_num = if l < comp.bands_num - bands_2_lines {
+                    1
+                } else {
+                    2
+                };
             }
         }
         for c in comp_with_decomp as usize..comps_num as usize {

@@ -9,11 +9,23 @@
 
 extern crate alloc;
 
+mod binary_search;
+mod dwt;
 mod error;
+mod idwt;
 mod kernels;
+mod mct;
+mod nlt;
+mod pack;
 mod pi;
+mod pi_enc;
+mod profile;
+mod quant;
+mod rc;
 mod reader;
 mod types;
+mod unpack;
+mod weights;
 mod writer;
 
 mod decoder;
@@ -25,6 +37,6 @@ pub use encoder::{EncodedFrame, Encoder, EncoderConfig};
 pub use error::Error;
 pub use header::{FrameInfo, probe_frame};
 pub use types::{
-    ColourFormat, CpuProfile, ImageLayout, PlaneLayout, PlanesMut, PlanesRef, ProxyMode,
-    QuantType, RateControl, SignHandling, VerticalPrediction,
+    ColourFormat, CpuProfile, ImageLayout, PlaneLayout, PlanesMut, PlanesRef, ProxyMode, QuantType,
+    RateControl, SignHandling, VerticalPrediction,
 };

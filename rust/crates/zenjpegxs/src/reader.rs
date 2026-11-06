@@ -13,7 +13,11 @@ pub(crate) struct BitReader<'a> {
 
 impl<'a> BitReader<'a> {
     pub(crate) fn new(mem: &'a [u8]) -> Self {
-        Self { mem, offset: 0, bits_used: 0 }
+        Self {
+            mem,
+            offset: 0,
+            bits_used: 0,
+        }
     }
 
     #[inline]

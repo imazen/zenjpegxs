@@ -1,0 +1,527 @@
+//! EncHandle.c, PackStageProcess.c and FinalStageProcess.c.
+use crate::{
+    dwt::DwtContext,
+    error::{Error, Result},
+    header::{self, HeaderConst, HeaderDynamic},
+    pi::*,
+    pi_enc::PiEnc,
+    rc::{self, Precinct},
+    types::*,
+    unpack::zeros,
+    writer::BitWriter,
+};
+use alloc::{vec, vec::Vec};
+use core::ops::Range;
+/// JPEG XS encoder configuration, corresponding to the SVT public parameters.
+#[derive(Clone, Debug)]
+pub struct EncoderConfig {
+    pub width: u32,
+    pub height: u32,
+    pub bit_depth: u8,
+    pub format: ColourFormat,
+    pub bpp_numerator: u32,
+    pub bpp_denominator: u32,
+    pub decom_v: u8,
+    pub decom_h: u8,
+    pub slice_height: u32,
+    pub quantization: QuantType,
+    pub rate_control: RateControl,
+    pub signs: SignHandling,
+    pub significance: bool,
+    pub vertical_prediction: VerticalPrediction,
+    pub raw_mode_disabled: bool,
+    pub cap_compat: bool,
+    pub lossless: bool,
+    pub msb_aligned: bool,
+    pub color_transform: bool,
+    pub cpu_profile: CpuProfile,
+    pub threads: usize,
+    pub slice_packetization: bool,
+    pub profile_override: u16,
+    pub level_override: u16,
+}
+impl Default for EncoderConfig {
+    fn default() -> Self {
+        Self {
+            width: 0,
+            height: 0,
+            bit_depth: 0,
+            format: ColourFormat::Yuv444,
+            bpp_numerator: 0,
+            bpp_denominator: 1,
+            decom_v: 2,
+            decom_h: 5,
+            slice_height: 16,
+            quantization: QuantType::Deadzone,
+            rate_control: RateControl::PerPrecinctMovePadding,
+            signs: SignHandling::Off,
+            significance: true,
+            vertical_prediction: VerticalPrediction::Disabled,
+            raw_mode_disabled: false,
+            cap_compat: false,
+            lossless: false,
+            msb_aligned: false,
+            color_transform: false,
+            cpu_profile: CpuProfile::LowLatency,
+            threads: 0,
+            slice_packetization: false,
+            profile_override: 0,
+            level_override: 0xffff,
+        }
+    }
+}
+/// Encoded frame with optional packet boundaries (header, then slices).
+#[derive(Debug)]
+pub struct EncodedFrame {
+    pub data: Vec<u8>,
+    pub packets: Vec<Range<usize>>,
+}
+/// Encoder with validated, reusable configuration.
+pub struct Encoder {
+    config: EncoderConfig,
+    pi: Pi,
+    pe: PiEnc,
+    header: Vec<u8>,
+    lcod_at: usize,
+    dynamic: HeaderDynamic,
+    slice_sizes: Vec<u32>,
+    layout: ImageLayout,
+}
+fn worst_case(pi: &Pi, raw: bool) -> u64 {
+    let gc = if raw { 4 } else { 16 };
+    let group = 16 * pi.coeff_group_size as u64 + gc;
+    let mut max = 0;
+    for info in &pi.p_info {
+        if info.packets_exist_num < 0 {
+            continue;
+        }
+        let mut bytes =
+            (40 + pi.bands_num_exists as u64 * 2).div_ceil(8) + 7 * info.packets_exist_num as u64;
+        for pkt in &pi.packets[..pi.packets_num as usize] {
+            let mut bits = 0;
+            for idx in pkt.band_start as usize..pkt.band_stop as usize {
+                let g = pi.global_band_info[idx];
+                let bi = info.b_info[g.comp_id as usize][g.band_id as usize];
+                if pkt.line_idx < bi.height {
+                    bits += bi.gcli_width as u64 * group;
+                }
+            }
+            bytes += bits.div_ceil(8) + 4;
+        }
+        max = max.max(bytes);
+    }
+    max * pi.precincts_line_num as u64 * pi.precincts_col_num as u64
+        + 256
+        + 6 * pi.slice_num as u64
+        + 2
+}
+impl Encoder {
+    /// Validate parameters and construct the codestream's fixed header.
+    pub fn new(mut config: EncoderConfig) -> Result<Self> {
+        let c = &mut config;
+        if c.width == 0 || c.height == 0 || !(8..=14).contains(&c.bit_depth) {
+            return Err(Error::BadParameter);
+        }
+        if c.lossless && c.color_transform && c.bit_depth > 12 {
+            return Err(Error::BadParameter);
+        }
+        let (num, sx, sy) = c.format.sampling()?;
+        if c.format == ColourFormat::Gray
+            || c.decom_v > 2
+            || c.decom_h > 5
+            || c.decom_h < c.decom_v
+            || c.decom_h == 0
+        {
+            return Err(Error::BadParameter);
+        }
+        if c.format == ColourFormat::Yuv420 && c.decom_v == 0 {
+            return Err(Error::BadParameter);
+        }
+        if c.slice_height == 0 {
+            return Err(Error::BadParameter);
+        }
+        if c.slice_height >= c.height {
+            c.slice_height = c.height;
+        } else if c.slice_height % (1 << c.decom_v) != 0 {
+            return Err(Error::BadParameter);
+        }
+        let mut bytes = 0u64;
+        if !c.lossless {
+            if c.bpp_denominator == 0 || c.bpp_numerator == 0 {
+                return Err(Error::BadParameter);
+            }
+            bytes = (c.width as u64 * c.height as u64 * c.bpp_numerator as u64
+                / c.bpp_denominator as u64)
+                .div_ceil(8);
+            if bytes == 0 || bytes > u32::MAX as u64 {
+                return Err(Error::BadParameter);
+            }
+        }
+        if c.lossless {
+            c.rate_control = RateControl::PerPrecinct;
+            if c.msb_aligned || c.slice_packetization {
+                return Err(Error::BadParameter);
+            }
+        }
+        let original_profile = c.cpu_profile;
+        if c.decom_v == 0 {
+            c.cpu_profile = CpuProfile::LowLatency;
+        }
+        if c.width < 4 || c.width > 65535 || c.height > 65535 {
+            return Err(Error::BadParameter);
+        }
+        if matches!(
+            c.format,
+            ColourFormat::Yuv422 | ColourFormat::Yuv420 | ColourFormat::Yuv422Alpha
+        ) && c.width % 2 != 0
+        {
+            return Err(Error::BadParameter);
+        }
+        if c.format == ColourFormat::Yuv420 && c.height % 2 != 0 {
+            return Err(Error::BadParameter);
+        }
+        if c.format == ColourFormat::PackedYuv444OrRgb && c.cpu_profile == CpuProfile::LowCpu {
+            return Err(Error::BadParameter);
+        }
+        if c.color_transform
+            && (original_profile != CpuProfile::LowLatency || c.format != ColourFormat::Rgb)
+        {
+            return Err(Error::BadParameter);
+        }
+        let mut pi = Pi::compute(
+            true,
+            num,
+            4,
+            8,
+            c.width,
+            c.height,
+            c.decom_h as u32,
+            c.decom_v as u32,
+            0,
+            &sx,
+            &sy,
+            0,
+            c.slice_height,
+        )?;
+        if c.lossless {
+            bytes = worst_case(&pi, !c.raw_mode_disabled);
+            if bytes > u32::MAX as u64 {
+                return Err(Error::BadParameter);
+            }
+        }
+        crate::weights::calculate(&mut pi, c.format)?;
+        let pe = PiEnc::new(
+            &pi,
+            c.significance,
+            c.vertical_prediction != VerticalPrediction::Disabled,
+        );
+        let h = HeaderConst {
+            ppih: if c.profile_override != 0 {
+                c.profile_override as u32
+            } else {
+                crate::profile::profile(c.format, c.bit_depth, c.lossless) as u32
+            },
+            plev: if c.level_override != 0xffff {
+                c.level_override as u32
+            } else {
+                crate::profile::level(
+                    c.width,
+                    c.height,
+                    c.bpp_numerator,
+                    c.bpp_denominator,
+                    c.lossless,
+                ) as u32
+            },
+            cpih: c.color_transform as u8,
+            bit_depth: [c.bit_depth; 4],
+            ..Default::default()
+        };
+        let d = HeaderDynamic {
+            lcod: bytes as u32,
+            bw: if c.lossless { c.bit_depth } else { 20 },
+            fq: if c.lossless { 0 } else { 8 },
+            rl: (!c.raw_mode_disabled) as u8,
+            qpih: (c.quantization == QuantType::Uniform) as u8,
+            fs: (c.signs != SignHandling::Off) as u8,
+            rm: (c.vertical_prediction == VerticalPrediction::ZeroCoefficients) as u8,
+            input_msb_aligned: c.msb_aligned,
+            ..Default::default()
+        };
+        let mut header = vec![0; 256];
+        let mut w = BitWriter::new(&mut header);
+        let lcod_at = header::write_header(&mut w, &pi, &h, &d, c.lossless, c.cap_compat) as usize;
+        let size = w.offset as usize;
+        header.truncate(size);
+        let overhead = size as u32 + 2 + 6 * pi.slice_num;
+        if overhead >= d.lcod {
+            return Err(Error::BadParameter);
+        }
+        let all = d.lcod - overhead;
+        let last_count = pi.precincts_line_num - (pi.slice_num - 1) * pi.precincts_per_slice;
+        let base = all / pi.precincts_line_num;
+        let mut regular = base * pi.precincts_per_slice;
+        let mut last = base * last_count;
+        let left = all - last - regular * (pi.slice_num - 1);
+        if pi.slice_num > 1 {
+            regular += ((left
+                .wrapping_mul(pi.slice_num - 1)
+                .wrapping_mul(pi.precincts_per_slice))
+                / pi.precincts_line_num)
+                / (pi.slice_num - 1);
+        }
+        last += left.wrapping_mul(last_count) / pi.precincts_line_num;
+        let left = all - last - regular * (pi.slice_num - 1);
+        let mut slice_sizes = Vec::new();
+        let mut rest = d.lcod - size as u32;
+        for i in 0..pi.slice_num {
+            let size = if i == pi.slice_num - 1 {
+                rest
+            } else {
+                regular + u32::from(i < left) + 6
+            };
+            slice_sizes.push(size);
+            rest -= size;
+        }
+        let layout = ImageLayout {
+            width: c.width,
+            height: c.height,
+            bit_depth: c.bit_depth,
+            format: c.format,
+            plane_count: if c.format == ColourFormat::PackedYuv444OrRgb {
+                1
+            } else {
+                num as u8
+            },
+            planes: core::array::from_fn(|i| PlaneLayout {
+                width: pi.components[i].width,
+                height: pi.components[i].height,
+            }),
+        };
+        Ok(Self {
+            config,
+            pi,
+            pe,
+            header,
+            lcod_at,
+            dynamic: d,
+            slice_sizes,
+            layout,
+        })
+    }
+    /// Required input geometry.
+    pub fn layout(&self) -> ImageLayout {
+        self.layout
+    }
+    /// Encode a frame from strided input planes.
+    pub fn encode(&mut self, input: PlanesRef<'_>) -> Result<EncodedFrame> {
+        let packed = self.config.format == ColourFormat::PackedYuv444OrRgb;
+        if matches!(input, PlanesRef::U8(_)) != (self.config.bit_depth <= 8) {
+            return Err(Error::BadParameter);
+        }
+        for c in 0..if packed {
+            1
+        } else {
+            self.pi.comps_num as usize
+        } {
+            input.check(
+                c,
+                self.pi.components[c].width,
+                self.pi.components[c].height,
+                packed,
+            )?;
+        }
+        let mut data = zeros(self.dynamic.lcod as usize)?;
+        data[..self.header.len()].copy_from_slice(&self.header);
+        let mut ranges = Vec::new();
+        let mut at = self.header.len();
+        let mut dwt = DwtContext::new(&self.pi)?;
+        let mut all_precincts = Vec::new();
+        if self.config.cpu_profile == CpuProfile::LowCpu {
+            for idx in 0..self.pi.precincts_line_num as usize {
+                let mut p = Precinct::new(&self.pi, idx);
+                dwt.calculate(
+                    &self.pi,
+                    &self.pe,
+                    &self.config,
+                    &input,
+                    idx,
+                    idx == 0,
+                    self.dynamic.bw,
+                    self.dynamic.fq,
+                    &mut p,
+                )?;
+                all_precincts.push(p);
+            }
+        }
+        for slice in 0..self.pi.slice_num as usize {
+            let window = self.slice_sizes[slice] as usize;
+            let last = slice + 1 == self.pi.slice_num as usize;
+            let first = slice * self.pi.precincts_per_slice as usize;
+            let count = (self.pi.precincts_line_num as usize - first)
+                .min(self.pi.precincts_per_slice as usize);
+            let mut precincts = if self.config.cpu_profile == CpuProfile::LowCpu {
+                all_precincts.drain(..count).collect::<Vec<_>>()
+            } else {
+                let mut v = Vec::new();
+                for i in 0..count {
+                    let mut p = Precinct::new(&self.pi, first + i);
+                    dwt.calculate(
+                        &self.pi,
+                        &self.pe,
+                        &self.config,
+                        &input,
+                        first + i,
+                        i == 0,
+                        self.dynamic.bw,
+                        self.dynamic.fq,
+                        &mut p,
+                    )?;
+                    v.push(p);
+                }
+                v
+            };
+            let mut w = BitWriter::new(&mut data[at..at + window]);
+            self.pack_slice(
+                slice,
+                &mut precincts,
+                (window - 6 - if last { 2 } else { 0 }) as u32,
+                &mut w,
+            )?;
+            let mut actual = w.offset as usize;
+            if self.config.lossless {
+                if actual > window - if last { 2 } else { 0 } {
+                    return Err(Error::EncodeFrame);
+                }
+            } else if actual != window - if last { 2 } else { 0 } {
+                return Err(Error::EncodeFrame);
+            }
+            if last {
+                w.u16(header::EOC);
+                actual += 2;
+            }
+            ranges.push(at..at + actual);
+            if self.config.lossless && actual < window {
+                let _ = window;
+            }
+            at += if self.config.lossless { actual } else { window };
+        }
+        if self.config.lossless {
+            data.truncate(at);
+            data[self.lcod_at..self.lcod_at + 4].copy_from_slice(&(at as u32).to_be_bytes());
+        }
+        let packets = if self.config.slice_packetization {
+            let mut p = vec![0..self.header.len()];
+            p.extend(ranges);
+            p
+        } else {
+            vec![0..data.len()]
+        };
+        Ok(EncodedFrame { data, packets })
+    }
+    fn pack_slice(
+        &self,
+        slice: usize,
+        ps: &mut [Precinct],
+        available: u32,
+        w: &mut BitWriter<'_>,
+    ) -> Result<()> {
+        let pi = &self.pi;
+        let pe = &self.pe;
+        let cfg = &self.config;
+        let count = ps.len();
+        let percent = if cfg.signs == SignHandling::Fast {
+            20
+        } else {
+            10
+        };
+        let mut budgets = vec![0u32; count];
+        if matches!(
+            cfg.rate_control,
+            RateControl::PerSlice | RateControl::PerSliceMaxRate
+        ) {
+            rc::slice(ps, pi, pe, cfg, available)?;
+            if cfg.rate_control == RateControl::PerSliceMaxRate {
+                let max = ps.iter().map(|p| p.total - p.padding).max().unwrap_or(0);
+                let min = max / 4;
+                let mut needed = 0;
+                for p in ps.iter_mut() {
+                    let size = p.total - p.padding;
+                    if size < min {
+                        p.total += min - size;
+                        needed += min - size;
+                    }
+                }
+                let take = needed.min(ps[count - 1].padding);
+                ps[count - 1].padding -= take;
+                ps[count - 1].total -= take;
+                needed -= take;
+                while needed != 0 {
+                    for p in ps.iter_mut() {
+                        if needed == 0 {
+                            break;
+                        }
+                        p.total = p.total.checked_sub(1).ok_or(Error::EncodeFrame)?;
+                        needed -= 1;
+                    }
+                }
+            }
+            if ps[count - 1].padding > 0 {
+                let add = (ps[0].total * percent / 100).min(ps[count - 1].padding);
+                ps[count - 1].padding -= add;
+                ps[count - 1].total -= add;
+                ps[0].total += add;
+                let left = ps[count - 1].padding;
+                ps[count - 1].total -= left;
+                ps[count - 1].padding = 0;
+                for (i, p) in ps.iter_mut().enumerate() {
+                    p.total += left / count as u32 + u32::from((i as u32) < left % count as u32);
+                }
+            }
+            for (b, p) in budgets.iter_mut().zip(ps.iter()) {
+                *b = p.total;
+            }
+        } else {
+            let mut base = available / count as u32;
+            let mut left = available - base * count as u32;
+            let mut first = base;
+            if cfg.rate_control == RateControl::PerPrecinctMovePadding {
+                first = (first * (100 + percent) / 100).min(available);
+                if count > 1 {
+                    base = (available - first) / (count as u32 - 1);
+                    left = available - base * (count as u32 - 1) - first;
+                } else {
+                    left = 0;
+                }
+            }
+            for (i, b) in budgets.iter_mut().enumerate() {
+                *b = if i == 0 { first } else { base };
+                *b += u32::from((i as u32) < left);
+            }
+        }
+        header::write_slice_header(w, slice as u16);
+        let mut padding = 0;
+        for i in 0..count {
+            let (before, rest) = ps.split_at_mut(i);
+            let p = &mut rest[0];
+            let top = if cfg.vertical_prediction == VerticalPrediction::Disabled {
+                None
+            } else {
+                before.last_mut()
+            };
+            rc::precinct(p, top, pi, pe, cfg, budgets[i] + padding)?;
+            let move_padding = cfg.rate_control != RateControl::PerPrecinct && i + 1 < count;
+            if move_padding {
+                padding = p.padding;
+                p.total -= p.padding;
+                p.padding = 0;
+                p.cut = cfg.signs == SignHandling::Fast;
+            }
+            crate::pack::quantize(p, pi, cfg.quantization)?;
+            crate::pack::precinct(w, p, pi, cfg.signs)?;
+            if move_padding && cfg.signs == SignHandling::Fast {
+                padding += p.retrieved;
+            }
+        }
+        Ok(())
+    }
+}

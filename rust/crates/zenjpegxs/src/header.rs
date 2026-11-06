@@ -140,7 +140,11 @@ fn get_capabilities(r: &mut BitReader<'_>, h: &mut HeaderConst) -> Result<()> {
     Ok(())
 }
 
-fn get_picture_header(r: &mut BitReader<'_>, h: &mut HeaderConst, d: &mut HeaderDynamic) -> Result<()> {
+fn get_picture_header(
+    r: &mut BitReader<'_>,
+    h: &mut HeaderConst,
+    d: &mut HeaderDynamic,
+) -> Result<()> {
     if !h.exist_cap || h.exist_pih {
         return Err(Error::InvalidBitstream);
     }
@@ -365,7 +369,11 @@ fn get_extension(r: &mut BitReader<'_>) -> Result<()> {
 }
 
 /// `get_header()`: every marker from SOC up to, not including, the first slice.
-pub(crate) fn get_header(r: &mut BitReader<'_>, h: &mut HeaderConst, d: &mut HeaderDynamic) -> Result<()> {
+pub(crate) fn get_header(
+    r: &mut BitReader<'_>,
+    h: &mut HeaderConst,
+    d: &mut HeaderDynamic,
+) -> Result<()> {
     *d = HeaderDynamic::default();
     if !r.enough_bytes(2) {
         return Err(Error::BitstreamTooShort);
@@ -575,7 +583,12 @@ pub fn probe_frame(buf: &[u8], fast_search: bool, proxy: ProxyMode) -> Result<Fr
                 offset += 2 + be16(buf, offset as usize + 2) as u64;
                 if !begun {
                     begun = true;
-                    if comps_num < 1 || comps_num as usize > MAX_COMPONENTS || decomp_h < 0 || decomp_v < 0 || sd >= comps_num {
+                    if comps_num < 1
+                        || comps_num as usize > MAX_COMPONENTS
+                        || decomp_h < 0
+                        || decomp_v < 0
+                        || sd >= comps_num
+                    {
                         return Err(Error::InvalidBitstream);
                     }
                     bands_num_exists = sd;
@@ -595,7 +608,10 @@ pub fn probe_frame(buf: &[u8], fast_search: bool, proxy: ProxyMode) -> Result<Fr
                     let (mut w, mut h) = (width, height);
                     for c in 0..comps_num as usize {
                         if (c as i32) < comps_num - sd {
-                            planes[c] = PlaneLayout { width: width >> (sx[c] - 1), height: height >> (sy[c] - 1) };
+                            planes[c] = PlaneLayout {
+                                width: width >> (sx[c] - 1),
+                                height: height >> (sy[c] - 1),
+                            };
                         } else {
                             planes[c] = PlaneLayout { width, height };
                         }
@@ -628,13 +644,19 @@ pub fn probe_frame(buf: &[u8], fast_search: bool, proxy: ProxyMode) -> Result<Fr
                         planes,
                     });
                     if fast_search && expected != 0 {
-                        return Ok(FrameInfo { frame_size: expected, layout });
+                        return Ok(FrameInfo {
+                            frame_size: expected,
+                            layout,
+                        });
                     }
                 }
             }
             EOC => {
                 offset += 2;
-                return Ok(FrameInfo { frame_size: offset as u32, layout });
+                return Ok(FrameInfo {
+                    frame_size: offset as u32,
+                    layout,
+                });
             }
             _ => {
                 if !begun || bands_num_exists < 0 {
@@ -655,4 +677,108 @@ pub fn probe_frame(buf: &[u8], fast_search: bool, proxy: ProxyMode) -> Result<Fr
             }
         }
     }
+}
+
+// PackHeaders.c. Header construction consumes the same fields as parsing.
+pub(crate) fn write_header(
+    w: &mut crate::writer::BitWriter<'_>,
+    pi: &crate::pi::Pi,
+    h: &HeaderConst,
+    d: &HeaderDynamic,
+    lossless: bool,
+    cap_compat: bool,
+) -> u32 {
+    w.u16(SOC);
+    w.u16(CAP);
+    let support420 = pi.components[..pi.comps_num as usize]
+        .iter()
+        .any(|c| c.sy > 1);
+    if cap_compat && !support420 && !lossless && d.rl == 0 {
+        w.u16(2);
+    } else {
+        w.u16(4);
+        for bit in [0, 0, 0, 0, support420 as u8, 0, lossless as u8, 0, d.rl] {
+            w.bit(bit);
+        }
+        w.align();
+    }
+    w.u16(PIH);
+    w.u16(PICTURE_HEADER_SIZE as u16);
+    let lcod_offset = w.offset;
+    w.u32(d.lcod);
+    w.u16(h.ppih as u16);
+    w.u16(h.plev as u16);
+    w.u16(pi.width as u16);
+    w.u16(pi.height as u16);
+    w.u16(h.precinct_width as u16);
+    w.u16(pi.precincts_per_slice as u16);
+    w.u8(pi.comps_num as u8);
+    w.u8(pi.coeff_group_size as u8);
+    w.u8(pi.significance_group_size as u8);
+    w.u8(d.bw);
+    w.fields_2x4(d.fq, 4);
+    w.fields_134(0, 0, h.cpih);
+    w.fields_2x4(pi.decom_h as u8, pi.decom_v as u8);
+    w.bit(!pi.use_short_header as u8);
+    w.bit(d.rl);
+    w.bits2(d.qpih);
+    w.bits2(d.fs);
+    w.bits2(d.rm);
+    w.u16(CDT);
+    w.u16((2 * pi.comps_num + 2) as u16);
+    for c in 0..pi.comps_num as usize {
+        w.u8(h.bit_depth[c]);
+        w.bits4(pi.components[c].sx as u8);
+        w.bits4(pi.components[c].sy as u8);
+    }
+    w.u16(WGT);
+    w.u16((2 * pi.bands_num_exists + 2) as u16);
+    for b in 0..pi.bands_num_all as usize {
+        let g = pi.global_band_info[b];
+        if g.comp_id != crate::pi::BAND_NOT_EXIST {
+            let band = pi.components[g.comp_id as usize].bands[g.band_id as usize];
+            w.u8(band.gain);
+            w.u8(band.priority);
+        }
+    }
+    w.align();
+    lcod_offset
+}
+
+pub(crate) fn write_slice_header(w: &mut crate::writer::BitWriter<'_>, idx: u16) {
+    w.u16(SLH);
+    w.u16(4);
+    w.u16(idx);
+}
+
+pub(crate) fn write_packet_header(
+    w: &mut crate::writer::BitWriter<'_>,
+    long: bool,
+    raw: u8,
+    data: u32,
+    gcli: u32,
+    sign: u32,
+) -> u32 {
+    // Drop the whole header if its window is exhausted, as PackHeaders.c does.
+    let bytes = if long { 7 } else { 5 };
+    if w.offset as usize + bytes > w.mem.len() {
+        w.offset += bytes as u32;
+        return w.used_bits() - if long { 15 } else { 11 };
+    }
+    if long {
+        w.u8((raw << 7) | ((data >> 13) & 127) as u8);
+        w.u8((data >> 5) as u8);
+        w.u8((((data & 31) << 3) | ((gcli >> 17) & 7)) as u8);
+        w.u8((gcli >> 9) as u8);
+        w.u8((gcli >> 1) as u8);
+        w.u8((((gcli & 1) << 7) | ((sign >> 8) & 127)) as u8);
+        w.u8(sign as u8);
+    } else {
+        w.u8((raw << 7) | ((data >> 8) & 127) as u8);
+        w.u8(data as u8);
+        w.u8((gcli >> 5) as u8);
+        w.u8((((gcli & 31) << 3) | ((sign >> 8) & 7)) as u8);
+        w.u8(sign as u8);
+    }
+    w.used_bits() - if long { 15 } else { 11 }
 }

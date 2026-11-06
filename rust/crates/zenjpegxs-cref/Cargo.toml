@@ -1,0 +1,5 @@
+[package]
+name = "zenjpegxs-cref"
+version = "0.0.1"
+edition.workspace = true
+publish = false

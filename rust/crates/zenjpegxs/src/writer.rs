@@ -11,7 +11,11 @@ pub(crate) struct BitWriter<'a> {
 
 impl<'a> BitWriter<'a> {
     pub(crate) fn new(mem: &'a mut [u8]) -> Self {
-        Self { mem, offset: 0, bits_used: 0 }
+        Self {
+            mem,
+            offset: 0,
+            bits_used: 0,
+        }
     }
 
     #[inline]
@@ -216,7 +220,12 @@ impl<'a> BitWriter<'a> {
             (0, 0)
         };
         let pos = self.offset as usize;
-        RunWriter { w: self, pos, acc, nbits }
+        RunWriter {
+            w: self,
+            pos,
+            acc,
+            nbits,
+        }
     }
 
     /// Appends group nibbles through a 64-bit accumulator. `nib_writer_t`.
@@ -229,7 +238,12 @@ impl<'a> BitWriter<'a> {
             (0, 0)
         };
         let pos = self.offset as usize;
-        NibbleWriter { w: self, pos, acc, nnib }
+        NibbleWriter {
+            w: self,
+            pos,
+            acc,
+            nnib,
+        }
     }
 }
 

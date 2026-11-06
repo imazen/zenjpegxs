@@ -30,11 +30,12 @@ macro_rules! lifting3 {
                 let r: i32x8 = $simd;
                 o.copy_from_slice(&r.to_array());
             }
-            for (o, ((&$x, &$y), &$z)) in oi
-                .into_remainder()
-                .iter_mut()
-                .zip(ai.remainder().iter().zip(bi.remainder()).zip(ci.remainder()))
-            {
+            for (o, ((&$x, &$y), &$z)) in oi.into_remainder().iter_mut().zip(
+                ai.remainder()
+                    .iter()
+                    .zip(bi.remainder())
+                    .zip(ci.remainder()),
+            ) {
                 *o = $scalar;
             }
         }
@@ -62,7 +63,11 @@ macro_rules! lifting2 {
                 let r: i32x8 = $simd;
                 o.copy_from_slice(&r.to_array());
             }
-            for (o, (&$x, &$y)) in oi.into_remainder().iter_mut().zip(ai.remainder().iter().zip(bi.remainder())) {
+            for (o, (&$x, &$y)) in oi
+                .into_remainder()
+                .iter_mut()
+                .zip(ai.remainder().iter().zip(bi.remainder()))
+            {
                 *o = $scalar;
             }
         }
@@ -75,22 +80,46 @@ macro_rules! lifting2 {
 }
 
 // Inverse vertical lifting.
-lifting2!(k_dec1, dec_even_edge, |lf, h, t| lf - ((h + i32x8::splat_t(t, 1)).shr_arithmetic::<1>()),
-    |lf, h| lf.wrapping_sub(h.wrapping_add(1) >> 1));
-lifting3!(k_dec2, dec_even, |lf, h0, h1, t| lf - ((h0 + h1 + i32x8::splat_t(t, 2)).shr_arithmetic::<2>()),
-    |lf, h0, h1| lf.wrapping_sub(h0.wrapping_add(h1).wrapping_add(2) >> 2));
-lifting3!(k_odd, dec_odd, |h, o0, o2, _t| h + ((o0 + o2).shr_arithmetic::<1>()),
-    |h, o0, o2| h.wrapping_add(o0.wrapping_add(o2) >> 1));
+lifting2!(
+    k_dec1,
+    dec_even_edge,
+    |lf, h, t| lf - ((h + i32x8::splat_t(t, 1)).shr_arithmetic::<1>()),
+    |lf, h| lf.wrapping_sub(h.wrapping_add(1) >> 1)
+);
+lifting3!(
+    k_dec2,
+    dec_even,
+    |lf, h0, h1, t| lf - ((h0 + h1 + i32x8::splat_t(t, 2)).shr_arithmetic::<2>()),
+    |lf, h0, h1| lf.wrapping_sub(h0.wrapping_add(h1).wrapping_add(2) >> 2)
+);
+lifting3!(
+    k_odd,
+    dec_odd,
+    |h, o0, o2, _t| h + ((o0 + o2).shr_arithmetic::<1>()),
+    |h, o0, o2| h.wrapping_add(o0.wrapping_add(o2) >> 1)
+);
 lifting2!(k_add, dec_add, |a, b, _t| a + b, |a, b| a.wrapping_add(b));
 
 // Forward vertical lifting.
 lifting2!(k_sub, enc_sub, |a, b, _t| a - b, |a, b| a.wrapping_sub(b));
-lifting3!(k_pred, enc_pred, |l1, l0, l2, _t| l1 - ((l0 + l2).shr_arithmetic::<1>()),
-    |l1, l0, l2| l1.wrapping_sub(l0.wrapping_add(l2) >> 1));
-lifting2!(k_upd1, enc_upd1, |l0, h, t| l0 + ((h + i32x8::splat_t(t, 1)).shr_arithmetic::<1>()),
-    |l0, h| l0.wrapping_add(h.wrapping_add(1) >> 1));
-lifting3!(k_upd2, enc_upd2, |l0, h0, h1, t| l0 + ((h0 + h1 + i32x8::splat_t(t, 2)).shr_arithmetic::<2>()),
-    |l0, h0, h1| l0.wrapping_add(h0.wrapping_add(h1).wrapping_add(2) >> 2));
+lifting3!(
+    k_pred,
+    enc_pred,
+    |l1, l0, l2, _t| l1 - ((l0 + l2).shr_arithmetic::<1>()),
+    |l1, l0, l2| l1.wrapping_sub(l0.wrapping_add(l2) >> 1)
+);
+lifting2!(
+    k_upd1,
+    enc_upd1,
+    |l0, h, t| l0 + ((h + i32x8::splat_t(t, 1)).shr_arithmetic::<1>()),
+    |l0, h| l0.wrapping_add(h.wrapping_add(1) >> 1)
+);
+lifting3!(
+    k_upd2,
+    enc_upd2,
+    |l0, h0, h1, t| l0 + ((h0 + h1 + i32x8::splat_t(t, 2)).shr_arithmetic::<2>()),
+    |l0, h0, h1| l0.wrapping_add(h0.wrapping_add(h1).wrapping_add(2) >> 2)
+);
 
 /// Low band of an inverse horizontal step.
 #[derive(Clone, Copy)]
@@ -141,7 +170,9 @@ fn k_idwt_h(token: Token, lf: Lf<'_>, hf: &[u16], out: &mut [i32], len: usize, s
         k += 8;
     }
     while k < n {
-        let e = lf.get(k + 1, shift).wrapping_sub(h(k).wrapping_add(h(k + 1)).wrapping_add(2) >> 2);
+        let e = lf
+            .get(k + 1, shift)
+            .wrapping_sub(h(k).wrapping_add(h(k + 1)).wrapping_add(2) >> 2);
         out[2 * k + 2] = e;
         out[2 * k + 1] = h(k).wrapping_add(out[2 * k].wrapping_add(e) >> 1);
         k += 1;
@@ -191,13 +222,15 @@ macro_rules! dwt_body {
                 - ((ve + i32x8::from_array_t($token, e2)).shr_arithmetic::<1>());
             let ha = h.to_array();
             let hp = [$hf[id - 1], ha[0], ha[1], ha[2], ha[3], ha[4], ha[5], ha[6]];
-            let l = (ve + ((i32x8::from_array_t($token, hp) + h + two).shr_arithmetic::<2>())).to_array();
+            let l = (ve + ((i32x8::from_array_t($token, hp) + h + two).shr_arithmetic::<2>()))
+                .to_array();
             $hf[id..id + 8].copy_from_slice(&ha);
             $lf[id..id + 8].copy_from_slice(&l);
             id += 8;
         }
         while id < count {
-            let h = $input[id * 2 + 1].wrapping_sub($input[id * 2].wrapping_add($input[id * 2 + 2]) >> 1);
+            let h = $input[id * 2 + 1]
+                .wrapping_sub($input[id * 2].wrapping_add($input[id * 2 + 2]) >> 1);
             let l = $input[id * 2].wrapping_add($hf[id - 1].wrapping_add(h).wrapping_add(2) >> 2);
             $hf[id] = h;
             $lf[id] = l;
@@ -205,7 +238,8 @@ macro_rules! dwt_body {
         }
         if $len & 1 == 0 {
             let h = $input[$len - 1].wrapping_sub($input[$len - 2]);
-            let l = $input[$len - 2].wrapping_add($hf[$len / 2 - 2].wrapping_add(h).wrapping_add(2) >> 2);
+            let l = $input[$len - 2]
+                .wrapping_add($hf[$len / 2 - 2].wrapping_add(h).wrapping_add(2) >> 2);
             $hf[$len / 2 - 1] = h;
             $lf[$len / 2 - 1] = l;
         } else {
@@ -238,7 +272,15 @@ pub(crate) fn dwt_h_inplace(buf: &mut [i32], hf: &mut [i32], len: usize) {
 }
 
 /// `transform_vertical_loop_lf_hf_line_x_prev`.
-pub(crate) fn enc_x_prev(out_lf: &mut [i32], out_hf: &mut [i32], p6: &[i32], p5: &[i32], p4: &[i32], p3: &[i32], p2: &[i32]) {
+pub(crate) fn enc_x_prev(
+    out_lf: &mut [i32],
+    out_hf: &mut [i32],
+    p6: &[i32],
+    p5: &[i32],
+    p4: &[i32],
+    p3: &[i32],
+    p2: &[i32],
+) {
     let n = out_lf.len();
     for i in 0..n {
         let local = p5[i].wrapping_sub(p6[i].wrapping_add(p4[i]) >> 1);
@@ -284,7 +326,14 @@ pub(crate) fn scale_in_16_msb(src: &[u16], dst: &mut [i32], shift: u32, offset: 
 }
 
 #[attune(dispatch(pub(crate)))]
-pub(crate) fn scale_out_8(input: &[i32], out: &mut [u8], add: i32, round: i32, dzeta: u32, max: i32) {
+pub(crate) fn scale_out_8(
+    input: &[i32],
+    out: &mut [u8],
+    add: i32,
+    round: i32,
+    dzeta: u32,
+    max: i32,
+) {
     for (o, &v) in out.iter_mut().zip(input) {
         let s = v.wrapping_add(add).wrapping_add(round).wrapping_shr(dzeta);
         *o = s.clamp(0, max) as u8;
@@ -292,7 +341,15 @@ pub(crate) fn scale_out_8(input: &[i32], out: &mut [u8], add: i32, round: i32, d
 }
 
 #[attune(dispatch(pub(crate)))]
-pub(crate) fn scale_out_16(input: &[i32], out: &mut [u16], add: i32, round: i32, dzeta: u32, max: i32, msb: u32) {
+pub(crate) fn scale_out_16(
+    input: &[i32],
+    out: &mut [u16],
+    add: i32,
+    round: i32,
+    dzeta: u32,
+    max: i32,
+    msb: u32,
+) {
     for (o, &v) in out.iter_mut().zip(input) {
         let s = v.wrapping_add(add).wrapping_add(round).wrapping_shr(dzeta);
         *o = (s.clamp(0, max) as u16) << msb;
@@ -303,7 +360,11 @@ pub(crate) fn scale_out_16(input: &[i32], out: &mut [u16], add: i32, round: i32,
 #[attune(dispatch(pub(crate)))]
 pub(crate) fn inv_sign(data: &mut [u16]) {
     for v in data.iter_mut() {
-        *v = if *v & 0x8000 != 0 { (*v & 0x7FFF).wrapping_neg() } else { *v };
+        *v = if *v & 0x8000 != 0 {
+            (*v & 0x7FFF).wrapping_neg()
+        } else {
+            *v
+        };
     }
 }
 

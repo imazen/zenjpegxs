@@ -1,0 +1,602 @@
+//! Release RateControl.c and PrecinctEnc.c. Cache traversal is part of the bitstream contract.
+use crate::{
+    binary_search::{BinarySearch, SearchResult, Step},
+    encoder::EncoderConfig,
+    error::{Error, Result},
+    pi::*,
+    pi_enc::PiEnc,
+    types::*,
+    unpack::zeros,
+};
+use alloc::vec::Vec;
+#[derive(Default)]
+pub(crate) struct Line {
+    pub coeff: Vec<u16>,
+    pub gcli: Vec<u8>,
+    pub sig: Vec<u8>,
+}
+#[derive(Default)]
+pub(crate) struct CacheLine {
+    pub data: u32,
+    pub gcli: u32,
+    pub significance: u32,
+    pub signs: u32,
+    pub vp: Vec<u8>,
+    pub vp_sig: Vec<u8>,
+}
+pub(crate) struct Cache {
+    pub last: u8,
+    pub method: u8,
+    pub lines: [CacheLine; 4],
+}
+impl Default for Cache {
+    fn default() -> Self {
+        Self {
+            last: 255,
+            method: 0,
+            lines: core::array::from_fn(|_| CacheLine::default()),
+        }
+    }
+}
+#[derive(Default)]
+pub(crate) struct Band {
+    pub gtli: u8,
+    pub lines: [Line; 4],
+    pub cache: [Cache; 2],
+    pub index: usize,
+}
+pub(crate) struct Precinct {
+    pub bands: [[Band; 10]; 4],
+    pub info: usize,
+    pub idx: usize,
+    pub need_recalculate: bool,
+    pub quant: u8,
+    pub refinement: u8,
+    pub padding: u32,
+    pub total: u32,
+    pub retrieved: u32,
+    pub cut: bool,
+    pub raw: [u8; 30],
+    pub sig_size: [u32; 30],
+    pub gcli_size: [u32; 30],
+    pub data_size: [u32; 30],
+    pub sign_size: [u32; 30],
+}
+impl Precinct {
+    pub(crate) fn new(pi: &Pi, idx: usize) -> Self {
+        Self {
+            bands: core::array::from_fn(|_| core::array::from_fn(|_| Band::default())),
+            info: if idx + 1 == pi.precincts_line_num as usize {
+                2
+            } else {
+                0
+            },
+            idx,
+            need_recalculate: false,
+            quant: 0,
+            refinement: 0,
+            padding: 0,
+            total: 0,
+            retrieved: 0,
+            cut: false,
+            raw: [0; 30],
+            sig_size: [0; 30],
+            gcli_size: [0; 30],
+            data_size: [0; 30],
+            sign_size: [0; 30],
+        }
+    }
+    pub(crate) fn reset(&mut self, pi: &Pi) {
+        for c in 0..pi.comps_num as usize {
+            for b in 0..pi.components[c].bands_num as usize {
+                let band = &mut self.bands[c][b];
+                band.cache[0].last = 255;
+                band.cache[1].last = 255;
+                band.index = 0;
+            }
+        }
+    }
+    pub(crate) fn truncation(&mut self, pi: &Pi, q: u8, r: u8) -> bool {
+        let mut empty = true;
+        for c in 0..pi.comps_num as usize {
+            for b in 0..pi.components[c].bands_num as usize {
+                let base = pi.components[c].bands[b];
+                let v = compute_truncation(base.gain, base.priority, q, r);
+                self.bands[c][b].gtli = v;
+                empty &= v == 15;
+            }
+        }
+        empty
+    }
+    pub(crate) fn headers(&self, pi: &Pi) -> u32 {
+        (5 * 8 + pi.bands_num_exists * 2).div_ceil(8)
+            + (if pi.use_short_header { 5 } else { 7 })
+                * pi.p_info[self.info].packets_exist_num as u32
+    }
+}
+fn vlc(delta: i32, r: i32, t: i32) -> u8 {
+    let max = (r - t).max(0);
+    if delta > max {
+        (delta + max) as u8
+    } else if delta < 0 {
+        (-2 * delta - 1) as u8
+    } else {
+        (2 * delta) as u8
+    }
+}
+fn full_signs(line: &Line, gtli: u8, quant: QuantType) -> u32 {
+    line.coeff
+        .iter()
+        .enumerate()
+        .filter(|&(i, v)| {
+            let g = line.gcli[i / 4];
+            if g <= gtli {
+                return false;
+            }
+            let d = (v & 0x7fff) as u32;
+            match quant {
+                QuantType::Deadzone => d >> gtli != 0,
+                QuantType::Uniform => ((d << (g - gtli + 1)) - d + (1 << g)) >> (g + 1) != 0,
+            }
+        })
+        .count() as u32
+}
+fn band_methods(
+    p: &mut Precinct,
+    top: Option<&Precinct>,
+    pi: &Pi,
+    cfg: &EncoderConfig,
+    vpred: bool,
+    signs: SignHandling,
+) -> Result<()> {
+    for c in 0..pi.comps_num as usize {
+        for b in 0..pi.components[c].bands_num as usize {
+            let bi = pi.p_info[p.info].b_info[c][b];
+            let rows = bi.height as usize;
+            let band = &mut p.bands[c][b];
+            if rows == 0 || band.cache[band.index].last == band.gtli {
+                continue;
+            }
+            p.need_recalculate = true;
+            let other = (band.index + 1) % 2;
+            if band.cache[other].last == band.gtli {
+                band.index = other;
+                continue;
+            }
+            band.index = other;
+            let gtli = band.gtli;
+            let cache = &mut band.cache[other];
+            cache.method = 0;
+            let gw = bi.gcli_width as usize;
+            let sw = bi.significance_width as usize;
+            let mut best = 0;
+            let mut zero_sig = [0u32; 4];
+            let mut vp_cost = [0u32; 4];
+            let mut vp_sig_cost = [0u32; 4];
+            for y in 0..rows {
+                let line = &band.lines[y];
+                let entry = &mut cache.lines[y];
+                let mut gc_bits = 0;
+                let mut data = 0;
+                let mut nonzero = 0;
+                for &g in &line.gcli {
+                    let n = g.saturating_sub(gtli) as u32;
+                    gc_bits += n + 1;
+                    if n != 0 {
+                        data += n + u32::from(signs == SignHandling::Off);
+                        nonzero += 1;
+                    }
+                }
+                entry.data = data * 4;
+                entry.gcli = gc_bits;
+                entry.significance = 0;
+                entry.signs = match signs {
+                    SignHandling::Off => 0,
+                    SignHandling::Fast => nonzero * 4,
+                    SignHandling::Full => full_signs(line, gtli, cfg.quantization),
+                };
+                best += gc_bits;
+                let removed = line
+                    .sig
+                    .iter()
+                    .enumerate()
+                    .filter(|&(_, v)| *v <= gtli)
+                    .map(|(s, _)| (gw - s * 8).min(8) as u32)
+                    .sum::<u32>();
+                zero_sig[y] = gc_bits - removed;
+            }
+            if cfg.significance {
+                let cost = sw as u32 * rows as u32 + zero_sig[..rows].iter().sum::<u32>();
+                if best > cost {
+                    best = cost;
+                    cache.method = 2;
+                    for y in 0..rows {
+                        cache.lines[y].significance = sw as u32;
+                        cache.lines[y].gcli = zero_sig[y];
+                    }
+                }
+            }
+            if vpred && top.is_some() {
+                let top = top.unwrap();
+                let top_band = &top.bands[c][b];
+                let top_rows = pi.p_info[top.info].b_info[c][b].height as usize;
+                let mut normal = 0;
+                let mut sigcost = 0;
+                for y in 0..rows {
+                    let pred = if y == 0 {
+                        &top_band.lines[top_rows - 1].gcli
+                    } else {
+                        &band.lines[y - 1].gcli
+                    };
+                    let t = gtli.max(if y == 0 { top_band.gtli } else { gtli });
+                    let line = &band.lines[y];
+                    let entry = &mut cache.lines[y];
+                    entry.vp = zeros(gw)?;
+                    entry.vp_sig = zeros(sw)?;
+                    let mut cost = gw as u32;
+                    for i in 0..gw {
+                        let r = pred[i].max(t);
+                        let cur = line.gcli[i].max(gtli);
+                        entry.vp[i] = vlc(cur as i32 - r as i32, r as i32, gtli as i32);
+                        cost += entry.vp[i] as u32;
+                    }
+                    let mut reduction = 0;
+                    for s in 0..sw {
+                        let begin = s * 8;
+                        let end = (begin + 8).min(gw);
+                        let insignificant = (begin..end).all(|i| {
+                            if cfg.vertical_prediction == VerticalPrediction::ZeroCoefficients {
+                                line.gcli[i] <= gtli
+                            } else {
+                                pred[i].max(t) == line.gcli[i].max(gtli)
+                            }
+                        });
+                        entry.vp_sig[s] = insignificant as u8;
+                        if insignificant {
+                            reduction += (begin..end).map(|i| entry.vp[i] as u32 + 1).sum::<u32>();
+                        }
+                    }
+                    vp_cost[y] = cost;
+                    vp_sig_cost[y] = cost - reduction;
+                    normal += cost;
+                    sigcost += cost - reduction + sw as u32;
+                }
+                if best > normal {
+                    best = normal;
+                    cache.method = 1;
+                }
+                if cfg.significance && best > sigcost {
+                    cache.method = 3;
+                }
+                if cache.method & 1 != 0 {
+                    for y in 0..rows {
+                        cache.lines[y].gcli = if cache.method == 3 {
+                            vp_sig_cost[y]
+                        } else {
+                            vp_cost[y]
+                        };
+                        cache.lines[y].significance = if cache.method == 3 { sw as u32 } else { 0 };
+                    }
+                }
+            }
+            cache.last = gtli;
+        }
+    }
+    Ok(())
+}
+pub(crate) fn budget(
+    p: &mut Precinct,
+    top: Option<&Precinct>,
+    pi: &Pi,
+    cfg: &EncoderConfig,
+    vpred: bool,
+    signs: SignHandling,
+) -> Result<u32> {
+    band_methods(p, top, pi, cfg, vpred, signs)?;
+    let mut total = 0;
+    for (i, pkt) in pi.packets[..pi.packets_num as usize].iter().enumerate() {
+        let (mut data, mut sign, mut gc, mut sig) = (0u32, 0u32, 0u32, 0u32);
+        for idx in pkt.band_start as usize..pkt.band_stop as usize {
+            let g = pi.global_band_info[idx];
+            let c = g.comp_id as usize;
+            let b = g.band_id as usize;
+            let y = pkt.line_idx as usize;
+            if y < pi.p_info[p.info].b_info[c][b].height as usize {
+                let band = &p.bands[c][b];
+                let line = &band.cache[band.index].lines[y];
+                data += line.data;
+                sign += line.signs;
+                gc += line.gcli;
+                sig += line.significance;
+            }
+        }
+        p.data_size[i] = data.div_ceil(8);
+        p.sign_size[i] = sign.div_ceil(8);
+        let raw = pi.p_info[p.info].packet_size_gcli_raw_bytes[i];
+        if !cfg.raw_mode_disabled && sig.div_ceil(8) + gc.div_ceil(8) > raw {
+            p.raw[i] = 1;
+            p.sig_size[i] = 0;
+            p.gcli_size[i] = raw;
+        } else {
+            p.raw[i] = 0;
+            p.sig_size[i] = sig.div_ceil(8);
+            p.gcli_size[i] = gc.div_ceil(8);
+        }
+        total += p.data_size[i] + p.sign_size[i] + p.sig_size[i] + p.gcli_size[i];
+    }
+    Ok(total)
+}
+fn search_quant(
+    p: &mut Precinct,
+    top: Option<&Precinct>,
+    pi: &Pi,
+    pe: &PiEnc,
+    cfg: &EncoderConfig,
+    available: u32,
+    vpred: bool,
+    signs: SignHandling,
+) -> Result<u8> {
+    let simple_signs = if signs == SignHandling::Full {
+        SignHandling::Fast
+    } else {
+        signs
+    };
+    let mut search = BinarySearch::new(
+        0,
+        pe.max_quant,
+        false,
+        if pe.max_quant >= 6 { 6 } else { 0 },
+    );
+    let mut step = Step::Begin;
+    let q = loop {
+        match search.next(step) {
+            SearchResult::Error => return Err(Error::EncodeFrame),
+            SearchResult::Found(q) => break q as u8,
+            SearchResult::Continue(q) => {
+                if p.truncation(pi, q as u8, 0) {
+                    step = Step::OutOfRange;
+                    continue;
+                }
+                let cost = budget(p, top, pi, cfg, false, simple_signs)?;
+                step = if cost > available {
+                    Step::TooSmall
+                } else {
+                    Step::TooBig
+                };
+            }
+        }
+    };
+    if !vpred && signs == simple_signs {
+        return Ok(q);
+    }
+    p.reset(pi);
+    let mut best = None;
+    for test in (0..q).rev() {
+        if !p.truncation(pi, test, 0) && budget(p, top, pi, cfg, vpred, signs)? <= available {
+            best = Some(test);
+        } else {
+            break;
+        }
+    }
+    if let Some(q) = best {
+        return Ok(q);
+    }
+    for test in q..=pe.max_quant as u8 {
+        if !p.truncation(pi, test, 0) && budget(p, top, pi, cfg, vpred, signs)? <= available {
+            return Ok(test);
+        }
+    }
+    Err(Error::EncodeFrame)
+}
+fn search_refine(
+    p: &mut Precinct,
+    top: Option<&Precinct>,
+    pi: &Pi,
+    pe: &PiEnc,
+    cfg: &EncoderConfig,
+    q: u8,
+    available: u32,
+    vpred: bool,
+    signs: SignHandling,
+) -> Result<(u8, u32)> {
+    let mut search = BinarySearch::new(
+        0,
+        pe.max_refinement,
+        true,
+        if pe.max_refinement > 6 { 6 } else { 0 },
+    );
+    let mut step = Step::Begin;
+    let mut last = None;
+    loop {
+        match search.next(step) {
+            SearchResult::Error => return Err(Error::EncodeFrame),
+            SearchResult::Found(r) => {
+                let cost = if let Some((test, cost)) = last {
+                    if test == r {
+                        cost
+                    } else {
+                        p.truncation(pi, q, r as u8);
+                        budget(p, top, pi, cfg, vpred, signs)?
+                    }
+                } else {
+                    p.truncation(pi, q, r as u8);
+                    budget(p, top, pi, cfg, vpred, signs)?
+                };
+                return Ok((r as u8, cost));
+            }
+            SearchResult::Continue(r) => {
+                last = None;
+                if p.truncation(pi, q, r as u8) {
+                    step = Step::OutOfRange;
+                    continue;
+                }
+                let cost = budget(p, top, pi, cfg, vpred, signs)?;
+                last = Some((r, cost));
+                step = if cost <= available {
+                    Step::TooSmall
+                } else {
+                    Step::TooBig
+                };
+            }
+        }
+    }
+}
+pub(crate) fn precinct(
+    p: &mut Precinct,
+    mut top: Option<&mut Precinct>,
+    pi: &Pi,
+    pe: &PiEnc,
+    cfg: &EncoderConfig,
+    available: u32,
+) -> Result<()> {
+    let vpred = cfg.vertical_prediction != VerticalPrediction::Disabled;
+    let signs = cfg.signs;
+    if cfg.lossless {
+        p.truncation(pi, 0, 0);
+        p.quant = 0;
+        p.refinement = 0;
+        p.padding = 0;
+        p.total = p.headers(pi) + budget(p, top.as_deref(), pi, cfg, vpred, signs)?;
+        return if p.total > crate::header::PRECINCT_MAX_BYTES {
+            Err(Error::EncodeFrame)
+        } else {
+            Ok(())
+        };
+    }
+    if available > crate::header::PRECINCT_MAX_BYTES {
+        return Err(Error::EncodeFrame);
+    }
+    let headers = p.headers(pi);
+    if available <= headers {
+        return Err(Error::ImpossibleCompression);
+    }
+    if vpred {
+        if let Some(top) = top.as_mut() {
+            if top.need_recalculate {
+                p.reset(pi);
+                top.need_recalculate = false;
+            }
+        }
+    }
+    let data_available = available - headers;
+    let q = search_quant(p, top.as_deref(), pi, pe, cfg, data_available, vpred, signs)?;
+    let (r, data) = search_refine(
+        p,
+        top.as_deref(),
+        pi,
+        pe,
+        cfg,
+        q,
+        data_available,
+        vpred,
+        signs,
+    )?;
+    p.quant = q;
+    p.refinement = r;
+    p.padding = data_available.checked_sub(data).ok_or(Error::EncodeFrame)?;
+    p.total = available;
+    Ok(())
+}
+pub(crate) fn slice(
+    precincts: &mut [Precinct],
+    pi: &Pi,
+    pe: &PiEnc,
+    cfg: &EncoderConfig,
+    available: u32,
+) -> Result<()> {
+    let signs = if cfg.signs == SignHandling::Full {
+        SignHandling::Fast
+    } else {
+        cfg.signs
+    };
+    let n = precincts.len();
+    if available.div_ceil(n as u32) > crate::header::PRECINCT_MAX_BYTES {
+        return Err(Error::EncodeFrame);
+    }
+    let headers: u32 = precincts
+        .iter_mut()
+        .map(|p| {
+            p.total = p.headers(pi);
+            p.total
+        })
+        .sum();
+    if available <= headers {
+        return Err(Error::ImpossibleCompression);
+    }
+    let avail = available - headers;
+    let mut search = BinarySearch::new(
+        0,
+        pe.max_quant,
+        false,
+        if pe.max_quant >= 6 { 6 } else { 0 },
+    );
+    let mut step = Step::Begin;
+    let q = loop {
+        match search.next(step) {
+            SearchResult::Error => return Err(Error::EncodeFrame),
+            SearchResult::Found(q) => break q as u8,
+            SearchResult::Continue(q) => {
+                let mut total = 0;
+                let mut empty = false;
+                for p in precincts.iter_mut() {
+                    if p.truncation(pi, q as u8, 0) {
+                        empty = true;
+                        break;
+                    }
+                    total += budget(p, None, pi, cfg, false, signs)?;
+                }
+                step = if empty {
+                    Step::OutOfRange
+                } else if total > avail {
+                    Step::TooSmall
+                } else {
+                    Step::TooBig
+                };
+            }
+        }
+    };
+    let mut search = BinarySearch::new(
+        0,
+        pe.max_refinement,
+        true,
+        if pe.max_refinement > 6 { 6 } else { 0 },
+    );
+    let mut step = Step::Begin;
+    let r = loop {
+        match search.next(step) {
+            SearchResult::Error => return Err(Error::EncodeFrame),
+            SearchResult::Found(r) => break r as u8,
+            SearchResult::Continue(r) => {
+                let mut total = 0;
+                let mut empty = false;
+                for p in precincts.iter_mut() {
+                    if p.truncation(pi, q, r as u8) {
+                        empty = true;
+                        break;
+                    }
+                    total += budget(p, None, pi, cfg, false, signs)?;
+                }
+                step = if empty {
+                    Step::OutOfRange
+                } else if total <= avail {
+                    Step::TooSmall
+                } else {
+                    Step::TooBig
+                };
+            }
+        }
+    };
+    let mut padding = avail;
+    for (i, p) in precincts.iter_mut().enumerate() {
+        p.quant = q;
+        p.refinement = r;
+        if p.truncation(pi, q, r) {
+            return Err(Error::EncodeFrame);
+        }
+        let data = budget(p, None, pi, cfg, false, signs)?;
+        padding = padding.checked_sub(data).ok_or(Error::EncodeFrame)?;
+        p.padding = if i + 1 == n { padding } else { 0 };
+        p.total += data + p.padding;
+    }
+    Ok(())
+}

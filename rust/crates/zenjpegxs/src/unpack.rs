@@ -1,0 +1,471 @@
+//! Packing.c and Precinct.c: precinct entropy decoding.
+use crate::{
+    error::{Error, Result},
+    header::HeaderDynamic,
+    pi::*,
+    reader::BitReader,
+};
+use alloc::vec::Vec;
+
+#[derive(Default)]
+pub(crate) struct DecBand {
+    pub coeff: Vec<u16>,
+    pub gcli: Vec<u8>,
+    pub sig: Vec<u8>,
+    pub gtli: u8,
+    pub leftover: [u8; MAX_BAND_LINES],
+}
+pub(crate) struct DecPrecinct {
+    pub bands: [[DecBand; MAX_BANDS_PER_COMPONENT]; MAX_COMPONENTS],
+}
+impl DecPrecinct {
+    pub(crate) fn new(pi: &Pi) -> Result<Self> {
+        let mut p = Self {
+            bands: core::array::from_fn(|_| core::array::from_fn(|_| DecBand::default())),
+        };
+        for c in 0..pi.comps_num as usize {
+            for b in 0..pi.components[c].bands_num as usize {
+                let lines = pi.components[c].bands[b].height_lines_num as usize;
+                let gw = pi
+                    .p_info
+                    .iter()
+                    .map(|p| p.b_info[c][b].gcli_width as usize)
+                    .max()
+                    .unwrap_or(0);
+                let sw = pi
+                    .p_info
+                    .iter()
+                    .map(|p| p.b_info[c][b].significance_width as usize)
+                    .max()
+                    .unwrap_or(0);
+                if lines > MAX_BAND_LINES
+                    || pi
+                        .p_info
+                        .iter()
+                        .any(|p| p.b_info[c][b].height as usize > MAX_BAND_LINES)
+                {
+                    return Err(Error::InvalidBitstream);
+                }
+                let band = &mut p.bands[c][b];
+                band.coeff = zeros(pi.components[c].bands[b].width as usize * lines)?;
+                band.gcli = zeros(gw * lines)?;
+                band.sig = zeros(sw * lines)?;
+            }
+        }
+        Ok(p)
+    }
+}
+pub(crate) fn zeros<T: Default + Clone>(len: usize) -> Result<Vec<T>> {
+    let mut v = Vec::new();
+    v.try_reserve_exact(len).map_err(|_| Error::OutOfMemory)?;
+    v.resize(len, T::default());
+    Ok(v)
+}
+fn spend(left: &mut i32, bits: u32) -> Result<()> {
+    *left -= bits as i32;
+    if *left < 0 {
+        Err(Error::InvalidBitstream)
+    } else {
+        Ok(())
+    }
+}
+
+// The inverted shift register preserves all three refill branches in the oracle.
+struct VlcReader<'a> {
+    mem: &'a [u8],
+    pos: usize,
+    limit: u32,
+    used: u32,
+    reg: u64,
+    count: u32,
+}
+impl<'a> VlcReader<'a> {
+    fn new(r: &BitReader<'a>, left: i32) -> Self {
+        let mut v = Self {
+            mem: r.mem,
+            pos: r.offset as usize,
+            limit: left.max(0) as u32,
+            used: 0,
+            reg: 0,
+            count: 0,
+        };
+        if r.bits_used != 0 {
+            v.reg =
+                ((!v.at(0) & ((1u16 << (8 - r.bits_used)) - 1) as u8) as u64) << (56 + r.bits_used);
+            v.count = 8 - r.bits_used;
+            v.pos += 1;
+        }
+        v
+    }
+    fn at(&self, delta: usize) -> u8 {
+        self.mem.get(self.pos + delta).copied().unwrap_or(0)
+    }
+    fn next(&mut self) -> Result<u8> {
+        if self.reg >> 32 == 0 {
+            if self.count <= 32 {
+                if self.limit >= self.used + self.count + 64 {
+                    let word = !u64::from_be_bytes(core::array::from_fn(|i| self.at(i)));
+                    let add = (64 - self.count) & !7;
+                    let keep = if add == 64 {
+                        word
+                    } else {
+                        (word >> (64 - add)) << (64 - add)
+                    };
+                    self.reg |= keep >> self.count;
+                    self.pos += (add / 8) as usize;
+                    self.count += add;
+                } else if self.limit >= self.used + 64 {
+                    let word = !u32::from_be_bytes(core::array::from_fn(|i| self.at(i)));
+                    self.reg |= (word as u64) << (32 - self.count);
+                    self.pos += 4;
+                    self.count += 32;
+                    while self.count <= 48 {
+                        let word = !u16::from_be_bytes([self.at(0), self.at(1)]);
+                        self.reg |= (word as u64) << (48 - self.count);
+                        self.pos += 2;
+                        self.count += 16;
+                    }
+                } else if self.limit > self.used + self.count {
+                    let mut left = self.limit - self.used - self.count;
+                    for _ in 0..4 {
+                        if left >= 8 {
+                            self.reg |= (!self.at(0) as u64) << (56 - self.count);
+                            self.pos += 1;
+                            left -= 8;
+                        } else if left != 0 {
+                            self.reg |=
+                                ((!self.at(0) >> (8 - left)) as u64) << (64 - self.count - left);
+                            left = 0;
+                        }
+                        self.count += 8;
+                    }
+                } else {
+                    self.count = 64;
+                }
+            }
+            if self.reg >> 32 == 0 {
+                return Err(Error::InvalidBitstream);
+            }
+        }
+        let n = (self.reg >> 32) as u32;
+        let consumed = n.leading_zeros() + 1;
+        self.count -= consumed;
+        self.used += consumed;
+        self.reg <<= consumed;
+        Ok((consumed - 1) as u8)
+    }
+    fn finish(self, r: &mut BitReader<'_>, left: &mut i32) -> Result<()> {
+        spend(left, self.used)?;
+        r.skip_bits(self.used);
+        Ok(())
+    }
+}
+
+fn unpack_data(
+    r: &mut BitReader<'_>,
+    dst: &mut [u16],
+    gcli: &[u8],
+    gtli: u8,
+    signs: bool,
+    left: &mut i32,
+) -> Result<u8> {
+    let mut leftover = 0;
+    for (group, data) in dst.chunks_mut(4).enumerate() {
+        let n = gcli[group] as i32 - gtli as i32;
+        let mut tmp = [0u16; 4];
+        if n > 0 {
+            spend(left, 4 * (n as u32 + u32::from(!signs)))?;
+            let sign = if !signs { r.nibble() } else { 0 };
+            let mut acc = [0u32; 4];
+            // A corrupt GCLI is capped exactly as the scalar reference reader.
+            for _ in 0..n.min(15) {
+                let val = r.nibble();
+                for i in 0..4 {
+                    acc[i] = (acc[i] << 1) | ((val >> (3 - i)) & 1) as u32;
+                }
+            }
+            for i in 0..4 {
+                tmp[i] = acc[i].wrapping_shl(gtli as u32) as u16
+                    | ((((sign >> (3 - i)) & 1) as u16) << 15);
+            }
+        }
+        if signs && data.len() < 4 {
+            leftover = tmp[data.len()..].iter().filter(|&&v| v != 0).count() as u8;
+        }
+        data.copy_from_slice(&tmp[..data.len()]);
+    }
+    Ok(leftover)
+}
+
+fn read_gcli(
+    r: &mut BitReader<'_>,
+    band: &mut DecBand,
+    top: Option<&DecBand>,
+    bi: PrecinctBandInfo,
+    y: usize,
+    max_lines: usize,
+    mode: u8,
+    run: bool,
+    left: &mut i32,
+) -> Result<()> {
+    let gw = bi.gcli_width as usize;
+    let sw = bi.significance_width as usize;
+    let vertical = mode & 1 != 0;
+    let significance = mode & 2 != 0;
+    let gtli = band.gtli;
+    let top_gtli = if y == 0 {
+        top.map_or(gtli, |t| t.gtli)
+    } else {
+        gtli
+    };
+    let t = gtli.max(top_gtli);
+    let mut vlc = VlcReader::new(r, *left);
+    for i in 0..gw {
+        let significant = !significance || band.sig[y * sw + i / 8] == 0;
+        let m_top = if vertical {
+            if y == 0 {
+                top.ok_or(Error::InvalidBitstream)?.gcli[(max_lines - 1) * gw + i]
+            } else {
+                band.gcli[(y - 1) * gw + i]
+            }
+            .max(t)
+        } else {
+            gtli
+        };
+        let value = if significant {
+            let x = vlc.next()? as i32;
+            if vertical {
+                let threshold = (m_top as i32 - gtli as i32).max(0);
+                let delta = if x > 2 * threshold {
+                    x - threshold
+                } else if x & 1 != 0 {
+                    -((x + 1) / 2)
+                } else {
+                    x / 2
+                };
+                (m_top as i32 + delta) as u8
+            } else {
+                gtli.wrapping_add(x as u8)
+            }
+        } else if vertical && !run {
+            m_top
+        } else {
+            gtli
+        };
+        band.gcli[y * gw + i] = value;
+    }
+    vlc.finish(r, left)
+}
+fn finish_subpacket(
+    r: &mut BitReader<'_>,
+    start: u32,
+    expected: u32,
+    left: &mut i32,
+) -> Result<()> {
+    r.align();
+    *left -= *left & 7;
+    let actual = r.offset - start;
+    if actual > expected {
+        return Err(Error::InvalidBitstream);
+    }
+    let padding = expected - actual;
+    if !r.enough_bytes(padding) {
+        return Err(Error::InvalidBitstream);
+    }
+    r.add_padding(padding);
+    spend(left, padding * 8)
+}
+
+pub(crate) fn unpack_precinct(
+    r: &mut BitReader<'_>,
+    p: &mut DecPrecinct,
+    top: Option<&DecPrecinct>,
+    pi: &Pi,
+    info: &PrecinctInfo,
+    d: &HeaderDynamic,
+) -> Result<()> {
+    if !r.enough_bytes(5 + (pi.bands_num_exists * 2).div_ceil(8)) {
+        return Err(Error::BitstreamTooShort);
+    }
+    let bytes = r.u24();
+    if bytes > crate::header::PRECINCT_MAX_BYTES {
+        return Err(Error::InvalidBitstream);
+    }
+    let quant = r.u8();
+    let refinement = r.u8();
+    let long = d.lh != 0 || !pi.use_short_header;
+    let mut modes = [0u8; MAX_BANDS];
+    for b in 0..pi.bands_num_all as usize {
+        let g = pi.global_band_info[b];
+        if g.band_id == BAND_NOT_EXIST {
+            continue;
+        }
+        modes[b] = r.bits2();
+        if top.is_none() && modes[b] & 1 != 0 {
+            return Err(Error::InvalidBitstream);
+        }
+        let band = pi.components[g.comp_id as usize].bands[g.band_id as usize];
+        p.bands[g.comp_id as usize][g.band_id as usize].gtli =
+            compute_truncation(band.gain, band.priority, quant, refinement);
+    }
+    r.align();
+    if !r.enough_bytes(bytes) {
+        return Err(Error::BitstreamTooShort);
+    }
+    let start_precinct = r.offset;
+    let mut left = (bytes * 8) as i32;
+    for pkt in &pi.packets[..pi.packets_num as usize] {
+        let y = pkt.line_idx as usize;
+        let mut bands = Vec::new();
+        for idx in pkt.band_start as usize..pkt.band_stop as usize {
+            let g = pi.global_band_info[idx];
+            if g.band_id == BAND_NOT_EXIST || g.comp_id == BAND_NOT_EXIST {
+                return Err(Error::InvalidBitstream);
+            }
+            let c = g.comp_id as usize;
+            let b = g.band_id as usize;
+            if y < info.b_info[c][b].height as usize {
+                bands.push((idx, c, b, info.b_info[c][b]));
+            }
+        }
+        if bands.is_empty() {
+            continue;
+        }
+        let header_bytes = if long { 7 } else { 5 };
+        spend(&mut left, header_bytes * 8)?;
+        if !r.enough_bytes(header_bytes) {
+            return Err(Error::BitstreamTooShort);
+        }
+        let at = r.offset as usize;
+        let raw = r.at(at) >> 7 != 0;
+        let (data_len, gcli_len, sign_len) = if long {
+            (
+                ((r.at(at) & 127) as u32) << 13
+                    | (r.at(at + 1) as u32) << 5
+                    | (r.at(at + 2) as u32) >> 3,
+                ((r.at(at + 2) & 7) as u32) << 17
+                    | (r.at(at + 3) as u32) << 9
+                    | (r.at(at + 4) as u32) << 1
+                    | (r.at(at + 5) as u32) >> 7,
+                ((r.at(at + 5) & 127) as u32) << 8 | r.at(at + 6) as u32,
+            )
+        } else {
+            (
+                ((r.at(at) & 127) as u32) << 8 | r.at(at + 1) as u32,
+                (r.at(at + 2) as u32) << 5 | (r.at(at + 3) as u32) >> 3,
+                ((r.at(at + 3) & 7) as u32) << 8 | r.at(at + 4) as u32,
+            )
+        };
+        r.offset += header_bytes;
+        if left < ((data_len + gcli_len + sign_len) * 8) as i32 {
+            return Err(Error::InvalidBitstream);
+        }
+        if !raw {
+            for &(idx, c, b, bi) in &bands {
+                if modes[idx] & 2 != 0 {
+                    let sw = bi.significance_width as usize;
+                    spend(&mut left, sw as u32)?;
+                    for i in 0..sw {
+                        p.bands[c][b].sig[y * sw + i] = r.bit();
+                    }
+                }
+            }
+            r.align();
+            left -= left & 7;
+        }
+        let start = r.offset;
+        for &(idx, c, b, bi) in &bands {
+            let band = &mut p.bands[c][b];
+            if raw {
+                let gw = bi.gcli_width as usize;
+                spend(&mut left, gw as u32 * 4)?;
+                for i in 0..gw {
+                    band.gcli[y * gw + i] = r.nibble();
+                }
+            } else {
+                read_gcli(
+                    r,
+                    band,
+                    top.map(|t| &t.bands[c][b]),
+                    bi,
+                    y,
+                    pi.components[c].bands[b].height_lines_num as usize,
+                    modes[idx],
+                    d.rm != 0,
+                    &mut left,
+                )?;
+            }
+        }
+        finish_subpacket(r, start, gcli_len, &mut left)?;
+        let start = r.offset;
+        for &(_, c, b, bi) in &bands {
+            let band = &mut p.bands[c][b];
+            let off = y * pi.components[c].bands[b].width as usize;
+            let dst = band
+                .coeff
+                .get_mut(off..off + bi.width as usize)
+                .ok_or(Error::InvalidBitstream)?;
+            let gw = bi.gcli_width as usize;
+            band.leftover[y] = unpack_data(
+                r,
+                dst,
+                &band.gcli[y * gw..(y + 1) * gw],
+                band.gtli,
+                d.fs != 0,
+                &mut left,
+            )?;
+        }
+        finish_subpacket(r, start, data_len, &mut left)?;
+        if d.fs != 0 {
+            let start = r.offset;
+            for &(_, c, b, bi) in &bands {
+                let band = &mut p.bands[c][b];
+                let off = y * pi.components[c].bands[b].width as usize;
+                for v in &mut band.coeff[off..off + bi.width as usize] {
+                    if *v != 0 {
+                        spend(&mut left, 1)?;
+                        *v |= (r.bit() as u16) << 15;
+                    }
+                }
+                if bi.width % 4 != 0 {
+                    spend(&mut left, band.leftover[y] as u32)?;
+                    r.skip_bits(band.leftover[y] as u32);
+                }
+            }
+            finish_subpacket(r, start, sign_len, &mut left)?;
+        }
+    }
+    let actual = r.offset - start_precinct;
+    if actual > bytes {
+        return Err(Error::InvalidBitstream);
+    }
+    r.add_padding(bytes - actual);
+    Ok(())
+}
+
+pub(crate) fn reconstruct_coefficients(
+    p: &mut DecPrecinct,
+    pi: &Pi,
+    info: &PrecinctInfo,
+    uniform: bool,
+) -> Result<()> {
+    for c in 0..pi.comps_num as usize {
+        for b in 0..pi.components[c].bands_num as usize {
+            let bi = info.b_info[c][b];
+            let band = &mut p.bands[c][b];
+            let fullw = pi.components[c].bands[b].width as usize;
+            for y in 0..bi.height as usize {
+                let data = &mut band.coeff[y * fullw..y * fullw + bi.width as usize];
+                let gw = bi.gcli_width as usize;
+                crate::quant::dequantize(
+                    data,
+                    &band.gcli[y * gw..(y + 1) * gw],
+                    band.gtli,
+                    uniform,
+                )?;
+                crate::kernels::inv_sign(data);
+            }
+        }
+    }
+    Ok(())
+}
