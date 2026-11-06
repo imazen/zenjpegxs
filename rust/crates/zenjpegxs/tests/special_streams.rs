@@ -1790,6 +1790,28 @@ fn special_streams() {
         }
     }
 
+    // Three transformed colour components keep per-precinct RCT active while the
+    // fourth, undecomposed component must still emit every raw alpha row.
+    for v in 0..=2 {
+        for height in [31, 32, 33, 34] {
+            for depth in [8, 12] {
+                let mut s = base_spec(64, height, F4);
+                s.cpih = 1;
+                s.sd = 1;
+                s.dv = v;
+                s.dh = v.max(1);
+                s.depth = depth;
+                s.bw = depth;
+                s.caps |= 1 << 1 | 1 << 5;
+                run!(
+                    format!("rct-alpha-sdrows-v{v}-h{height}-d{depth}"),
+                    emit_stream(&s),
+                    FULL
+                );
+            }
+        }
+    }
+
     // ---------------- report ----------------
     for b in &t.blocked {
         println!("special-stream blocked: {b}");
