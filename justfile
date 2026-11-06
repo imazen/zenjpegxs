@@ -85,3 +85,35 @@ special mode="all" filter="":
     df -h /home
     cd rust
     TMPDIR="$HOME/tmp" XS_ONLY='{{filter}}' flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo test -p zenjpegxs --test special_streams -- --nocapture 2>&1 | tee "$HOME/tmp/zenjpegxs-special-{{mode}}.log"
+
+# Run the actual special-stream test executable under Memcheck, including the C oracle.
+memcheck-special log_dir filter="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    export TMPDIR="$HOME/tmp"
+    mkdir -p '{{log_dir}}'
+    xs_log_dir=$(cd '{{log_dir}}' && pwd)
+    for xs_log_name in build.jsonl build.log unit.log memcheck.log; do
+        if test -e "$xs_log_dir/$xs_log_name"; then
+            echo "Choose a new log directory to preserve existing results" >&2
+            exit 2
+        fi
+    done
+    cd rust
+    flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo test -p zenjpegxs --test special_streams --no-run --message-format=json > "$xs_log_dir/build.jsonl" 2> "$xs_log_dir/build.log"
+    xs_test_bin=$(python3 -c 'import json,sys; print(next(a["executable"] for l in sys.stdin if (a:=json.loads(l)).get("reason")=="compiler-artifact" and a.get("executable") and a["target"]["name"]=="special_streams"))' < "$xs_log_dir/build.jsonl")
+    XS_ONLY='{{filter}}' flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- valgrind --error-exitcode=99 --track-origins=yes --leak-check=full --show-leak-kinds=all --errors-for-leak-kinds=definite,indirect --error-limit=no "--log-file=$xs_log_dir/memcheck.log" "$xs_test_bin" --nocapture > "$xs_log_dir/unit.log" 2>&1
+
+# Distinguish libtest startup/shutdown allocations from codec allocations.
+memcheck-runtime log_dir:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    export TMPDIR="$HOME/tmp"
+    mkdir -p '{{log_dir}}'
+    xs_log_dir=$(cd '{{log_dir}}' && pwd)
+    if test -e "$xs_log_dir/runtime-control" || test -e "$xs_log_dir/memcheck.log"; then
+        echo "Choose a new log directory to preserve existing results" >&2
+        exit 2
+    fi
+    flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- rustc --test --edition 2024 -C debuginfo=2 tools/memcheck-runtime-control.rs -o "$xs_log_dir/runtime-control" > "$xs_log_dir/build.log" 2>&1
+    flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- valgrind --error-exitcode=99 --leak-check=full --show-leak-kinds=all --errors-for-leak-kinds=definite,indirect "--log-file=$xs_log_dir/memcheck.log" "$xs_log_dir/runtime-control" > "$xs_log_dir/unit.log" 2>&1

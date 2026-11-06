@@ -1,5 +1,7 @@
 # Deterministic Sd-tail validation — 2026-11-06
 
+This record covers patch 0001 and source `71d0b4dd`. The [memory-check follow-up](VALIDATION-MEMCHECK-2026-11-06.md) records patch 0002 and the expanded current gate.
+
 Implementation: `71d0b4ddcd0b2ba5439b916508d94185e53e759a`.
 Oracle: SVT-JPEG-XS base `01bc7cc7123d2e4a3e330632fabec873f3cee62b` plus
 [the explicit final-Sd-precinct patch](../reference/patches/README.md).
