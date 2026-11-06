@@ -1,0 +1,13 @@
+[package]
+name = "zenjpegxs-bench-inputs"
+version = "0.0.1"
+edition = "2024"
+publish = false
+[workspace]
+[dependencies]
+zenpng = { path = "../../../zenpng", default-features = false }
+zencodec = "=0.1.26"
+zenpixels-convert = "=0.2.16"
+zenresize = "=0.3.1"
+enough = "=0.4.5"
+codec-corpus = "=1.1.0"
