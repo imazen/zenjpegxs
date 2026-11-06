@@ -1250,14 +1250,22 @@ fn special_streams() {
     };
     macro_rules! block {
         ($name:expr, $stream:expr, $proxies:expr, $reason:expr) => {{
-            if include_undefined {
-                gate(
-                    &mut t,
-                    &$name.to_string(),
-                    $stream,
-                    $proxies,
-                    &[false, true],
-                );
+            let name = $name.to_string();
+            if include_undefined && !std::env::var("XS_ONLY").is_ok_and(|f| !name.contains(&f)) {
+                t.total += 1;
+                let stream = $stream;
+                let observed = match compare(&name, &stream, $proxies, &[false, true]) {
+                    Ok(Verdict::Identity) => {
+                        "current calls coincided; the final C tail is still uninitialized"
+                            .to_string()
+                    }
+                    Ok(Verdict::Blocked(e)) => e,
+                    Err(e) => {
+                        t.failures.push(e.clone());
+                        e
+                    }
+                };
+                t.blocked.push(format!("{name}: {}: {observed}", $reason));
             }
         }};
     }

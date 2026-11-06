@@ -150,3 +150,7 @@ Complete frame paths under Sapphire Rapids emulation also pass1488/1488 matrix c
 the unchanged cells into28 verified disjoint process groups to avoid SDE's cumulative thread limit.
 The completed run reported `rc=0 221s | peak-RSS 0.23GiB | min-avail 26981MiB | peak-load 2.66`.
 Interrupted debug/thread-limit runs were retained as incomplete logs and are excluded from these counts.
+
+The all-cases selector keeps all four known-undefined tails classified as oracle-blocked even
+when a particular pair of C calls happens to coincide. It still runs exact comparisons and
+records mismatches. A lucky allocation pattern cannot promote an undefined case to stable identity.
