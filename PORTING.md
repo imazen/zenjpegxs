@@ -105,3 +105,11 @@ runner without linking the native oracle into WASM.
 
 Linear output scaling uses dispatched kernels with C's i32 offset addition followed by i64
 rounding. The C-kernel gate includes i32 boundary values to distinguish those two widths.
+
+Additional ISA execution: Intel SDE 10.13.1, Sapphire Rapids emulation, passes 16 effective
+permutations of the actual C-kernel differential gate. This covers the generated AVX-512 tiers
+under emulation; the local CPU has AVX2 and no AVX-512, so native AVX-512 execution is unmeasured.
+SDE was obtained from [Intel's official download page](https://www.intel.com/content/www/us/en/download/684897/intel-software-development-emulator.html);
+archive SHA256 `94e97d623fec54385686e1e7ba65ebc9941748c05ee451423948334892bf2b50`.
+`just sde /path/to/sde64` reproduces the gate. `just wasm-simd` builds with
+`-C target-feature=+simd128` and passes 38/38 real-C fixture cells under Wasmtime.

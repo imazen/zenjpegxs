@@ -56,3 +56,18 @@ wasm-gate:
     df -h /home
     cd tools/wasm-gate && TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo build --target wasm32-wasip1 2>&1 | tee "$HOME/tmp/zenjpegxs-wasm-build.log"
     TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- wasmtime --dir /mnt/v/output/zenjpegxs/wasm-gate tools/wasm-gate/target/wasm32-wasip1/debug/zenjpegxs-wasm-gate.wasm /mnt/v/output/zenjpegxs/wasm-gate 2>&1 | tee "$HOME/tmp/zenjpegxs-wasm-run.log"
+
+wasm-simd:
+    df -h /home
+    cd tools/wasm-gate && TMPDIR="$HOME/tmp" CARGO_TARGET_DIR=target/simd128 RUSTFLAGS='-C target-feature=+simd128' flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo build --target wasm32-wasip1 2>&1 | tee "$HOME/tmp/zenjpegxs-wasm-simd-build.log"
+    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- wasmtime --dir /mnt/v/output/zenjpegxs/wasm-gate tools/wasm-gate/target/simd128/wasm32-wasip1/debug/zenjpegxs-wasm-gate.wasm /mnt/v/output/zenjpegxs/wasm-gate 2>&1 | tee "$HOME/tmp/zenjpegxs-wasm-simd-run.log"
+
+sde sde:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    df -h /home
+    export TMPDIR="$HOME/tmp"
+    cd rust
+    flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo test -p zenjpegxs --features avx512 --lib --no-run --message-format=json > "$HOME/tmp/zenjpegxs-sde-build.jsonl" 2> "$HOME/tmp/zenjpegxs-sde-build.log"
+    xs_test_bin=$(python3 -c 'import json,sys; print(next(a["executable"] for l in sys.stdin if (a:=json.loads(l)).get("reason")=="compiler-artifact" and a.get("executable")))' < "$HOME/tmp/zenjpegxs-sde-build.jsonl")
+    flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- '{{sde}}' -spr -- "$xs_test_bin" --nocapture 2>&1 | tee "$HOME/tmp/zenjpegxs-sde-tests.log"
