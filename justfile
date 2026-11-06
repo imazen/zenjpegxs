@@ -41,3 +41,7 @@ corruption mode="payload" count="4096":
     df -h /home
     free -h
     cd rust && TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo run -p zenjpegxs --example corruption -- '{{mode}}' '{{count}}' 2>&1 | tee "$HOME/tmp/zenjpegxs-corruption-{{mode}}.log"
+
+check-target target="wasm32-unknown-unknown":
+    df -h /home
+    cd rust && TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo check -p zenjpegxs --lib --no-default-features --target '{{target}}' 2>&1 | tee "$HOME/tmp/zenjpegxs-check-{{target}}.log"

@@ -85,3 +85,6 @@ Bounded corruption gate (`just corruption`): initial synthetic seed passed 1024/
 mutations, 880/880 single header-bit mutations, and all 4097/4097 truncation positions (including
 full length), with no Rust panics and matching scalar-C acceptance. This finite campaign is not
 an exhaustive malformed-stream proof.
+
+Cross-target compile check: `just check-target wasm32-unknown-unknown` passes with default features
+disabled. This confirms the no_std product build; WASM runtime identity remains unmeasured.
