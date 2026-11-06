@@ -31,7 +31,7 @@ pub(crate) fn precinct(
     pi: &Pi,
     signs: SignHandling,
 ) -> Result<()> {
-    let start = w.offset;
+    let start = w.used_bytes();
     let header = (40 + 2 * pi.bands_num_exists).div_ceil(8);
     let bytes = p.total.checked_sub(header).ok_or(Error::EncodeFrame)?;
     let length_at = w.used_bits();
@@ -76,15 +76,17 @@ pub(crate) fn precinct(
         );
         w.align();
         if p.raw[i] != 0 {
-            let start = w.offset;
+            let start = w.used_bytes();
+            let mut nibbles = w.nibble_writer();
             for &(c, b) in &entries {
                 for &g in &p.bands[c][b].lines[y].gcli {
-                    w.nibble(g);
+                    nibbles.put(g as u32);
                 }
             }
+            nibbles.finish();
             align_check(w, start, p.gcli_size[i])?;
         } else {
-            let start = w.offset;
+            let start = w.used_bytes();
             for &(c, b) in &entries {
                 let band = &p.bands[c][b];
                 let cache = &band.cache[band.index];
@@ -100,7 +102,7 @@ pub(crate) fn precinct(
                 }
             }
             align_check(w, start, p.sig_size[i])?;
-            let start = w.offset;
+            let start = w.used_bytes();
             {
                 let mut run = w.run_writer();
                 for &(c, b) in &entries {
@@ -126,7 +128,7 @@ pub(crate) fn precinct(
             }
             align_check(w, start, p.gcli_size[i])?;
         }
-        let start = w.offset;
+        let start = w.used_bytes();
         for &(c, b) in &entries {
             let band = &p.bands[c][b];
             let line = &band.lines[y];
@@ -149,7 +151,7 @@ pub(crate) fn precinct(
         }
         align_check(w, start, p.data_size[i])?;
         if signs != SignHandling::Off {
-            let start = w.offset;
+            let start = w.used_bytes();
             for &(c, b) in &entries {
                 let band = &p.bands[c][b];
                 let line = &band.lines[y];

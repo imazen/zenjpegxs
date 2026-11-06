@@ -151,19 +151,6 @@ impl<'a> BitWriter<'a> {
         }
     }
 
-    #[inline]
-    pub(crate) fn nibble(&mut self, input: u8) {
-        let at = self.offset as u64;
-        if self.bits_used == 4 {
-            self.or(at, input);
-            self.bits_used = 0;
-            self.offset += 1;
-        } else {
-            self.put(at, input << 4);
-            self.bits_used = 4;
-        }
-    }
-
     /// Replaces `bits` bits at bit offset `offset_bits`. `update_N_bits()`.
     pub(crate) fn update_bits(&mut self, offset_bits: u32, input: u32, mut bits: u32) {
         let mut at = (offset_bits >> 3) as usize;

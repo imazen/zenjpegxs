@@ -424,7 +424,7 @@ pub(crate) fn get_header(
 }
 
 pub(crate) fn get_slice_header(r: &mut BitReader<'_>) -> Result<u16> {
-    if !r.enough_bytes(6) {
+    if !r.enough_bytes(SLICE_HEADER_SIZE) {
         return Err(Error::BitstreamTooShort);
     }
     if r.u16() != SLH {
