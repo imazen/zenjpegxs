@@ -67,7 +67,7 @@ not differential-gated.
 | Common/Codec/ProfileLevelNames.c, SvtLog.c, SvtUtility.c | facade / integer helpers | C logging and allocation ABI not part of product |
 | Common/Codec/Threads/*.c | Rust ownership / scoped threads | C thread/queue wrappers not shipped |
 | Common/Codec/common_dsp_rtcd.c, Decoder/Codec/decoder_dsp_rtcd.c, Encoder/Codec/encoder_dsp_rtcd.c | kernels | attune dispatch; x86 tier gate passes |
-| Decoder/ASM_*, Encoder/ASM_*, Common/ASM_* | kernels | Generic magetypes kernels; x86 tier gate passes; native NEON execution pending |
+| Decoder/ASM_*, Encoder/ASM_*, Common/ASM_* | kernels | Generic magetypes kernels; x86 and native NEON gates pass; AVX-512 executes under SDE |
 
 ## Bit-exact constraints
 
@@ -77,6 +77,9 @@ then signed i16 through inverse lifting. GCLI inverse quantization uses signed i
 Packet windows drop writes beyond their end while advancing the writer position. Reconstruction
 uses the non-synchronized slice path and separate overlap state, including its recalculation functions.
 Whole-frame colour transforms and non-Cpih Sd components follow their distinct C line-count behavior.
+
+A consolidated [validation record](docs/VALIDATION-2026-11-06.md) separates valid identity cells,
+configuration rejections and oracle blockers, with external log locations and hashes.
 
 ## Commands and evidence
 
@@ -145,12 +148,16 @@ Reproduced oracle blockers (identical generated streams on x86 and ARM):
 Odd-height counterparts initialize the final row and pass exact identity. The nondeterminism
 is an upstream-oracle limit, not a waived tolerance or permission to substitute a different transform.
 
-Complete frame paths under Sapphire Rapids emulation also pass1488/1488 matrix cells, with
-192 agreeing rejections out of1680 selected. `just sde-identity /path/to/sde64 matrix` partitions
-the unchanged cells into28 verified disjoint process groups to avoid SDE's cumulative thread limit.
+Complete frame paths under Sapphire Rapids emulation also pass 1488/1488 matrix cells, with
+192 agreeing rejections out of 1680 selected. `just sde-identity /path/to/sde64 matrix` partitions
+the unchanged cells into 28 verified disjoint process groups to avoid SDE's cumulative thread limit.
 The completed run reported `rc=0 221s | peak-RSS 0.23GiB | min-avail 26981MiB | peak-load 2.66`.
 Interrupted debug/thread-limit runs were retained as incomplete logs and are excluded from these counts.
 
 The all-cases selector keeps all four known-undefined tails classified as oracle-blocked even
 when a particular pair of C calls happens to coincide. It still runs exact comparisons and
 records mismatches. A lucky allocation pattern cannot promote an undefined case to stable identity.
+
+The AVX-512 emulated entropy/rate-control knob suite also passes 1404/1404 valid cells, with
+36 agreeing rejections out of 1440 selected, across 36 disjoint shards. Command: `just sde-identity
+/path/to/sde64 knobs`. Wrapper: `rc=0 179s | peak-RSS 0.22GiB | min-avail 26864MiB | peak-load 1.52`.

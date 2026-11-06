@@ -16,7 +16,7 @@ Configuration rejections are counted separately. The profile gate includes Rust 
 Encoder and decoder use scoped workers; WASI runtime fixtures pass 38/38. Bounded corruption and
 x86 dispatch gates pass. Native ARM matrix (1488/1488) and kernel dispatch gates pass. LowCpu scratch layout now
 follows C component-worker V1/V2 offsets and rotations, with changed/repeated frame checks.
-Determinate NLT/Star-Tetrix/Sd/multi-column gates pass52/52 on ARM with2 agreeing rejections.
+Determinate NLT/Star-Tetrix/Sd/multi-column gates pass 52/52 on x86 and ARM with 2 agreeing rejections.
 Four whole-frame Cpih+Sd cases remain oracle-blocked: C leaves its final colour-transform rows
 uninitialized when height%precinct_height==0, and repeated scalar C decodes differ. `just special all`
 retains exact comparisons and fails on those cases; never turn that blocker into an identity pass.
