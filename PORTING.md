@@ -144,3 +144,9 @@ Reproduced oracle blockers (identical generated streams on x86 and ARM):
 
 Odd-height counterparts initialize the final row and pass exact identity. The nondeterminism
 is an upstream-oracle limit, not a waived tolerance or permission to substitute a different transform.
+
+Complete frame paths under Sapphire Rapids emulation also pass1488/1488 matrix cells, with
+192 agreeing rejections out of1680 selected. `just sde-identity /path/to/sde64 matrix` partitions
+the unchanged cells into28 verified disjoint process groups to avoid SDE's cumulative thread limit.
+The completed run reported `rc=0 221s | peak-RSS 0.23GiB | min-avail 26981MiB | peak-load 2.66`.
+Interrupted debug/thread-limit runs were retained as incomplete logs and are excluded from these counts.

@@ -36,7 +36,7 @@ identity suite="smoke" filter="":
 test features="avx512":
     df -h /home
     free -h
-    cd rust && TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo test --workspace --features '{{features}}' -- --nocapture 2>&1 | tee "$HOME/tmp/zenjpegxs-tests.log"
+    cd rust && TMPDIR="$HOME/tmp" XS_INCLUDE_UNDEFINED=0 XS_ONLY= flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo test --workspace --features '{{features}}' -- --nocapture 2>&1 | tee "$HOME/tmp/zenjpegxs-tests.log"
 
 corruption mode="payload" count="4096":
     df -h /home
@@ -71,3 +71,17 @@ sde sde:
     flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo test -p zenjpegxs --features avx512 --lib --no-run --message-format=json > "$HOME/tmp/zenjpegxs-sde-build.jsonl" 2> "$HOME/tmp/zenjpegxs-sde-build.log"
     xs_test_bin=$(python3 -c 'import json,sys; print(next(a["executable"] for l in sys.stdin if (a:=json.loads(l)).get("reason")=="compiler-artifact" and a.get("executable")))' < "$HOME/tmp/zenjpegxs-sde-build.jsonl")
     flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- '{{sde}}' -spr -- "$xs_test_bin" --nocapture 2>&1 | tee "$HOME/tmp/zenjpegxs-sde-tests.log"
+
+sde-identity sde suite="smoke":
+    df -h /home
+    cd rust && TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo build --release -p zenjpegxs --example identity --features avx512 2>&1 | tee "$HOME/tmp/zenjpegxs-sde-frame-build.log"
+    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/sde-identity.py '{{sde}}' rust/target/release/examples/identity '{{suite}}' 2>&1 | tee "$HOME/tmp/zenjpegxs-sde-identity-{{suite}}.log"
+
+# determinate selects all stable C-oracle fixtures; all also runs four known-undefined cases.
+special mode="determinate" filter="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    case '{{mode}}' in determinate) xs_undefined=0;; all) xs_undefined=1;; *) exit 2;; esac
+    df -h /home
+    cd rust
+    TMPDIR="$HOME/tmp" XS_INCLUDE_UNDEFINED="$xs_undefined" XS_ONLY='{{filter}}' flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo test -p zenjpegxs --test special_streams -- --nocapture 2>&1 | tee "$HOME/tmp/zenjpegxs-special-{{mode}}.log"

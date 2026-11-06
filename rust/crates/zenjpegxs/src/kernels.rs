@@ -468,6 +468,7 @@ mod parity {
         let b: Vec<i32> = data.iter().rev().copied().collect();
         let c: Vec<i32> = data.iter().map(|v| v / 3).collect();
         let report = for_each_token_permutation(CompileTimePolicy::Fail, |perm| {
+            eprintln!("dispatch permutation {perm}");
             let edges = [
                 i32::MIN,
                 i32::MIN + (1 << 19),

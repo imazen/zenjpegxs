@@ -708,12 +708,31 @@ fn export(cell: &Cell, root: &std::path::Path) -> Result<(), String> {
 fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let suite = args.first().map(String::as_str).unwrap_or("smoke");
-    let filter = args.get(1).map(String::as_str).unwrap_or("");
+    let list = args.get(1).is_some_and(|v| v == "--list");
+    let filter = if list {
+        ""
+    } else {
+        args.get(1).map(String::as_str).unwrap_or("")
+    };
     let cells: Vec<_> = cells(suite)
         .into_iter()
-        .filter(|c| c.name.contains(filter))
+        .filter(|c| {
+            if let Some(prefix) = filter.strip_prefix('^') {
+                c.name.starts_with(prefix)
+            } else if let Some(exact) = filter.strip_prefix('=') {
+                c.name == exact
+            } else {
+                c.name.contains(filter)
+            }
+        })
         .collect();
     assert!(!cells.is_empty(), "no cells selected");
+    if list {
+        for cell in &cells {
+            println!("{}", cell.name);
+        }
+        return;
+    }
     if let Some(root) = std::env::var_os("XS_EXPORT_FIXTURES") {
         for cell in &cells {
             export(cell, std::path::Path::new(&root)).unwrap();
