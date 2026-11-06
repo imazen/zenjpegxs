@@ -10,6 +10,10 @@ use crate::{
 };
 use alloc::vec::Vec;
 
+#[cfg(test)]
+#[path = "decoder/reuse_tests.rs"]
+mod reuse_tests;
+
 /// Decoder output and scheduling configuration.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct DecoderConfig {
@@ -77,12 +81,19 @@ impl Coefficients {
     }
 }
 struct TransformBuffers {
+    rct_rows: [Vec<i32>; 3],
     ring: [Vec<i32>; 4],
     tmp: [Vec<i32>; 4],
 }
 impl TransformBuffers {
-    fn new(pi: &Pi, shared: bool) -> Result<Self> {
+    fn new(pi: &Pi, shared: bool, rct: bool) -> Result<Self> {
         let mut s = Self {
+            rct_rows: if rct {
+                let w = pi.width as usize;
+                [zeros(w)?, zeros(w)?, zeros(w)?]
+            } else {
+                Default::default()
+            },
             ring: Default::default(),
             tmp: Default::default(),
         };
@@ -489,17 +500,16 @@ impl Decoder {
             let lines: [idwt::Lines; 3] =
                 core::array::from_fn(|c| buffers.transform(pi, coeff, c, c, idx, d.fq as u32));
             let w = pi.width as usize;
-            let mut rows = [zeros(w)?, zeros(w)?, zeros(w)?];
             let first_y = (idx * pi.components[0].precinct_height as usize) as i32 + lines[0].delta;
             for (y, line) in (first_y..).zip(lines[0].start..=lines[0].stop) {
                 for c in 0..3 {
                     let at = lines[c].offsets[line];
-                    rows[c].copy_from_slice(&buffers.ring[c][at..at + w]);
+                    buffers.rct_rows[c].copy_from_slice(&buffers.ring[c][at..at + w]);
                 }
-                let [r, g, b] = &mut rows;
+                let [r, g, b] = &mut buffers.rct_rows;
                 crate::kernels::inverse_rct(r, g, b);
                 for c in 0..3 {
-                    self.write_line(c, y as usize, &rows[c], d, output)?;
+                    self.write_line(c, y as usize, &buffers.rct_rows[c], d, output)?;
                 }
             }
             c = 3;
@@ -567,8 +577,8 @@ impl Decoder {
         }
         let pi = &self.pi;
         // C worker context and final overlap context have distinct, persistent buffers.
-        let mut inside = TransformBuffers::new(pi, false)?;
-        let mut overlap = TransformBuffers::new(pi, true)?;
+        let mut inside = TransformBuffers::new(pi, false, self.rct_precinct)?;
+        let mut overlap = TransformBuffers::new(pi, true, self.rct_precinct)?;
         for slice in 0..pi.slice_num as usize {
             let first = slice * pi.precincts_per_slice as usize;
             let count =
@@ -622,8 +632,8 @@ impl Decoder {
         output: &mut PlanesMut<'_>,
     ) -> Result<()> {
         let pi = &self.pi;
-        let mut inside = TransformBuffers::new(pi, false)?;
-        let mut overlap = TransformBuffers::new(pi, true)?;
+        let mut inside = TransformBuffers::new(pi, false, false)?;
+        let mut overlap = TransformBuffers::new(pi, true, false)?;
         let emit = |buffers: &mut TransformBuffers,
                     slot: usize,
                     idx: usize,
@@ -668,7 +678,7 @@ impl Decoder {
     ) -> Result<()> {
         let pi = &self.pi;
         let mut planes: [Vec<i32>; 4] = Default::default();
-        let mut buffers = TransformBuffers::new(pi, true)?;
+        let mut buffers = TransformBuffers::new(pi, true, false)?;
         for c in 0..pi.comps_num as usize {
             planes[c] = zeros(pi.width as usize * pi.height as usize)?;
         }
