@@ -20,11 +20,14 @@ if a.verify_artifacts:
  assert x['stage']=='complete','Artifact audit requires a complete run'
  plan=json.load((a.run/'plan.json').open())
  assert len(files)==len(plan)==x['completed']==x['required']
- expected=set()
+ expected=set();streams={};budgets={}
  for c in plan:
   r=c['input'];name="{}-{}x{}-b{}-p{}-t{}".format(r['id'],r['width'],r['height'],c['bpp'],c['profile'],c['threads']);expected.add(name)
   d=a.run/name;hashes=json.load((d/'sha256.json').open())
   assert set(hashes)=={'result.json','stream.jxs'}
+  key=(r['path'],c['bpp'],c['profile'])
+  assert streams.setdefault(key,hashes['stream.jxs'])==hashes['stream.jxs'],f'Cross-core stream disagreement: {name}'
+  budgets.setdefault(key,set()).add(c['threads'])
   for filename,digest in hashes.items():
    h=hashlib.sha256()
    with (d/filename).open('rb') as f:
@@ -42,4 +45,5 @@ if a.verify_artifacts:
   log=(d/'stdout.log').read_text()
   assert 'Verified inherited C worker affinity:' in log and 'panicked' not in log,name
  assert {p.parent.name for p in files}==expected
- print(json.dumps(dict(verified_configurations=len(plan),verified_hashes=len(plan)*2,rounds_per_arm=30,arms_per_configuration=5)))
+ assert all(v=={1,4} for v in budgets.values())
+ print(json.dumps(dict(verified_configurations=len(plan),verified_hashes=len(plan)*2,rounds_per_arm=30,arms_per_configuration=5,cross_core_pairs=len(streams))))
