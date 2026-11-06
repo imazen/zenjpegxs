@@ -8,6 +8,8 @@
 
 ### Added
 
+- Representative real-image input preparation and persistent C/Rust frame benchmarks (fca15b25, 3b9f2756, 5bf4a902).
+
 - Safe Rust JPEG XS encoder/decoder translation targeting SVT-JPEG-XS 0.10.0 (a06ed320).
 - Scoped slice workers and persistent RCT/DWT state (b2766e2c, 1bb889fd, 31d30bea).
 - C byte/pixel gates, native ARM and WASI execution, and AVX-512 emulation (e63aeaa1).
