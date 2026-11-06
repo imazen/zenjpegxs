@@ -144,3 +144,6 @@ performance-status run:
 
 performance-report run analysis build output:
     python3 tools/report-performance.py '{{run}}' '{{analysis}}' '{{build}}' '{{output}}'
+
+performance-audit run:
+    TMPDIR="$HOME/tmp" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/performance-status.py '{{run}}' --verify-artifacts 2>&1 | tee '{{run}}/audit.log'

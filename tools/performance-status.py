@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Read artifact progress and verify the recorded driver and current child."""
-import argparse, json, pathlib
-p=argparse.ArgumentParser();p.add_argument('run',type=pathlib.Path);a=p.parse_args()
+import argparse, hashlib, json, pathlib
+p=argparse.ArgumentParser();p.add_argument('run',type=pathlib.Path);p.add_argument('--verify-artifacts',action='store_true');a=p.parse_args()
 x=json.load((a.run/'progress.json').open());print(json.dumps(x))
 pid=x['pid'];proc=pathlib.Path(f'/proc/{pid}')
 if x['stage']=='running':
@@ -15,3 +15,31 @@ if x['stage']=='running':
   print('child',child,command)
 files=list(a.run.glob('*/result.json'));data=[json.load(p.open()) for p in files]
 print(json.dumps(dict(results=len(data),unreliable=sum(x['unreliable'] for x in data),incomplete=sum(x['incomplete'] for x in data))))
+
+if a.verify_artifacts:
+ assert x['stage']=='complete','Artifact audit requires a complete run'
+ plan=json.load((a.run/'plan.json').open())
+ assert len(files)==len(plan)==x['completed']==x['required']
+ expected=set()
+ for c in plan:
+  r=c['input'];name="{}-{}x{}-b{}-p{}-t{}".format(r['id'],r['width'],r['height'],c['bpp'],c['profile'],c['threads']);expected.add(name)
+  d=a.run/name;hashes=json.load((d/'sha256.json').open())
+  assert set(hashes)=={'result.json','stream.jxs'}
+  for filename,digest in hashes.items():
+   h=hashlib.sha256()
+   with (d/filename).open('rb') as f:
+    for chunk in iter(lambda:f.read(1024*1024),b''):h.update(chunk)
+   assert h.hexdigest()==digest,str(d/filename)
+  result=json.load((d/'result.json').open())
+  assert not result['unreliable'] and not result['incomplete'],name
+  assert {g['group_name'] for g in result['comparisons']}=={'encode','decode'}
+  assert sum(len(g['benchmarks']) for g in result['comparisons'])==5
+  for g in result['comparisons']:
+   assert g['completed_rounds']==30,name
+   assert all(b['summary']['n']==30 for b in g['benchmarks']),name
+  command=json.load((d/'command.json').open())
+  assert command[2:8]==[r['width'],r['height'],str(c['bpp']),str(c['profile']),str(c['threads']),'2' if c['threads']==1 else '2,3,4,5'],name
+  log=(d/'stdout.log').read_text()
+  assert 'Verified inherited C worker affinity:' in log and 'panicked' not in log,name
+ assert {p.parent.name for p in files}==expected
+ print(json.dumps(dict(verified_configurations=len(plan),verified_hashes=len(plan)*2,rounds_per_arm=30,arms_per_configuration=5)))
