@@ -802,3 +802,28 @@ a FIFO scratch name reused the case basename from an older output directory.
 case path's SHA-256. Original controls and the failed attempt remain intact;
 fresh recordings use `direct-final-profile-v2/`. No counter, frame count, parity
 check or timing window changed. Existing recordings remain immutable.
+
+
+## Full reusable allocation grid
+
+The current direct-coefficient/complete-worker-lifecycle binary passes the full
+468/468 frozen real-image configurations: all 1,872 one/ten-frame Rust/C
+reusable encode/decode pairs add zero calls for nine additional frames.
+There are 3,744 retained Heaptrack recordings, independent C encoder-byte and
+decoder-pixel checks, input hashes and per-cell result/trace checksums.
+Raw data: `allocation-full-direct-decode/`; derived allocation/printed-heap
+values are in `cells.tsv`. Source snapshot 8c484bfc, codec 89a2227d, ELF f71e36fb.
+This is the existing RGB8 grid, two presets, one/four physical cores. It does
+not claim the original owned-return API has zero ownership allocations.
+Whole-process counts/heap peaks include setup, buffers, warmup and validation.
+
+```text
+run-heavy: done rc=0 1810s | peak-RSS 0.27GiB | min-avail 47179MiB | peak-load 2.20
+```
+
+All 56 landed or explicitly named source snapshots have been exported with
+checksums. The earlier array/iterator prototypes retain candidate source
+references; they are not presented as exact source-to-ELF mappings. Current
+measured ELF/source snapshots, ARM binaries/provenance and WASI/SDE binaries
+are copied into the canonical archive. Historical partial/failed runs remain
+separate from completed results.

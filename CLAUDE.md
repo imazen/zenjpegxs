@@ -11,10 +11,11 @@ Do not weaken an existing gate to make the port pass. Enumerate missing coverage
 
 ## Known Bugs / incomplete translation
 
-The full allocation sweep at 4059947b stopped at cell 62 with three extra
-worker TLS/collector calls. Pool initialization and joined teardown fix the
-five repeated regression controls (234/234 calls); full-grid allocation
-revalidation remains required. See benchmarks/optimization_2026-11-06.md.
+The allocation sweep at 4059947b exposed late worker TLS/collector calls.
+After complete pool startup and joined teardown, the frozen RGB8 sweep passes
+468/468 configurations: all 1,872 Rust/C one-versus-ten-frame pairs add zero
+calls, with C encoder-byte/decoder-pixel checks. Timing remains a separate gate.
+See benchmarks/optimization_2026-11-06.md for sources, scope and heap evidence.
 
 Ordinary smoke (38/38), matrix (1488/1488), knobs (1404/1404), geometry (728/728),
 lossless (816/816), and expanded CPU profiles (1728/1728) pass their enumerated identity gates.

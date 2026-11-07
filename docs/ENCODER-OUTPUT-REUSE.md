@@ -70,3 +70,12 @@ The validator requires the exact test, one passed test, no failures/ignores, and
 recorded Heaptrack trace. An initial validator failed because a Heaptrack notice
 interleaved with libtest's status line; that attempt remains separately labeled.
 The corrected validator preserves all of the codec and test gates.
+
+
+The final RGB8 allocation sweep at codec 89a2227d validates all 468 frozen
+real-image configurations, both presets and one/four cores. All 1,872 paired
+Rust/C reusable encoder/decoder controls add zero calls across nine extra
+frames; each keeps the independent C byte/pixel checks. This covers the frozen
+RGB8 grid, not every codec option. The original owned `encode` still returns
+two owned vectors. See [the optimization record](../benchmarks/optimization_2026-11-06.md)
+for exact source/binary identities and current memory scope.
