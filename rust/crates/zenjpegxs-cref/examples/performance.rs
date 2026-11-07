@@ -318,17 +318,21 @@ fn main() {
                     },
                 );
             }
-            let input = input.clone();
-            let stream = stream.clone();
-            let mut encoder = None;
-            g.bench("Rust/owned-output", move |b| {
-                let e = encoder.get_or_insert_with(|| {
-                    let mut e = Encoder::new(cfg.clone()).unwrap();
-                    assert_eq!(e.encode(src(&input, w)).unwrap().data, &**stream);
-                    e
+            // The reuse-only protocol retains one Rust session per process,
+            // matching the original benchmark's session lifetime/count.
+            if std::env::var("XS_BENCH_REUSE_OUTPUT").as_deref() != Ok("only") {
+                let input = input.clone();
+                let stream = stream.clone();
+                let mut encoder = None;
+                g.bench("Rust/owned-output", move |b| {
+                    let e = encoder.get_or_insert_with(|| {
+                        let mut e = Encoder::new(cfg.clone()).unwrap();
+                        assert_eq!(e.encode(src(&input, w)).unwrap().data, &**stream);
+                        e
+                    });
+                    b.iter(|| e.encode(src(&input, w)).unwrap());
                 });
-                b.iter(|| e.encode(src(&input, w)).unwrap());
-            });
+            }
         });
         suite.group("decode", |g| {
             group(g);

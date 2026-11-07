@@ -9,6 +9,7 @@ import hashlib
 import json
 import math
 from pathlib import Path
+from performance_protocol import read_protocol
 
 p = argparse.ArgumentParser()
 p.add_argument("--before", type=Path, action="append", required=True)
@@ -37,7 +38,7 @@ def load(directory):
                 assert arm["summary"]["n"] == 30
                 arms[group["group_name"] + "/" + arm["name"]] = arm["summary"]["median"]
         cells[name] = dict(arms=arms, stream=hashes["stream.jxs"], unreliable=result["unreliable"])
-    return plan, cells
+    return {"cells": plan, "ownership_protocol": read_protocol(directory)}, cells
 
 
 before = [load(d) for d in a.before]

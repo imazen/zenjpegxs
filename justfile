@@ -137,6 +137,9 @@ performance-run binary inputs output:
 performance-reuse binary inputs output pilot="":
     TMPDIR="$HOME/tmp" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/run-performance.py '{{binary}}' '{{inputs}}' '{{output}}' --reuse-output {{pilot}} 2>&1 | tee '{{output}}.log'
 
+performance-reuse-only binary inputs output pilot="":
+    TMPDIR="$HOME/tmp" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/run-performance.py '{{binary}}' '{{inputs}}' '{{output}}' --reuse-output-only {{pilot}} 2>&1 | tee '{{output}}.log'
+
 performance-clippy:
     cd rust && TMPDIR="$HOME/tmp" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo clippy --release -p zenjpegxs-cref --example performance -- -D warnings 2>&1 | tee "$HOME/tmp/zenjpegxs-performance-clippy.log"
 

@@ -6,8 +6,12 @@ LEGACY = {"encode": {"C/reuse-output", "C/owned-output", "Rust/owned-output"},
 
 
 def arms(reuse):
-    return {group: names | ({"Rust/reuse-output"} if reuse and group == "encode" else set())
-            for group, names in LEGACY.items()}
+    result = {group: names.copy() for group, names in LEGACY.items()}
+    if reuse:
+        result["encode"].add("Rust/reuse-output")
+    if reuse == "only":
+        result["encode"].remove("Rust/owned-output")
+    return result
 
 
 def read_protocol(run):
@@ -15,6 +19,8 @@ def read_protocol(run):
     if not path.exists():
         return False
     record = json.loads(path.read_text())
+    if record == {"version": 7, "reusable_rust_encode_only": True}:
+        return "only"
     assert record == {"version": 6, "reusable_rust_encode": True}, record
     return True
 

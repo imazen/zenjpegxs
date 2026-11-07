@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Read artifact progress and verify the recorded driver and current child."""
 import argparse, csv, hashlib, json, pathlib
-from performance_protocol import read_protocol, verify
+from performance_protocol import arms, read_protocol, verify
 p=argparse.ArgumentParser();p.add_argument('run',type=pathlib.Path);p.add_argument('--verify-artifacts',action='store_true');p.add_argument('--verify-inputs',action='store_true');a=p.parse_args()
 x=json.load((a.run/'progress.json').open());print(json.dumps(x))
 pid=x['pid'];proc=pathlib.Path(f'/proc/{pid}')
@@ -46,7 +46,7 @@ if a.verify_artifacts:
   assert 'Verified inherited C worker affinity:' in log and 'panicked' not in log,name
  assert {p.parent.name for p in files}==expected
  assert all(v=={1,4} for v in budgets.values())
- print(json.dumps(dict(verified_configurations=len(plan),verified_hashes=len(plan)*2,rounds_per_arm=30,arms_per_configuration=6 if reuse else 5,cross_core_pairs=len(streams))))
+ print(json.dumps(dict(verified_configurations=len(plan),verified_hashes=len(plan)*2,rounds_per_arm=30,arms_per_configuration=sum(map(len,arms(reuse).values())),cross_core_pairs=len(streams))))
 
 if a.verify_inputs:
  root=a.run.parent
