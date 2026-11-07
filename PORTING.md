@@ -28,9 +28,11 @@ Whole-frame C colour-transform output stays LSB-aligned regardless of the MSB re
 port preserves that path-specific behavior. WGT entries are compacted over existing bands,
 whereas the internal global-band table contains holes.
 
-Encoder slices run in scoped workers over disjoint fixed output windows with persistent DWT contexts.
-Decoder unpacking runs over disjoint coefficient chunks, then independent components reconstruct
-in scoped workers; RCT components retain their coupled reconstruction order. WASI and no_std use one worker.
+Encoder slices run in a retained worker pool over disjoint fixed output windows with persistent DWT contexts.
+Decoder unpacking runs over disjoint coefficient chunks. Reconstruction divides output rows by slice,
+accounting for the IDWT delay of one row at V1 and three at V2. RCT components stay coupled within each
+job; independent components provide parallelism when there are fewer slices than components.
+Whole-frame colour transforms retain their serial path. WASI and no_std use one worker.
 The oracle is CMake Release/NDEBUG with JPEGXS_LTO=OFF. All 686 reference blobs match the pinned Git tree.
 No threshold or established expectation may be loosened.
 
@@ -53,7 +55,7 @@ not differential-gated.
 | Decoder/Codec/Idwt.c, DwtDecoder.c | idwt, kernels | Translated, including recalc |
 | Decoder/Codec/Mct.c, NltDec.c | mct, nlt, kernels | Translated |
 | Decoder/Codec/Decoder.c, DecHandle.c | decoder | Frame orchestration translated; API queues replaced with synchronous facade |
-| Decoder/Codec/DecThreadInit.c, DecThreadSlice.c, DecThreadFinal.c, DecThreads.c | decoder | Frame/slice ordering translated; scoped unpacking and component reconstruction implemented |
+| Decoder/Codec/DecThreadInit.c, DecThreadSlice.c, DecThreadFinal.c, DecThreads.c | decoder | Frame/slice ordering translated; retained unpacking and disjoint row reconstruction implemented |
 | Decoder/Codec/UnpackShared.c | unpack | Scalar unary path; C run placeholder does no decoding |
 | Encoder/Codec/EncHandle.c | encoder | Configuration, headers and slice allocation translated |
 | Encoder/Codec/WeightTable.c | weights, weight_tables | Exact initializers plus recalculation translated |

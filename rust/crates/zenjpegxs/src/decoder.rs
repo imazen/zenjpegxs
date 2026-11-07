@@ -1,4 +1,4 @@
-//! Decoder.c: two-phase slice unpacking and per-component reconstruction.
+//! Decoder.c: two-phase slice unpacking and independent row reconstruction.
 use crate::{
     error::{Error, Result},
     header::{self, HeaderConst, HeaderDynamic},
@@ -39,6 +39,21 @@ pub struct Decoder {
     layout: ImageLayout,
     rct_precinct: bool,
     scratch: Option<DecodeScratch>,
+}
+
+// Each reconstruction job owns complete, disjoint rows. Origins keep IDWT's
+// global row indices intact, including the delayed rows at slice boundaries.
+struct Output<'a> {
+    planes: PlanesMut<'a>,
+    first_y: [usize; 4],
+}
+impl<'a> Output<'a> {
+    fn new(planes: PlanesMut<'a>) -> Self {
+        Self {
+            planes,
+            first_y: [0; 4],
+        }
+    }
 }
 
 struct Coefficients {
@@ -326,7 +341,7 @@ impl Decoder {
         self.layout
     }
     /// Decode one frame into caller-owned strided planes.
-    pub fn decode(&mut self, bitstream: &[u8], mut output: PlanesMut<'_>) -> Result<DecodedInfo> {
+    pub fn decode(&mut self, bitstream: &[u8], output: PlanesMut<'_>) -> Result<DecodedInfo> {
         let pi = &self.pi;
         for c in 0..pi.comps_num as usize {
             output.check(c, pi.components[c].width, pi.components[c].height)?;
@@ -345,6 +360,7 @@ impl Decoder {
             Some(scratch) => scratch,
             None => DecodeScratch::new(pi)?,
         };
+        let mut output = Output::new(output);
         let result = self.decode_frame(bitstream, &mut r, &d, &mut output, &mut scratch);
         self.scratch = Some(scratch);
         result
@@ -354,7 +370,7 @@ impl Decoder {
         bitstream: &[u8],
         r: &mut BitReader<'_>,
         d: &HeaderDynamic,
-        output: &mut PlanesMut<'_>,
+        output: &mut Output<'_>,
         scratch: &mut DecodeScratch,
     ) -> Result<DecodedInfo> {
         let pi = &self.pi;
@@ -432,7 +448,12 @@ impl Decoder {
                 &mut unpack[..workers],
             )
         })?;
-        let contexts = if component_workers > 1 {
+        let parallel_slices = (self.header.cpih == 0 || self.rct_precinct)
+            && workers > 1
+            && workers >= component_workers;
+        let contexts = if parallel_slices {
+            workers
+        } else if component_workers > 1 {
             pi.comps_num as usize
         } else {
             1
@@ -454,6 +475,7 @@ impl Decoder {
                 &mut transforms[..contexts],
                 executor,
                 pool_threads,
+                parallel_slices,
             )?;
         }
         Ok(DecodedInfo {
@@ -470,12 +492,15 @@ impl Decoder {
         y: usize,
         input: &[i32],
         d: &HeaderDynamic,
-        output: &mut PlanesMut<'_>,
+        output: &mut Output<'_>,
     ) -> Result<()> {
         let w = self.pi.components[c].width as usize;
         if y >= self.pi.components[c].height as usize {
             return Err(Error::InvalidBitstream);
         }
+        let y = y
+            .checked_sub(output.first_y[c])
+            .ok_or(Error::InvalidBitstream)?;
         let depth = self.layout.bit_depth;
         let msb = self.config.msb_aligned && (self.header.cpih == 0 || self.rct_precinct);
         if d.tnlt == 0 {
@@ -486,12 +511,13 @@ impl Decoder {
             let offset = 1 << (d.bw - 1);
             let round = (1 << shift) >> 1;
             let max = (1 << depth) - 1;
-            match output {
+            match &mut output.planes {
                 PlanesMut::U8(p) => {
                     let (data, stride) = &mut p[c];
                     crate::kernels::scale_out_8(
                         input,
-                        &mut data[y * *stride..y * *stride + w],
+                        data.get_mut(y * *stride..y * *stride + w)
+                            .ok_or(Error::InvalidBitstream)?,
                         offset,
                         round,
                         shift,
@@ -502,7 +528,8 @@ impl Decoder {
                     let (data, stride) = &mut p[c];
                     crate::kernels::scale_out_16(
                         input,
-                        &mut data[y * *stride..y * *stride + w],
+                        data.get_mut(y * *stride..y * *stride + w)
+                            .ok_or(Error::InvalidBitstream)?,
                         offset,
                         round,
                         shift,
@@ -513,19 +540,24 @@ impl Decoder {
             }
             return Ok(());
         }
-        match output {
+        match &mut output.planes {
             PlanesMut::U8(p) => {
                 let (data, stride) = &mut p[c];
+                let row = data
+                    .get_mut(y * *stride..y * *stride + w)
+                    .ok_or(Error::InvalidBitstream)?;
                 for x in 0..w {
-                    data[y * *stride + x] =
-                        crate::nlt::sample(input[x], self.layout.bit_depth, d)? as u8;
+                    row[x] = crate::nlt::sample(input[x], self.layout.bit_depth, d)? as u8;
                 }
             }
             PlanesMut::U16(p) => {
                 let (data, stride) = &mut p[c];
+                let row = data
+                    .get_mut(y * *stride..y * *stride + w)
+                    .ok_or(Error::InvalidBitstream)?;
                 for x in 0..w {
                     let v = crate::nlt::sample(input[x], self.layout.bit_depth, d)?;
-                    data[y * *stride + x] = v
+                    row[x] = v
                         << if self.config.msb_aligned
                             && (self.header.cpih == 0 || self.rct_precinct)
                         {
@@ -546,7 +578,7 @@ impl Decoder {
         c: usize,
         slot: usize,
         idx: usize,
-        output: &mut PlanesMut<'_>,
+        output: &mut Output<'_>,
     ) -> Result<()> {
         let pi = &self.pi;
         let comp = &pi.components[c];
@@ -579,7 +611,7 @@ impl Decoder {
         d: &HeaderDynamic,
         buffers: &mut TransformBuffers,
         idx: usize,
-        output: &mut PlanesMut<'_>,
+        output: &mut Output<'_>,
     ) -> Result<()> {
         let pi = &self.pi;
         let mut c = 0;
@@ -610,16 +642,44 @@ impl Decoder {
         &self,
         coeff: &Coefficients,
         d: &HeaderDynamic,
-        output: &mut PlanesMut<'_>,
+        output: &mut Output<'_>,
         states: &mut [Reconstruction],
         executor: &mut crate::execution::Workers,
         threads: usize,
+        parallel_slices: bool,
     ) -> Result<()> {
+        #[cfg(feature = "std")]
+        if parallel_slices {
+            return executor.run(threads, Error::InvalidBitstream, || {
+                match &mut output.planes {
+                    PlanesMut::U8(planes) => self.slice_jobs(
+                        coeff,
+                        d,
+                        0,
+                        self.pi.slice_num as usize,
+                        core::mem::take(planes),
+                        [0; 4],
+                        states,
+                        byte_output,
+                    ),
+                    PlanesMut::U16(planes) => self.slice_jobs(
+                        coeff,
+                        d,
+                        0,
+                        self.pi.slice_num as usize,
+                        core::mem::take(planes),
+                        [0; 4],
+                        states,
+                        word_output,
+                    ),
+                }
+            });
+        }
         #[cfg(feature = "std")]
         if !self.rct_precinct && threads > 1 {
             return executor.run(threads, Error::InvalidBitstream, || {
                 let count = self.pi.comps_num as usize;
-                match output {
+                match &mut output.planes {
                     PlanesMut::U8(planes) => {
                         self.component_jobs(coeff, d, 0, &mut planes[..count], states, byte_output)
                     }
@@ -630,11 +690,29 @@ impl Decoder {
             });
         }
         #[cfg(not(feature = "std"))]
-        let _ = (executor, threads);
+        let _ = (executor, threads, parallel_slices);
+        self.slices_range(
+            coeff,
+            d,
+            0,
+            self.pi.slice_num as usize,
+            output,
+            &mut states[0],
+        )
+    }
+    fn slices_range(
+        &self,
+        coeff: &Coefficients,
+        d: &HeaderDynamic,
+        first_slice: usize,
+        end_slice: usize,
+        output: &mut Output<'_>,
+        state: &mut Reconstruction,
+    ) -> Result<()> {
         let pi = &self.pi;
         // C worker context and final overlap context have distinct, persistent buffers.
-        let Reconstruction { inside, overlap } = &mut states[0];
-        for slice in 0..pi.slice_num as usize {
+        let Reconstruction { inside, overlap } = state;
+        for slice in first_slice..end_slice {
             let first = slice * pi.precincts_per_slice as usize;
             let count =
                 (pi.precincts_line_num as usize - first).min(pi.precincts_per_slice as usize);
@@ -678,6 +756,60 @@ impl Decoder {
         }
         Ok(())
     }
+    // V1 emits one delayed row; V2 emits three. Split at the first row
+    // actually emitted by the next slice, rather than its coefficient boundary.
+    #[cfg(feature = "std")]
+    fn slice_output_start(&self, c: usize, slice: usize) -> usize {
+        let comp = &self.pi.components[c];
+        let lag = (1usize << comp.decom_v) - 1;
+        (slice * self.pi.precincts_per_slice as usize * comp.precinct_height as usize)
+            .saturating_sub(lag)
+    }
+    #[cfg(feature = "std")]
+    fn slice_jobs<T: Send + 'static>(
+        &self,
+        coeff: &Coefficients,
+        d: &HeaderDynamic,
+        first: usize,
+        end: usize,
+        mut planes: [(&mut [T], usize); 4],
+        origins: [usize; 4],
+        states: &mut [Reconstruction],
+        make: PlaneFactory<T>,
+    ) -> Result<()> {
+        if states.len() == 1 {
+            let mut output = make(planes);
+            output.first_y = origins;
+            return self.slices_range(coeff, d, first, end, &mut output, &mut states[0]);
+        }
+        let mid_states = states.len() / 2;
+        let mid = first + (end - first) * mid_states / states.len();
+        let mut left = core::array::from_fn(|_| (&mut [][..], 0));
+        let mut right = core::array::from_fn(|_| (&mut [][..], 0));
+        let mut right_origins = origins;
+        for c in 0..self.pi.comps_num as usize {
+            let y = self.slice_output_start(c, mid);
+            let (data, stride) = core::mem::take(&mut planes[c]);
+            let at = y
+                .checked_sub(origins[c])
+                .and_then(|rows| rows.checked_mul(stride))
+                .ok_or(Error::InvalidBitstream)?;
+            if at > data.len() {
+                return Err(Error::InvalidBitstream);
+            }
+            let (a, b) = data.split_at_mut(at);
+            left[c] = (a, stride);
+            right[c] = (b, stride);
+            right_origins[c] = y;
+        }
+        let (left_states, right_states) = states.split_at_mut(mid_states);
+        let (a, b) = crate::execution::join(
+            || self.slice_jobs(coeff, d, first, mid, left, origins, left_states, make),
+            || self.slice_jobs(coeff, d, mid, end, right, right_origins, right_states, make),
+        );
+        a?;
+        b
+    }
     #[cfg(feature = "std")]
     fn component_jobs<T: Send + 'static>(
         &self,
@@ -709,7 +841,7 @@ impl Decoder {
         coeff: &Coefficients,
         d: &HeaderDynamic,
         c: usize,
-        output: &mut PlanesMut<'_>,
+        output: &mut Output<'_>,
         state: &mut Reconstruction,
     ) -> Result<()> {
         let pi = &self.pi;
@@ -717,7 +849,7 @@ impl Decoder {
         let emit = |buffers: &mut TransformBuffers,
                     slot: usize,
                     idx: usize,
-                    output: &mut PlanesMut<'_>|
+                    output: &mut Output<'_>|
          -> Result<()> {
             self.transform_component(coeff, d, buffers, c, slot, idx, output)
         };
@@ -754,7 +886,7 @@ impl Decoder {
         &self,
         coeff: &Coefficients,
         d: &HeaderDynamic,
-        output: &mut PlanesMut<'_>,
+        output: &mut Output<'_>,
         buffers: &mut TransformBuffers,
         planes: &mut [Vec<i32>; 4],
     ) -> Result<()> {
@@ -831,15 +963,15 @@ impl Decoder {
 }
 
 #[cfg(feature = "std")]
-type PlaneFactory<T> = for<'a> fn([(&'a mut [T], usize); 4]) -> PlanesMut<'a>;
+type PlaneFactory<T> = for<'a> fn([(&'a mut [T], usize); 4]) -> Output<'a>;
 
 #[cfg(feature = "std")]
-fn byte_output<'a>(planes: [(&'a mut [u8], usize); 4]) -> PlanesMut<'a> {
-    PlanesMut::U8(planes)
+fn byte_output<'a>(planes: [(&'a mut [u8], usize); 4]) -> Output<'a> {
+    Output::new(PlanesMut::U8(planes))
 }
 #[cfg(feature = "std")]
-fn word_output<'a>(planes: [(&'a mut [u16], usize); 4]) -> PlanesMut<'a> {
-    PlanesMut::U16(planes)
+fn word_output<'a>(planes: [(&'a mut [u16], usize); 4]) -> Output<'a> {
+    Output::new(PlanesMut::U16(planes))
 }
 
 // Divide contiguous slice ranges and entropy states without allocating jobs.

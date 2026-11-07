@@ -549,3 +549,24 @@ run-heavy: done rc=0 1s | peak-RSS 0.10GiB | min-avail 48077MiB | peak-load 0.17
 run-heavy: done rc=0 1s | peak-RSS 0.10GiB | min-avail 47999MiB | peak-load 0.17
 run-heavy: done rc=0 25s | peak-RSS 0.17GiB | min-avail 47895MiB | peak-load 0.61
 ```
+
+
+## Decoder row ownership (2026-11-07)
+
+RCT reconstruction previously used one reconstruction context even when entropy
+unpacking used four workers. Reconstruction now partitions contiguous slice
+ranges and all their output planes over the retained pool, with no job vector.
+The split follows the actual emitted rows: V1 delays one row and V2 delays three.
+Each job retains separate in-slice and boundary-recalculation buffers; global
+IDWT indices and C's non-synchronized overlap order remain intact. Independent
+components remain the fallback when a frame has fewer slices than components.
+Whole-frame colour transforms retain their existing serial reconstruction.
+
+The new regression checks 864 depth/proxy/MSB/slice configurations against C,
+including changed/repeated frames and strided planes without final-row padding.
+All six native identity suites, the 200-stream special gate and the three bounded
+corruption suites pass unchanged. Native validation: 43 seconds, peak RSS
+0.32 GiB, minimum available 24,065 MiB, peak load 4.20 (`run-heavy`, 12 GiB cap,
+four build jobs). Log on i270:
+`~/tmp/zenjpegxs-parallel-native-gates-20261107.log`.
+Latency, allocation and ARM/runtime refresh for this change are separate gates.

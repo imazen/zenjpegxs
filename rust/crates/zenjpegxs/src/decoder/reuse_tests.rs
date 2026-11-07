@@ -8,11 +8,22 @@ fn encode(encoder: &mut Encoder, seed: u32) -> Vec<u8> {
 }
 
 fn decode(decoder: &mut Decoder, stream: &[u8]) -> Result<[Vec<u8>; 4]> {
+    decode_rows(decoder, stream, false)
+}
+
+fn decode_rows(decoder: &mut Decoder, stream: &[u8], tight_last_row: bool) -> Result<[Vec<u8>; 4]> {
     let layout = decoder.layout();
     let strides = layout.planes.map(|p| p.width as usize + 7);
+    let lengths: [usize; 4] = core::array::from_fn(|c| {
+        let plane = layout.planes[c];
+        if tight_last_row && plane.height != 0 {
+            (plane.height as usize - 1) * strides[c] + plane.width as usize
+        } else {
+            plane.height as usize * strides[c]
+        }
+    });
     if layout.bit_depth <= 8 {
-        let mut pixels: [Vec<u8>; 4] =
-            core::array::from_fn(|c| vec![0xa5; strides[c] * layout.planes[c].height as usize]);
+        let mut pixels: [Vec<u8>; 4] = core::array::from_fn(|c| vec![0xa5; lengths[c]]);
         let [a, b, c, d] = pixels.each_mut().map(Vec::as_mut_slice);
         decoder.decode(
             stream,
@@ -25,8 +36,7 @@ fn decode(decoder: &mut Decoder, stream: &[u8]) -> Result<[Vec<u8>; 4]> {
         )?;
         Ok(pixels)
     } else {
-        let mut pixels: [Vec<u16>; 4] =
-            core::array::from_fn(|c| vec![0xa5a5; strides[c] * layout.planes[c].height as usize]);
+        let mut pixels: [Vec<u16>; 4] = core::array::from_fn(|c| vec![0xa5a5; lengths[c]]);
         let [a, b, c, d] = pixels.each_mut().map(Vec::as_mut_slice);
         decoder.decode(
             stream,
@@ -139,4 +149,72 @@ fn changed_repeated_and_failed_frames_match_c_with_reused_decoder() {
             }
         }
     }
+}
+
+#[test]
+fn parallel_slice_rows_match_c_at_delayed_boundaries() {
+    let mut cases = 0;
+    for height in [8, 9, 16, 17, 33, 65] {
+        for decom_v in 0..=2 {
+            for slice_precincts in [1, 2, 4] {
+                for depth in [8, 12] {
+                    for rct in [false, true] {
+                        let mut encoder = Encoder::new(EncoderConfig {
+                            width: 128,
+                            height,
+                            bit_depth: depth,
+                            bpp_numerator: 16,
+                            decom_v,
+                            slice_height: slice_precincts << decom_v,
+                            format: ColourFormat::Rgb,
+                            color_transform: rct,
+                            threads: 1,
+                            ..Default::default()
+                        })
+                        .unwrap();
+                        let first = encode(&mut encoder, 17);
+                        let changed = encode(&mut encoder, 307);
+                        for proxy_id in 0..=decom_v {
+                            let proxy = [ProxyMode::Full, ProxyMode::Half, ProxyMode::Quarter]
+                                [proxy_id as usize];
+                            for msb in [false, true] {
+                                let mut decoder = Decoder::new(
+                                    &first,
+                                    DecoderConfig {
+                                        proxy,
+                                        threads: 4,
+                                        msb_aligned: msb,
+                                    },
+                                )
+                                .unwrap();
+                                for stream in [&first, &changed, &first] {
+                                    let expected = zenjpegxs_cref::decode(
+                                        stream,
+                                        1,
+                                        false,
+                                        proxy_id as u32,
+                                        msb,
+                                        7,
+                                    )
+                                    .unwrap();
+                                    // Leave no last-row padding: splitting row spans must never
+                                    // require a full height*stride allocation from the caller.
+                                    let actual = decode_rows(&mut decoder, stream, true).unwrap();
+                                    for c in 0..expected.count {
+                                        assert_eq!(
+                                            actual[c],
+                                            expected.planes[c][..actual[c].len()],
+                                            "h={height} v={decom_v} slice={slice_precincts} depth={depth} rct={rct} proxy={proxy_id} msb={msb} plane={c}"
+                                        );
+                                    }
+                                }
+                                cases += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(cases, 864);
 }
