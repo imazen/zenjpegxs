@@ -794,3 +794,11 @@ run-heavy: done rc=0 26s | peak-RSS 0.41GiB | min-avail 26478MiB | peak-load 1.3
 run-heavy: done rc=0 101s | peak-RSS 0.23GiB | min-avail 26502MiB | peak-load 2.10
 run-heavy: done rc=0 137s | peak-RSS 0.23GiB | min-avail 26493MiB | peak-load 2.06
 ```
+
+
+The first current profiler refresh stopped before its first recording because
+a FIFO scratch name reused the case basename from an older output directory.
+`profile-performance.py` now scopes those control paths by the resolved output
+case path's SHA-256. Original controls and the failed attempt remain intact;
+fresh recordings use `direct-final-profile-v2/`. No counter, frame count, parity
+check or timing window changed. Existing recordings remain immutable.

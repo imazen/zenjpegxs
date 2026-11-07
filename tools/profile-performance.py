@@ -43,7 +43,7 @@ elif a.arm.endswith('decode'):
     assert fixture.stat().st_size == 3 * int(row['width']) * int(row['height'])
 command = args
 if a.tool in ['stat', 'cpu', 'memory']:
-    scratch = pathlib.Path(os.environ['TMPDIR']) / 'zenjpegxs-profiler-control' / d.name
+    scratch = pathlib.Path(os.environ['TMPDIR']) / 'zenjpegxs-profiler-control' / hashlib.sha256(str(d.resolve()).encode()).hexdigest() / d.name
     scratch.mkdir(parents=True)
     control = scratch / 'control'
     ack = scratch / 'ack'
