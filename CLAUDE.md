@@ -18,6 +18,12 @@ calls, with C encoder-byte/decoder-pixel checks. The separate 468-cell timing
 and input/artifact audit passes: Rust/C mean-based time ratios are 0.859 encode
 and 1.463 decode. One-core large-image encoding and most decoding still favor C.
 See benchmarks/optimization_2026-11-06.md for sources, scope and heap evidence.
+Those 468-cell results predate the decoder inner-loop changes at bebb7e3c.
+The newer same-directory, three-launch comparison covers four photo cells only:
+Rust decode improves 1.201–1.746 times; C single-core controls vary substantially.
+The four-cell allocation refresh adds zero calls across all 16 Rust/C pairs.
+See benchmarks/inner_loops_2026-11-07.md; do not combine these cohorts or treat
+the newer pilot as a full-grid refresh.
 
 Ordinary smoke (38/38), matrix (1488/1488), knobs (1404/1404), geometry (728/728),
 lossless (816/816), and expanded CPU profiles (1728/1728) pass their enumerated identity gates.

@@ -21,6 +21,7 @@
 
 - Decode bitplanes with 32-group active masks and direct full-group stores, retaining partial/corrupt-stream semantics (7b577b28).
 - Convert output pixels in sixteen-pixel i32 blocks with exact rounding bounds and retained wide/tail behavior (ad68c8b8).
+- Specialize horizontal inverse wavelets by coefficient type, with checked row blocks and vector carry between blocks (bebb7e3c).
 
 - Bound per-precinct encoder working storage and keep coefficient/prediction buffers contiguous (1ce43adf, ed5c8894).
 - Cache exact rate-control line costs and use grouped bit-plane transposes, SIMD deadzone quantizers, and checked inverse-wavelet block loads (2f507b69, 74d4fc25, 0c53f09c, f4f3589e, 4059947b).

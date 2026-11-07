@@ -20,6 +20,8 @@ The [2026-11-06 RGB8 measurements](benchmarks/performance_2026-11-06.md) record 
 The [optimized RGB8 comparison](benchmarks/performance_2026-11-07.md) records
 allocation parity, faster aggregate encoding and the remaining decoder timing gap.
 The [CPU, allocation and causal profiles](benchmarks/profiling_2026-11-06.md) identify targets for optimization.
+The [decoder inner-loop update](benchmarks/inner_loops_2026-11-07.md) records C-style
+bitplane, scaling and inverse-wavelet loops, with a four-configuration timing refresh.
 Use [`Encoder::encode_into`](docs/ENCODER-OUTPUT-REUSE.md) to reuse encoded bytes
 and packet storage across frames.
 

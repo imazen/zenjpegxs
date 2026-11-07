@@ -129,7 +129,7 @@ median ratios are 1.169/1.156 for RCT and 1.037/1.034 for independent RGB.
 One unrelated Rust encoder arm moves 0.767; repeated final controls investigate
 that observation instead of treating the first pilot as a stable speed estimate.
 
-## Repeated four-cell controls
+## Initial repeated four-cell controls
 
 Three complete launches of the preserved f71e36fb binary and three of the
 typed-loop 1efeeb2f binary use protocol 7, the same four photo configurations,
@@ -160,3 +160,136 @@ controls are 1.1–2.2% slower in these launches despite unchanged encoder sourc
 Details: `compare-final-repeats.json`, `pilot-before-{1,2,3}` and
 `pilot-idwt-{1,2,3}` under the raw run directory above. These descriptive
 controls do not provide population confidence intervals.
+
+## Final comparison built in the same directory
+
+The final control rebuilds both versions in the same source-only directory on
+r5900xt, removing the earlier build-directory difference. Source revisions are
+`8c484bfc9d30188269d82684e57f65a6dad2c21c` before and
+`bebb7e3cb6e1d498dbf84883533ca72a437d81eb` after. Only `kernels.rs` and
+`unpack.rs` differ in their Rust trees. The helper verifies both source archives,
+restores the candidate sources after the baseline build, and refuses a real
+checkout. Both its successful build and the refusal control passed.
+
+Executables have SHA-256:
+
+- Before: `ad2117351d1baa13cb4775ad7e92a9911e7ea31ded6f81b01dff0b6efb7344f2`.
+- After: `1efeeb2f8125bc7901dd18951640e67b9472bc072c521c7f3722e28513ec1552`.
+
+The candidate reproduces the earlier typed-wavelet executable exactly. Both
+C archives remain unchanged between these builds: `libSvtJpegxs.a` is
+`86d68021dcc11fd2c836379cc792d974e31eacccc66e0b5c7d4207e1e625f218`;
+`libxsbridge.a` is
+`cdf5f83f6828f3e5a2909dbe0829447be2c50701587e69cbe741212372834907`.
+Rust 1.99.1 / LLVM 23.1.1 uses thin LTO, one codegen unit, line tables, no
+`target-cpu=native`, and no Coz instrumentation. C uses GCC 15.2.0 and the
+Release settings above. The archive contains the build metadata and flags.
+
+Three launches per version each run 30 interleaved rounds per arm. All four
+configurations use photo 1003, 1024×768 RGB8, 4 bpp. Stream hashes agree and all
+global reliability/completeness checks pass. Times are geometric means of the
+three run medians; ratios are before/after. This cohort supersedes the initial
+cohort for this comparison; the two cohorts are not combined.
+
+| Preset | Cores | Rust decode before ms | After ms | Decode speed ratio | C decode control | Rust encode control |
+|---|---:|---:|---:|---:|---:|---:|
+| RCT | 1 | 8.570 | 7.135 | 1.201 | 0.753 | 0.998 |
+| RCT | 4 | 3.555 | 2.270 | 1.566 | 1.024 | 1.000 |
+| Independent RGB | 1 | 9.350 | 7.016 | 1.333 | 0.763 | 0.985 |
+| Independent RGB | 4 | 3.362 | 1.926 | 1.746 | 1.049 | 1.152 |
+
+The single-core C controls still move substantially despite unchanged archives.
+The Rust improvement is measured on these four configurations; it does not
+establish a full-corpus result, a causal confidence interval or a new Rust/C
+aggregate ratio. The earlier 468-cell measurements use an older codec revision
+and have not been rerun for these loops. All launch results remain archived as
+`pilot-samepath-{before,after}-{1,2,3}` and `compare-samepath-repeats.json`.
+Each launch records 0.17 GiB peak RSS. Example candidate launch:
+
+```text
+run-heavy: done rc=0 21s | peak-RSS 0.17GiB | min-avail 48477MiB | peak-load 0.83
+```
+
+The matched 300-frame, one-core RCT counter window, with C pixel parity and
+100% counter runtime, records:
+
+| Counter | Same-directory baseline | Final candidate |
+|---|---:|---:|
+| Instructions | 31,149,556,454 | 20,506,415,819 |
+| Branches | 4,629,982,067 | 2,763,865,232 |
+| Branch misses | 42,541,486 | 42,916,526 |
+| User cycles | 9,719,665,056 | 6,303,495,849 |
+
+Branch misses do not decrease. These counters explain work in that window;
+they are not wall-clock benchmark ratios. The final 16/16 CPU/stall/IBS profile
+refresh passes parity. Decoder self-cycle shares include inlined GCLI/VLC work
+in `unpack_jobs` 36.95%, bitplane unpacking 22.27%, the two horizontal wavelet
+types 9.17%/7.65%, output scaling 2.91% and `memmove` 2.77%. Historical shares
+were 11.27% scaling and 13.15% `memmove`; shares have different denominators
+and cannot be interpreted as percentage-point speed gains. GCLI/VLC is now the
+largest sampled decoder hotspot. `unpack_jobs` does not mean scheduling time.
+
+The final allocation pilot passes 4/4 configurations and all 16 one-versus-ten
+frame pairs add zero calls, covering reusable Rust/C encode/decode with C byte
+and pixel parity. This refresh covers the four photo configurations, not the
+historical 468-cell allocation sweep.
+
+```text
+run-heavy: done rc=0 11s | peak-RSS 0.10GiB | min-avail 48369MiB | peak-load 0.51
+```
+
+## Final portability and correctness refresh
+
+All six unchanged identity suites listed above pass on x86 and native ARM,
+along with the 15 kernel tests, 200 special streams, 864 row-boundary cells,
+1,154 reuse cells plus 26 tall cases, worker lifecycle checks and all three
+bounded corruption gates. The native ARM source is the final `bebb7e3c` codec;
+686/686 reference blobs match their immutable tree. Native ARM resource result:
+
+```text
+run-heavy: done rc=0 287s | peak-RSS 0.70GiB | min-avail 26436MiB | peak-load 9.25
+```
+
+WASI scalar and SIMD each pass 38/38 fixtures. SDE 10.13.1 passes all 15 kernel
+tests across 16 dispatch permutations, matrix 1,488/1,488 with 192 agreeing
+rejections, and knobs 1,404/1,404 with 36 agreeing rejections. Runtime progress
+is complete 8/8. Emulation is not native AVX-512 hardware measurement.
+
+```text
+run-heavy: done rc=0 110s | peak-RSS 0.23GiB | min-avail 48126MiB | peak-load 2.68
+run-heavy: done rc=0 137s | peak-RSS 0.23GiB | min-avail 48090MiB | peak-load 2.93
+```
+
+The no_std clippy check, std library target checks for WASM/WASI/ARM64/ARMv7/i686,
+and Rust 1.89 std/no_std library checks pass. Windows/macOS execution and native
+AVX-512 hardware remain unmeasured. No expectations were relaxed. The ISO
+edition 3 conformance archive remains queued for later testing.
+
+Sudo-created perf recordings originally prevented unprivileged analysis. The
+profiling helper now restores caller ownership after recording. A fresh control
+records successfully and produces a nonempty unprivileged report; all eight
+current CPU/IBS recordings have successful `analysis-owned.txt` reports. Failed
+attempts remain in the archive. The archive's copied recordings also needed read
+permissions before hashing; their contents were unchanged.
+
+## Preserved evidence
+
+The canonical archive is
+`tower:/mnt/user/coefficient/output/zenjpegxs/inner-loops-2026-11-07/`
+(NFS view `/mnt/tower/output/zenjpegxs/inner-loops-2026-11-07/`). It contains
+1,838 files / 630,582,831 bytes: immutable source archives and executables,
+both C libraries, all timing launches, counters, CPU/IBS recordings, allocation
+results, disassembly, runtime binaries, ARM evidence, commands and logs. Inputs
+for the timing pilot remain in the frozen `performance-2026-11-06/inputs` sibling.
+The earlier `optimization-2026-11-06` archive remains separate.
+
+`SHA256SUMS` has SHA-256
+`f804c42a5d874303c118464f61fe8329da315d708610ad22cb40dbd160909f9f`.
+The archive index and progress agree on completion; its manifest digest,
+file count and byte total were rechecked. Three seeded random samples, both
+timing binaries, both C libraries and all three native ARM executables were
+rehashed successfully. Failed archive attempts are retained. The successful seal:
+
+```text
+run-heavy: done rc=0 9s | peak-RSS 0.05GiB | min-avail 48647MiB | peak-load 0.56
+```
