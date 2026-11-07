@@ -679,6 +679,7 @@ impl Encoder {
                     coefficients,
                 )?;
             }
+            precinct.prepare_costs(&self.pi, &self.config);
         }
         let ps = &mut precincts[..count];
         resize(budgets, count)?;

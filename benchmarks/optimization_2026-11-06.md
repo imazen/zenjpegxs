@@ -228,10 +228,11 @@ workspace tests and special streams pass with this encoder change. Resource log:
 run-heavy: done rc=0 22s | peak-RSS 0.40GiB | min-avail 25691MiB | peak-load 1.24
 ```
 
-The tested [output-reuse proposal](../docs/ENCODER-OUTPUT-REUSE.md) factors a
-private helper used by the existing public encoder. Its one-versus-ten-frame
+The tested [output-reuse method](../docs/ENCODER-OUTPUT-REUSE.md) factors a
+shared helper used by the existing encoder. Its one-versus-ten-frame
 allocation controls add zero calls on both presets and core budgets, including
-changed input. Public exposure is pending explicit API approval; this result
+changed input. Public exposure was subsequently approved and merged through
+[API-review PR 1](https://github.com/imazen/zenjpegxs/pull/1); this result
 does not establish low cold allocation or a real-image wall-clock improvement.
 
 ## Component-major LowCpu frame
@@ -279,8 +280,8 @@ Same-photo owned-output process controls:
 
 The measured initialization-inclusive totals are now below the corresponding C
 owned-output controls (297, 342, 816 and 816 calls for one loop frame). The
-returned packet vector remains the explicit extra ownership cost pending the
-approved public reusable-output method. These four controls do not establish
+returned packet vector is the explicit extra ownership cost of `encode`; the
+approved `encode_into` method retains it. These four controls do not establish
 construction bounds for every slice geometry or mode.
 
 The 1,404/1,404 entropy/rate-control gate, the 1,154 reused-output configuration
@@ -303,4 +304,63 @@ their process tree; these are not per-codec memory measurements):
 run-heavy: done rc=0 23s | peak-RSS 0.39GiB | min-avail 26685MiB | peak-load 1.28
 run-heavy: done rc=0 24s | peak-RSS 0.17GiB | min-avail 47739MiB | peak-load 1.72
 run-heavy: done rc=0 23s | peak-RSS 0.17GiB | min-avail 47896MiB | peak-load 1.83
+```
+
+## Grouped packing and exact rate-control tables
+
+The approved reusable output API is public through PR 1. The optional six-arm
+protocol adds actual `Rust/reuse-output` encoder timing beside both owned-output
+controls and C reuse. The historical five-arm protocol remains unchanged. Its
+new artifact validator checks exact arm membership, thirty rounds, stream
+hashes and cross-core byte identity. Two local i270 probes were refused by
+zenbench's hybrid CPU placement gate before timing; their failed artifacts
+remain under `/mnt/v/output/zenjpegxs/optimization-2026-11-07-i270/` on i270.
+Thread affinity alone did not establish the hard CPU boundary zenbench requires.
+No unrestricted-placement override was used. Successful measurements below
+use the original r5900xt host and its homogeneous CPU topology.
+
+Coefficient packing now transposes four sign-magnitude coefficients into
+bitplanes and appends groups through the existing 32-bit accumulator. Tail
+coefficients are zero padded. Rate control derives exact costs for all sixteen
+truncation levels from GCLI and weighted significance histograms, once per
+precinct line. Deadzone full-sign counts also use a coefficient histogram;
+uniform full-sign counting retains its exact quantizer calculation. The
+original two-entry cache traversal and cache-hit behavior remain intact.
+
+For photo 1003, 1024×768, 4 bpp, LowLatency/RCT, one core, `perf stat` records
+these measured work windows of 300 reused-output frames:
+
+| Implementation stage | Instructions | Cycles | Branch misses |
+|---|---:|---:|---:|
+| Before grouped packing | 90,027,111,780 | 21,377,036,733 | 142,687,949 |
+| Grouped packing | 79,066,731,504 | 19,350,497,384 | 117,109,838 |
+| Plus rate-control histograms | 62,421,957,480 | 15,766,210,147 | 94,937,493 |
+
+All windows check C bytes before and after; no product timers were added.
+These counters describe one preset and image, not the representative subset.
+The four-cell zenbench pilot compares two before launches with one histogram
+candidate launch. Encoder reused-output before/after median ratios are
+1.353/1.641 for LowLatency and 1.398/1.250 for LowCpu on one/four cores. C reuse
+controls moved 1.247/0.991 and 1.033/1.014 respectively. These remain pilots:
+small changes and their attribution require repeated/representative evidence.
+Grouped packing alone had a mixed repeated pilot, including a 0.870 ratio for
+LowLatency four-core reuse; the combined candidate is therefore assessed as a
+whole, and that intermediate result is retained rather than reported as a
+uniform speedup.
+
+Artifacts: `pilot-reuse-before-{1,2}`, `pilot-pack-planes-{1,2}`,
+`pilot-rc-histogram-1`, their `compare-*.json` records, and
+`1003-1024x768-b4-p0-t1-rust-encode-reused-stat-{pack-before,pack-after,rc-histogram}`
+under the optimization archive on r5900xt/tower. Source stages are d270c1c1,
+57ad6e41 and 243145f4; each command record includes the measured ELF hash.
+Workspace tests, special streams and 1,404/1,404 entropy/rate-control cells pass
+with both algorithm changes. Resource trailers:
+
+```text
+run-heavy: done rc=0 24s | peak-RSS 0.40GiB | min-avail 26078MiB | peak-load 1.29
+run-heavy: done rc=0 26s | peak-RSS 0.40GiB | min-avail 26395MiB | peak-load 0.85
+run-heavy: done rc=0 24s | peak-RSS 0.17GiB | min-avail 47886MiB | peak-load 0.97
+run-heavy: done rc=0 5s | peak-RSS 0.03GiB | min-avail 48077MiB | peak-load 1.04
+run-heavy: done rc=0 5s | peak-RSS 0.03GiB | min-avail 48079MiB | peak-load 0.76
+run-heavy: done rc=0 3s | peak-RSS 0.03GiB | min-avail 48067MiB | peak-load 0.71
 ```

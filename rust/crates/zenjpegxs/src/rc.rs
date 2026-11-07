@@ -14,6 +14,55 @@ pub(crate) struct Line {
     pub coeff: core::ops::Range<usize>,
     pub gcli: core::ops::Range<usize>,
     pub sig: core::ops::Range<usize>,
+    costs: LineCosts,
+}
+/// Immutable per-line costs for every truncation level. Binary-search probes
+/// keep their original cache traversal but no longer scan the GCLI rows again.
+#[derive(Default)]
+struct LineCosts {
+    planes: [u32; 16],
+    nonzero: [u16; 16],
+    removed: [u16; 16],
+    signs: [u16; 16],
+}
+impl LineCosts {
+    fn prepare(&mut self, coeff: &[u16], gcli: &[u8], sig: &[u8], cfg: &EncoderConfig) {
+        let mut histogram = [0u32; 16];
+        for &g in gcli {
+            histogram[g as usize] += 1;
+        }
+        self.planes[15] = 0;
+        self.nonzero[15] = 0;
+        let mut nonzero = 0;
+        for t in (0..15).rev() {
+            nonzero += histogram[t + 1];
+            self.nonzero[t] = nonzero as u16;
+            self.planes[t] = self.planes[t + 1] + nonzero;
+        }
+        if cfg.significance {
+            histogram.fill(0);
+            for (s, &max) in sig.iter().enumerate() {
+                // The final significance group may contain fewer than eight GCLIs.
+                histogram[max as usize] += (gcli.len() - s * 8).min(8) as u32;
+            }
+            let mut removed = 0;
+            for (t, &count) in histogram.iter().enumerate() {
+                removed += count;
+                self.removed[t] = removed as u16;
+            }
+        }
+        if cfg.signs == SignHandling::Full && cfg.quantization == QuantType::Deadzone {
+            histogram.fill(0);
+            for &v in coeff {
+                histogram[(16 - (v & 0x7fff).leading_zeros()) as usize] += 1;
+            }
+            let mut remaining = coeff.len() as u32;
+            for (t, &count) in histogram.iter().enumerate() {
+                remaining -= count;
+                self.signs[t] = remaining as u16;
+            }
+        }
+    }
 }
 pub(crate) struct LineData<'a> {
     pub coeff: &'a [u16],
@@ -151,6 +200,22 @@ impl Precinct {
     pub(crate) fn component_mut(&mut self, c: usize) -> &mut [u16] {
         &mut self.coeff[self.components[c].clone()]
     }
+    pub(crate) fn prepare_costs(&mut self, pi: &Pi, cfg: &EncoderConfig) {
+        for c in 0..pi.comps_num as usize {
+            for b in 0..pi.components[c].bands_num as usize {
+                for line in
+                    &mut self.bands[c][b].lines[..pi.p_info[self.info].b_info[c][b].height as usize]
+                {
+                    line.costs.prepare(
+                        &self.coeff[line.coeff.clone()],
+                        &self.gcli[line.gcli.clone()],
+                        &self.sig[line.sig.clone()],
+                        cfg,
+                    );
+                }
+            }
+        }
+    }
     pub(crate) fn reset(&mut self, pi: &Pi) {
         for c in 0..pi.comps_num as usize {
             for b in 0..pi.components[c].bands_num as usize {
@@ -264,34 +329,29 @@ fn band_methods(
             for y in 0..rows {
                 let line = band.lines[y].data(&p.coeff, &p.gcli, &p.sig);
                 let entry = &mut cache.lines[y];
-                let mut gc_bits = 0;
-                let mut data = 0;
-                let mut nonzero = 0;
-                for &g in line.gcli {
-                    let n = g.saturating_sub(gtli) as u32;
-                    gc_bits += n + 1;
-                    if n != 0 {
-                        data += n + u32::from(signs == SignHandling::Off);
-                        nonzero += 1;
-                    }
-                }
+                let costs = &band.lines[y].costs;
+                let t = gtli as usize;
+                let nonzero = u32::from(costs.nonzero[t]);
+                let gc_bits = costs.planes[t] + gw as u32;
+                let data = costs.planes[t]
+                    + if signs == SignHandling::Off {
+                        nonzero
+                    } else {
+                        0
+                    };
                 entry.data = data * 4;
                 entry.gcli = gc_bits;
                 entry.significance = 0;
                 entry.signs = match signs {
                     SignHandling::Off => 0,
                     SignHandling::Fast => nonzero * 4,
-                    SignHandling::Full => full_signs(&line, gtli, cfg.quantization),
+                    SignHandling::Full => match cfg.quantization {
+                        QuantType::Deadzone => u32::from(costs.signs[t]),
+                        QuantType::Uniform => full_signs(&line, gtli, cfg.quantization),
+                    },
                 };
                 best += gc_bits;
-                let removed = line
-                    .sig
-                    .iter()
-                    .enumerate()
-                    .filter(|&(_, v)| *v <= gtli)
-                    .map(|(s, _)| (gw - s * 8).min(8) as u32)
-                    .sum::<u32>();
-                zero_sig[y] = gc_bits - removed;
+                zero_sig[y] = gc_bits - u32::from(costs.removed[t]);
             }
             if cfg.significance {
                 let cost = sw as u32 * rows as u32 + zero_sig[..rows].iter().sum::<u32>();
