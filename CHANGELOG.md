@@ -17,11 +17,17 @@
 - C byte/pixel gates, native ARM and WASI execution, and AVX-512 emulation (e63aeaa1).
 - Special-stream regressions for full/partial Sd tails at vertical levels 0/1/2 (71d0b4dd).
 
+### Changed
+
+- Bound per-precinct encoder working storage and keep coefficient/prediction buffers contiguous (1ce43adf, ed5c8894).
+- Cache exact rate-control line costs and use grouped bit-plane transposes, SIMD deadzone quantizers, and checked inverse-wavelet block loads (2f507b69, 74d4fc25, 0c53f09c, f4f3589e, 4059947b).
+- Decode and inverse-quantize directly into disjoint frame coefficient rows (89a2227d).
+
 ### Fixed
 
-- Initialize every retained worker scheduler and join worker teardown, preventing late TLS registration and incomplete session cleanup.
+- Initialize every retained worker scheduler and join worker teardown, preventing late TLS registration and incomplete session cleanup (55da5464).
 
-- Reconstruct independent slice row spans in the retained decoder pool, including coupled RCT components and delayed IDWT boundaries.
+- Reconstruct RCT slice row spans in the retained decoder pool while preserving delayed IDWT boundaries and independent component jobs (d1c0198d, 7fa115ad).
 
 - Retain decoder frame/reconstruction arenas and consolidate entropy storage, eliminating measured one-core steady-state allocation while preserving changed-frame/error recovery (34c1b5d1).
 - Compacted WGT indexing for missing 4:2:0 bands (da50b61d).
