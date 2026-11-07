@@ -14,10 +14,11 @@ import subprocess
 parser = argparse.ArgumentParser()
 parser.add_argument("directory", type=pathlib.Path)
 parser.add_argument("--tag", required=True)
+parser.add_argument("--match", default="*", help="Explicit case-directory glob")
 args = parser.parse_args()
 os.environ["DEBUGINFOD_URLS"] = ""
 
-for directory in sorted(args.directory.iterdir()):
+for directory in sorted(args.directory.glob(args.match)):
     progress = directory / "progress.json"
     if not progress.is_file():
         continue

@@ -172,8 +172,8 @@ profile-build features="" debug="line-tables-only" log="$HOME/tmp/zenjpegxs-prof
 profile tool binary baseline output arm="rust-encode" frames="300" tag="profile" coz="":
     TMPDIR="$HOME/tmp" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/profile-performance.py '{{binary}}' '{{baseline}}' '{{output}}' --tool '{{tool}}' --arm '{{arm}}' --frames '{{frames}}' --tag '{{tag}}' --coz '{{coz}}'
 
-profile-analyze directory tag:
-    TMPDIR="$HOME/tmp" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/analyze-profile.py '{{directory}}' --tag '{{tag}}'
+profile-analyze directory tag pattern="*":
+    TMPDIR="$HOME/tmp" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/analyze-profile.py '{{directory}}' --tag '{{tag}}' --match '{{pattern}}'
 
 coz-build source work install log:
     test ! -e '{{log}}'

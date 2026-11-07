@@ -642,49 +642,58 @@ impl Encoder {
             precincts,
             budgets,
         } = context;
-        while precincts.len() < count {
+        let per_precinct = matches!(
+            self.config.rate_control,
+            RateControl::PerPrecinct | RateControl::PerPrecinctMovePadding
+        );
+        let prediction = self.config.vertical_prediction != VerticalPrediction::Disabled;
+        let retained = if per_precinct {
+            count.min(if prediction { 2 } else { 1 })
+        } else {
+            count
+        };
+        precincts
+            .try_reserve_exact(retained.saturating_sub(precincts.len()))
+            .map_err(|_| Error::OutOfMemory)?;
+        while precincts.len() < retained {
             let idx = first + precincts.len();
-            precincts.try_reserve(1).map_err(|_| Error::OutOfMemory)?;
-            precincts.push(Precinct::new(
-                &self.pi,
-                &self.pe,
-                idx,
-                self.config.vertical_prediction != VerticalPrediction::Disabled,
-            )?);
+            precincts.push(Precinct::new(&self.pi, &self.pe, idx, prediction)?);
         }
-        for (i, precinct) in precincts[..count].iter_mut().enumerate() {
-            precinct.reuse(&self.pi, first + i);
-            if let Some(frame) = precomputed {
-                for c in 0..self.pi.comps_num as usize {
-                    DwtContext::store(&self.pi, c, frame.component(c, first + i), precinct)?;
-                }
-            } else {
-                dwt.as_mut().ok_or(Error::EncodeFrame)?.calculate(
-                    &self.pi,
-                    &self.pe,
-                    &self.config,
-                    input,
-                    first + i,
-                    i == 0,
-                    self.dynamic.bw,
-                    self.dynamic.fq,
-                    precinct,
-                )?;
-            }
-            precinct.prepare_costs(&self.pi, &self.config);
-        }
-        let ps = &mut precincts[..count];
-        resize(budgets, count)?;
-        budgets.fill(0);
         let capacity = window.len();
         let mut w = BitWriter::new(window);
-        self.pack_slice(
-            slice,
-            ps,
-            (capacity - 6 - if last { 2 } else { 0 }) as u32,
-            &mut w,
-            budgets,
-        )?;
+        let available = (capacity - 6 - if last { 2 } else { 0 }) as u32;
+        if per_precinct {
+            // C's per-precinct flow interleaves DWT, RC and packing while only
+            // retaining the preceding precinct needed by vertical prediction.
+            header::write_slice_header(&mut w, slice as u16);
+            let mut padding = 0;
+            for (i, budget) in self.precinct_budgets(available, count).enumerate() {
+                let (p, top) = if prediction && i > 0 {
+                    let slot = i & 1;
+                    let [p, top] = precincts
+                        .get_disjoint_mut([slot, slot ^ 1])
+                        .map_err(|_| Error::EncodeFrame)?;
+                    (p, Some(top))
+                } else {
+                    (&mut precincts[0], None)
+                };
+                self.prepare_precinct(input, precomputed, first + i, i == 0, dwt, p)?;
+                padding = self.pack_precinct(
+                    &mut w,
+                    p,
+                    top,
+                    budget + padding,
+                    self.config.rate_control != RateControl::PerPrecinct && i + 1 < count,
+                )?;
+            }
+        } else {
+            for (i, p) in precincts[..count].iter_mut().enumerate() {
+                self.prepare_precinct(input, precomputed, first + i, i == 0, dwt, p)?;
+            }
+            resize(budgets, count)?;
+            budgets.fill(0);
+            self.pack_slice(slice, &mut precincts[..count], available, &mut w, budgets)?;
+        }
         let actual = w.offset as usize;
         let available = capacity - if last { 2 } else { 0 };
         if (self.config.lossless && actual > available)
@@ -696,6 +705,79 @@ impl Encoder {
             w.u16(header::EOC);
         }
         Ok(w.offset as usize)
+    }
+    fn prepare_precinct(
+        &self,
+        input: &PlanesRef<'_>,
+        precomputed: Option<&ComponentCoefficients>,
+        index: usize,
+        first: bool,
+        dwt: &mut Option<DwtContext>,
+        precinct: &mut Precinct,
+    ) -> Result<()> {
+        precinct.reuse(&self.pi, index);
+        if let Some(frame) = precomputed {
+            for c in 0..self.pi.comps_num as usize {
+                DwtContext::store(&self.pi, c, frame.component(c, index), precinct)?;
+            }
+        } else {
+            dwt.as_mut().ok_or(Error::EncodeFrame)?.calculate(
+                &self.pi,
+                &self.pe,
+                &self.config,
+                input,
+                index,
+                first,
+                self.dynamic.bw,
+                self.dynamic.fq,
+                precinct,
+            )?;
+        }
+        precinct.prepare_costs(&self.pi, &self.config);
+        Ok(())
+    }
+    fn precinct_budgets(&self, available: u32, count: usize) -> impl Iterator<Item = u32> {
+        let mut base = available / count as u32;
+        let mut left = available - base * count as u32;
+        let mut first = base;
+        if self.config.rate_control == RateControl::PerPrecinctMovePadding {
+            let percent = if self.config.signs == SignHandling::Fast {
+                20
+            } else {
+                10
+            };
+            first = (first * (100 + percent) / 100).min(available);
+            if count > 1 {
+                base = (available - first) / (count as u32 - 1);
+                left = available - base * (count as u32 - 1) - first;
+            } else {
+                left = 0;
+            }
+        }
+        (0..count).map(move |i| (if i == 0 { first } else { base }) + u32::from((i as u32) < left))
+    }
+    fn pack_precinct(
+        &self,
+        w: &mut BitWriter<'_>,
+        p: &mut Precinct,
+        top: Option<&mut Precinct>,
+        available: u32,
+        move_padding: bool,
+    ) -> Result<u32> {
+        rc::precinct(p, top, &self.pi, &self.pe, &self.config, available)?;
+        let mut padding = 0;
+        if move_padding {
+            padding = p.padding;
+            p.total -= p.padding;
+            p.padding = 0;
+            p.cut = self.config.signs == SignHandling::Fast;
+        }
+        crate::pack::quantize(p, &self.pi, self.config.quantization)?;
+        crate::pack::precinct(w, p, &self.pi, self.config.signs)?;
+        if move_padding && self.config.signs == SignHandling::Fast {
+            padding += p.retrieved;
+        }
+        Ok(padding)
     }
     fn pack_slice(
         &self,
@@ -760,21 +842,11 @@ impl Encoder {
                 *b = p.total;
             }
         } else {
-            let mut base = available / count as u32;
-            let mut left = available - base * count as u32;
-            let mut first = base;
-            if cfg.rate_control == RateControl::PerPrecinctMovePadding {
-                first = (first * (100 + percent) / 100).min(available);
-                if count > 1 {
-                    base = (available - first) / (count as u32 - 1);
-                    left = available - base * (count as u32 - 1) - first;
-                } else {
-                    left = 0;
-                }
-            }
-            for (i, b) in budgets.iter_mut().enumerate() {
-                *b = if i == 0 { first } else { base };
-                *b += u32::from((i as u32) < left);
+            for (b, value) in budgets
+                .iter_mut()
+                .zip(self.precinct_budgets(available, count))
+            {
+                *b = value;
             }
         }
         header::write_slice_header(w, slice as u16);
@@ -787,19 +859,8 @@ impl Encoder {
             } else {
                 before.last_mut()
             };
-            rc::precinct(p, top, pi, pe, cfg, budgets[i] + padding)?;
             let move_padding = cfg.rate_control != RateControl::PerPrecinct && i + 1 < count;
-            if move_padding {
-                padding = p.padding;
-                p.total -= p.padding;
-                p.padding = 0;
-                p.cut = cfg.signs == SignHandling::Fast;
-            }
-            crate::pack::quantize(p, pi, cfg.quantization)?;
-            crate::pack::precinct(w, p, pi, cfg.signs)?;
-            if move_padding && cfg.signs == SignHandling::Fast {
-                padding += p.retrieved;
-            }
+            padding = self.pack_precinct(w, p, top, budgets[i] + padding, move_padding)?;
         }
         Ok(())
     }
