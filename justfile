@@ -211,7 +211,7 @@ optimization-gates log:
     cd rust && TMPDIR="$HOME/tmp" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- bash -ec 'cargo fmt -p zenjpegxs -p zenjpegxs-cref --check; cargo clippy --workspace --all-targets -- -D warnings; cargo test --workspace --all-targets; cargo test --workspace --doc; cargo build --release -p zenjpegxs --example identity --example corruption --features avx512; for suite in smoke matrix knobs edges lossless profiles; do target/release/examples/identity "$suite"; done; target/release/examples/corruption payload 4096; target/release/examples/corruption headers 880; target/release/examples/corruption truncate 4097' 2>&1 | tee '{{log}}'
 
 # A fresh directory preserves earlier runtime evidence and fixture bytes.
-optimization-runtime sde logs:
+optimization-runtime sde logs fixtures="/mnt/v/output/zenjpegxs/wasm-gate":
     #!/usr/bin/env bash
     set -euo pipefail
     test ! -e '{{logs}}'
@@ -223,9 +223,9 @@ optimization-runtime sde logs:
     free -h
     cd tools/wasm-gate
     ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo build --target wasm32-wasip1 > "$xs_runtime_logs/wasm-build.log" 2>&1
-    ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- wasmtime --dir /mnt/v/output/zenjpegxs/wasm-gate target/wasm32-wasip1/debug/zenjpegxs-wasm-gate.wasm /mnt/v/output/zenjpegxs/wasm-gate > "$xs_runtime_logs/wasm-run.log" 2>&1
+    ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- wasmtime --dir '{{fixtures}}' target/wasm32-wasip1/debug/zenjpegxs-wasm-gate.wasm '{{fixtures}}' > "$xs_runtime_logs/wasm-run.log" 2>&1
     CARGO_TARGET_DIR=target/simd128 RUSTFLAGS='-C target-feature=+simd128' ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo build --target wasm32-wasip1 > "$xs_runtime_logs/wasm-simd-build.log" 2>&1
-    ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- wasmtime --dir /mnt/v/output/zenjpegxs/wasm-gate target/simd128/wasm32-wasip1/debug/zenjpegxs-wasm-gate.wasm /mnt/v/output/zenjpegxs/wasm-gate > "$xs_runtime_logs/wasm-simd-run.log" 2>&1
+    ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- wasmtime --dir '{{fixtures}}' target/simd128/wasm32-wasip1/debug/zenjpegxs-wasm-gate.wasm '{{fixtures}}' > "$xs_runtime_logs/wasm-simd-run.log" 2>&1
     cd "$xs_runtime_root/rust"
     ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo test -p zenjpegxs --features avx512 --lib --no-run --message-format=json > "$xs_runtime_logs/sde-build.jsonl" 2> "$xs_runtime_logs/sde-build.log"
     xs_runtime_test=$(python3 -c 'import json,sys; print(next(a["executable"] for l in sys.stdin if (a:=json.loads(l)).get("reason")=="compiler-artifact" and a.get("executable")))' < "$xs_runtime_logs/sde-build.jsonl")

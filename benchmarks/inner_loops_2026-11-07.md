@@ -103,3 +103,60 @@ The scaling-versus-unpack pilot's Rust decoder median ratios are 1.030/1.124
 move 0.873/1.012 and 0.925/1.007. These remain single-launch observations.
 Artifacts: `performance-scale{,.json,.source.tar}`, `stat-scale`,
 `pilot-scale-1`, `compare-scale-1.json`, `asm-scale8.txt`, `asm-scale16.txt`.
+
+## Typed horizontal inverse wavelets
+
+The low-band choice now occurs before dispatch. A private generic coefficient
+trait produces separate u16/i32 implementations, with no representation branch
+in the vector loop. Whole-row slices establish low/high/output extents before
+fixed eight-input/sixteen-output blocks. The previous even block stays in a
+vector value. LLVM emits `vperm2i128` plus `vpalignr`, matching C's vector carry
+sequence, with no per-block bounds tests in either typed bulk loop. Some high
+neighbor construction and shift instruction choices still differ from GCC.
+
+The full native gates pass again, including all six frame suites and bounded
+corruption. Source snapshot `856bcd09a6ad104abe4e3b6ecd207c54abdfa146`;
+executable `1efeeb2f8125bc7901dd18951640e67b9472bc072c521c7f3722e28513ec1552`.
+
+```text
+run-heavy: done rc=0 62s | peak-RSS 0.37GiB | min-avail 46857MiB | peak-load 2.41
+```
+
+The 300-frame photo window records 20,506,300,649 instructions,
+2,763,865,262 branches and 6,387,256,237 user cycles, with pixel parity.
+The first wavelet-versus-scaling pilot shows mixed movement: Rust decoder
+median ratios are 1.169/1.156 for RCT and 1.037/1.034 for independent RGB.
+One unrelated Rust encoder arm moves 0.767; repeated final controls investigate
+that observation instead of treating the first pilot as a stable speed estimate.
+
+## Repeated four-cell controls
+
+Three complete launches of the preserved f71e36fb binary and three of the
+typed-loop 1efeeb2f binary use protocol 7, the same four photo configurations,
+30 interleaved rounds per arm and identical stream hashes. All global reliability
+and completeness checks pass. Ratios below are before/after geometric means of
+per-run medians, so values above one indicate a lower candidate time.
+
+| Preset | Cores | Rust decode | C decode control | Rust encode control |
+|---|---:|---:|---:|---:|
+| RCT | 1 | 1.439 | 0.731 | 0.990 |
+| RCT | 4 | 1.693 | 1.008 | 0.987 |
+| Independent RGB | 1 | 1.447 | 0.713 | 0.979 |
+| Independent RGB | 4 | 1.603 | 1.014 | 0.918 |
+
+This is a one-photo subset, not a rerun of the 468-cell representative grid.
+Single-core C decode controls move substantially. Both builds use GCC 15.2.0,
+CMake Release/NDEBUG, NATIVE=OFF and JPEGXS_LTO=OFF; the three inspected C
+kernel symbols retain their sizes while their linked addresses change.
+The observations do not establish why that control moves or how much of the
+latency difference is causal. No claim of closing the full-set C gap follows.
+
+The independent-RGB/four-core Rust encoder medians are 2.640/2.710/2.725 ms
+before and 3.469/2.730/2.659 ms after. Its 8.9% higher geometric-mean time is
+driven by the first candidate launch; subsequent launches are near the baseline.
+That observation is retained, not excluded as an outlier. Other Rust encoder
+controls are 1.1–2.2% slower in these launches despite unchanged encoder source.
+
+Details: `compare-final-repeats.json`, `pilot-before-{1,2,3}` and
+`pilot-idwt-{1,2,3}` under the raw run directory above. These descriptive
+controls do not provide population confidence intervals.

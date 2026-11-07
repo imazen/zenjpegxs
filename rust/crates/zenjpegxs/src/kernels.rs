@@ -148,60 +148,91 @@ pub(crate) enum Lf<'a> {
     S32(&'a [i32]),
 }
 
-impl Lf<'_> {
+trait LowCoefficient: Copy {
+    const SHIFT: bool;
+    fn signed(self) -> i32;
     #[inline(always)]
-    fn get(&self, i: usize, shift: u32) -> i32 {
-        match self {
-            Lf::S16(s) => lshift32(s[i] as i16 as i32, shift),
-            Lf::S32(s) => s[i],
+    fn scaled(self, shift: u32) -> i32 {
+        if Self::SHIFT {
+            lshift32(self.signed(), shift)
+        } else {
+            self.signed()
         }
     }
 }
 
+impl LowCoefficient for u16 {
+    const SHIFT: bool = true;
+    #[inline(always)]
+    fn signed(self) -> i32 {
+        self as i16 as i32
+    }
+}
+impl LowCoefficient for i32 {
+    const SHIFT: bool = false;
+    #[inline(always)]
+    fn signed(self) -> i32 {
+        self
+    }
+}
+
 #[attune(_*_t, +v4(cfg(avx512)), +v4x(cfg(avx512)), define(i32x8))]
-fn k_idwt_h(token: Token, lf: Lf<'_>, hf: &[u16], out: &mut [i32], len: usize, shift: u32) {
+fn k_idwt_h<L: LowCoefficient>(
+    token: Token,
+    lf: &[L],
+    hf: &[u16],
+    out: &mut [i32],
+    len: usize,
+    shift: u32,
+) {
+    // Establish whole-row extents before the typed block loop. Monomorphized
+    // low-band paths avoid a representation test in every iteration.
+    let lf = &lf[..len.div_ceil(2)];
+    let hf = &hf[..len / 2];
+    let out = &mut out[..len];
     let h = |i: usize| lshift32(hf[i] as i16 as i32, shift);
-    out[0] = lf.get(0, shift).wrapping_sub(h(0).wrapping_add(1) >> 1);
+    out[0] = lf[0].scaled(shift).wrapping_sub(h(0).wrapping_add(1) >> 1);
     let n = len.saturating_sub(2) / 2;
+    let bulk = n / 8 * 8;
     let two = i32x8::splat_t(token, 2);
-    let mut k = 0usize;
-    let mut prev = out[0];
-    while k + 8 <= n {
-        // Check each input block once. Fixed arrays let the compiler widen
-        // signed coefficients and shift whole vectors without per-lane guards.
-        let low = match lf {
-            Lf::S16(data) => {
-                let block: &[u16; 8] = data[k + 1..k + 9].try_into().unwrap();
-                i32x8::from_array_t(token, block.map(|v| lshift32(v as i16 as i32, shift)))
-            }
-            Lf::S32(data) => i32x8::from_slice_t(token, &data[k + 1..k + 9]),
+    let mut previous = i32x8::splat_t(token, out[0]);
+    for (((low, h0), h1), dst) in lf[1..bulk + 1]
+        .as_chunks::<8>()
+        .0
+        .iter()
+        .zip(hf[..bulk].as_chunks::<8>().0.iter())
+        .zip(hf[1..bulk + 1].as_chunks::<8>().0.iter())
+        .zip(out[1..2 * bulk + 1].as_chunks_mut::<16>().0.iter_mut())
+    {
+        let low = i32x8::from_array_t(token, low.map(L::signed));
+        let low = if L::SHIFT {
+            low.shl_uniform(shift & 31)
+        } else {
+            low
         };
-        let h0: &[u16; 8] = hf[k..k + 8].try_into().unwrap();
-        let h1: &[u16; 8] = hf[k + 1..k + 9].try_into().unwrap();
-        let vh0 = i32x8::from_array_t(token, h0.map(|v| lshift32(v as i16 as i32, shift)));
-        let vh1 = i32x8::from_array_t(token, h1.map(|v| lshift32(v as i16 as i32, shift)));
+        let vh0 = i32x8::from_array_t(token, h0.map(|v| v as i16 as i32)).shl_uniform(shift & 31);
+        let vh1 = i32x8::from_array_t(token, h1.map(|v| v as i16 as i32)).shl_uniform(shift & 31);
         let e = low - ((vh0 + vh1 + two).shr_arithmetic::<2>());
         let ea = e.to_array();
-        let ep = [prev, ea[0], ea[1], ea[2], ea[3], ea[4], ea[5], ea[6]];
+        let pa = previous.to_array();
+        let ep = [pa[7], ea[0], ea[1], ea[2], ea[3], ea[4], ea[5], ea[6]];
         let oa = (vh0 + ((i32x8::from_array_t(token, ep) + e).shr_arithmetic::<1>())).to_array();
-        let dst = &mut out[2 * k + 1..2 * k + 17];
-        for i in 0..8 {
-            dst[2 * i] = oa[i];
-            dst[2 * i + 1] = ea[i];
-        }
-        prev = ea[7];
-        k += 8;
+        *dst = core::array::from_fn(|i| if i & 1 == 0 { oa[i / 2] } else { ea[i / 2] });
+        previous = e;
     }
+    let mut k = bulk;
     while k < n {
-        let e = lf
-            .get(k + 1, shift)
+        let e = lf[k + 1]
+            .scaled(shift)
             .wrapping_sub(h(k).wrapping_add(h(k + 1)).wrapping_add(2) >> 2);
         out[2 * k + 2] = e;
         out[2 * k + 1] = h(k).wrapping_add(out[2 * k].wrapping_add(e) >> 1);
         k += 1;
     }
     if len & 1 != 0 {
-        let e = lf.get(k + 1, shift).wrapping_sub(h(k).wrapping_add(1) >> 1);
+        let e = lf[k + 1]
+            .scaled(shift)
+            .wrapping_sub(h(k).wrapping_add(1) >> 1);
         out[2 * k + 2] = e;
         out[2 * k + 1] = h(k).wrapping_add(out[2 * k].wrapping_add(e) >> 1);
     } else {
@@ -212,17 +243,30 @@ fn k_idwt_h(token: Token, lf: Lf<'_>, hf: &[u16], out: &mut [i32], len: usize, s
 /// `idwt_horizontal_line_lf16_hf16` and `idwt_horizontal_line_lf32_hf16`.
 #[inline]
 pub(crate) fn idwt_h(lf: Lf<'_>, hf: &[u16], out: &mut [i32], len: usize, shift: u32) {
-    attuned!(
-        k_idwt_h(lf, hf, out, len, shift),
-        [
-            _v4x(cfg(avx512)),
-            _v4(cfg(avx512)),
-            _v3,
-            _neon,
-            _wasm128,
-            _scalar
-        ]
-    )
+    match lf {
+        Lf::S16(data) => attuned!(
+            k_idwt_h(data, hf, out, len, shift),
+            [
+                _v4x(cfg(avx512)),
+                _v4(cfg(avx512)),
+                _v3,
+                _neon,
+                _wasm128,
+                _scalar
+            ]
+        ),
+        Lf::S32(data) => attuned!(
+            k_idwt_h(data, hf, out, len, shift),
+            [
+                _v4x(cfg(avx512)),
+                _v4(cfg(avx512)),
+                _v3,
+                _neon,
+                _wasm128,
+                _scalar
+            ]
+        ),
+    }
 }
 
 macro_rules! dwt_body {
