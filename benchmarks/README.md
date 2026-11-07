@@ -58,6 +58,13 @@ C bytes. `just performance-reuse <binary> <inputs> <new-output> [--pilot]` runs
 this comparison. The isolated profiler also accepts `rust-encode-reused` so
 one-versus-ten-frame Heaptrack controls can measure actual real-image reuse.
 
+`--reuse-output-only` (protocol version 7) uses one Rust encoder session and
+measures reused output in place of the owned-output Rust arm. Both C controls
+remain. This keeps the original benchmark's number of live Rust sessions and
+worker pools. Use `just performance-reuse-only` for representative comparisons;
+version 6 remains available as an explicit ownership-control experiment. The
+comparison tool refuses to combine different ownership protocols.
+
 Build with `just performance-build` and `just performance-input-build`. The driver
 runs under run-heavy, serially on one host. Use a fresh output directory each time;
 previous results and streams are never overwritten. Raw data over 30 KB lives

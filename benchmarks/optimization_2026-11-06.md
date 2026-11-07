@@ -397,3 +397,50 @@ run-heavy: done rc=0 4s | peak-RSS 0.03GiB | min-avail 48044MiB | peak-load 0.46
 run-heavy: done rc=0 3s | peak-RSS 0.03GiB | min-avail 48057MiB | peak-load 0.34
 run-heavy: done rc=0 22s | peak-RSS 0.18GiB | min-avail 47889MiB | peak-load 0.74
 ```
+
+## Direct coefficient writes and forward deadzone quantization
+
+LowLatency DWT writes into the precinct's contiguous component region directly.
+It clears the same coefficient extent and computes the same GCLI/significance
+rows, while removing the worker's coefficient staging buffer and its copy.
+LowCpu still copies from its component-major frame into precinct storage.
+The 1,728/1,728 profile gate, including changed/repeated frames, passes.
+
+Forward deadzone quantization now uses a separate attune/magetypes sixteen-lane
+family. It preserves group truncation, zero/sign handling and the scalar tail.
+The uniform path is unchanged. Direct C controls exercise GTLI 0–15 and lengths
+0–257 across available dispatch permutations, including signed zero and full
+coefficient bit patterns. The 1,404/1,404 frame gate and workspace tests pass.
+
+Protocol version 7 measures one Rust reusable-output encoder session in place
+of its owned-output arm; it retains both C controls and both decoders. This
+matches the original protocol's number of Rust sessions. Version 6 deliberately
+keeps both Rust ownership arms and remains auditable. The large encoder timing
+movements between decoder-only builds motivate this additional control; their
+cause is not established. Cross-protocol comparisons are now rejected by the
+comparison tool. Four version-7 cells pass exact arm/round/hash validation.
+
+For 300 reused-output encode calls on the usual photo/preset/one-core control,
+the forward-quantizer change measures:
+
+| Stage | Instructions | Cycles | Branch misses |
+|---|---:|---:|---:|
+| Direct coefficient writes, scalar quantizer | 62,112,023,895 | 15,881,403,599 | 95,153,370 |
+| Attuned deadzone quantizer | 52,955,666,458 | 13,819,274,770 | 69,191,627 |
+
+One before/after version-7 pilot gives reused-encoder ratios 1.161/1.130 for
+LowLatency and 1.216/1.153 for LowCpu on one/four cores. C reuse controls move
+1.007/1.008 and 0.723/0.979 respectively; the LowCpu one-core C movement is large.
+These remain exploratory pilots. Artifacts are `pilot-single-session-1`,
+`pilot-quant-simd-1`, `compare-quant-simd-1.json` and the `stat-quant-{before,after}`
+records. Product source stages are 77102ced and 0c53f09c; protocol source is
+dce57439. Source code and actual ELF hashes remain separate provenance fields.
+
+```text
+run-heavy: done rc=0 25s | peak-RSS 0.41GiB | min-avail 26030MiB | peak-load 0.93
+run-heavy: done rc=0 23s | peak-RSS 0.41GiB | min-avail 26271MiB | peak-load 1.04
+run-heavy: done rc=0 20s | peak-RSS 0.17GiB | min-avail 47852MiB | peak-load 0.45
+run-heavy: done rc=0 20s | peak-RSS 0.17GiB | min-avail 47880MiB | peak-load 0.83
+run-heavy: done rc=0 4s | peak-RSS 0.03GiB | min-avail 48068MiB | peak-load 0.55
+run-heavy: done rc=0 3s | peak-RSS 0.03GiB | min-avail 48068MiB | peak-load 0.34
+```
