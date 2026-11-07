@@ -41,7 +41,7 @@ else:
 env=os.environ.copy()
 env.pop('XS_BENCH_REUSE_OUTPUT',None)
 if reuse:env['XS_BENCH_REUSE_OUTPUT']='only' if reuse=='only' else '1'
-metadata={'pid':os.getpid(),'binary_sha256':hashlib.sha256(a.binary.read_bytes()).hexdigest(),'cpu':subprocess.check_output(['lscpu'],text=True),'started':time.time(),'cells':len(cells),'verified_existing':len(verified)}
+metadata={'pid':os.getpid(),'binary_sha256':hashlib.sha256(a.binary.read_bytes()).hexdigest(),'inputs_root':str(a.inputs.resolve().parent),'cpu':subprocess.check_output(['lscpu'],text=True),'started':time.time(),'cells':len(cells),'verified_existing':len(verified)}
 (a.run/(f'resume-{stamp}.json' if a.resume else 'host.json')).write_text(json.dumps(metadata,indent=2)+'\n')
 for i,(r,bpp,profile,threads) in enumerate(cells):
  name=f"{r['id']}-{r['width']}x{r['height']}-b{bpp}-p{profile}-t{threads}"
