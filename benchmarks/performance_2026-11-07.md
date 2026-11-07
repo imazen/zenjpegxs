@@ -1,6 +1,7 @@
 # Optimized real-image C / Rust comparison — 2026-11-07
 
 Complete: 468/468 configurations; every arm has 30 rounds. All C encoder bytes and decoder pixels agree.
+Raw evidence is preserved in the [sealed archive](optimization_2026-11-07.pointer.md).
 
 **Times below are Rust / C. Below 1 means Rust is faster.** Ratios are geometric means of matched cell ratios, with equal weight per configuration. They describe this fixed subset, without population confidence intervals.
 

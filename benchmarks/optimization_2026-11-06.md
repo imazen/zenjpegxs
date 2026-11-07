@@ -11,6 +11,8 @@ artifacts live on tower at
 `/mnt/user/coefficient/output/zenjpegxs/optimization-2026-11-06/`.
 Sources are built on i270; measurements run serially on Ryzen 9 5900XT with
 the same physical-core budgets and runtime dispatch as the baseline.
+The [sealed archive pointer](optimization_2026-11-07.pointer.md) records the
+final manifest and completed evidence gates.
 
 ## Completion requirements
 
