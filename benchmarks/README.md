@@ -50,6 +50,14 @@ warmup and a 5 ms minimum sample target. Raw results, reliability flags, plans,
 logs and encoded streams are retained. A cell runs in a fresh process. No speed
 threshold or product default is derived from these results.
 
+The optional `--reuse-output` protocol adds `Rust/reuse-output` encoding through
+`Encoder::encode_into`. It records `protocol.json` version 6 and checks the exact
+six-arm membership. Omitting the option retains the original five-arm protocol.
+Both Rust encoder arms share the implementation and are checked against the same
+C bytes. `just performance-reuse <binary> <inputs> <new-output> [--pilot]` runs
+this comparison. The isolated profiler also accepts `rust-encode-reused` so
+one-versus-ten-frame Heaptrack controls can measure actual real-image reuse.
+
 Build with `just performance-build` and `just performance-input-build`. The driver
 runs under run-heavy, serially on one host. Use a fresh output directory each time;
 previous results and streams are never overwritten. Raw data over 30 KB lives

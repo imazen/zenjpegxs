@@ -78,13 +78,20 @@ pub(super) fn run(
     }
     let mut control = Control::new();
     match arm {
-        "rust-encode" => {
+        "rust-encode" | "rust-encode-reused" => {
             let mut encoder = Encoder::new(cfg.clone()).unwrap();
-            assert_eq!(encoder.encode(src(input, w)).unwrap().data, stream);
+            let mut output = encoder.encode(src(input, w)).unwrap();
+            assert_eq!(output.data, stream);
             frames(&mut control, n, || {
-                std::hint::black_box(encoder.encode(src(input, w)).unwrap());
+                if arm == "rust-encode-reused" {
+                    encoder.encode_into(src(input, w), &mut output).unwrap();
+                    std::hint::black_box(&output);
+                } else {
+                    std::hint::black_box(encoder.encode(src(input, w)).unwrap());
+                }
             });
-            assert_eq!(encoder.encode(src(input, w)).unwrap().data, stream);
+            encoder.encode_into(src(input, w), &mut output).unwrap();
+            assert_eq!(output.data, stream);
         }
         "c-encode" | "c-encode-owned" => {
             let mut encoder = CEncoder::new(ccfg);

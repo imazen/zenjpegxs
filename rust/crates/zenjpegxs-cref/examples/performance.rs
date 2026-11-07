@@ -266,6 +266,26 @@ fn main() {
         suite.group("encode", |g| {
             group(g);
             g.affinity(&cores);
+            // Opt in explicitly: historical five-arm runs retain their protocol.
+            if std::env::var_os("XS_BENCH_REUSE_OUTPUT").is_some() {
+                let input = input.clone();
+                let stream = stream.clone();
+                let cfg = cfg.clone();
+                let mut session = None;
+                g.bench("Rust/reuse-output", move |b| {
+                    let (e, frame) = session.get_or_insert_with(|| {
+                        let mut e = Encoder::new(cfg.clone()).unwrap();
+                        let frame = e.encode(src(&input, w)).unwrap();
+                        assert_eq!(frame.data, &**stream);
+                        (e, frame)
+                    });
+                    b.iter(|| {
+                        e.encode_into(src(&input, w), frame).unwrap();
+                        std::hint::black_box(&*frame);
+                    });
+                    assert_eq!(frame.data, &**stream);
+                });
+            }
             for owned in [false, true] {
                 let input = input.clone();
                 let stream = stream.clone();
