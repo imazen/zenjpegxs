@@ -11,6 +11,11 @@ geometric-mean Rust/C decode time ratios are 0.758/1.197 for the 64-pixel bucket
 The other 276 planned cells must finish before reporting the full-set ratio.
 Preview artifacts are in `preview-through-small/`; they are not the final analysis.
 
+At the 340-cell preview the 1024-pixel bucket is also complete (72 cases per
+core budget): mean-based Rust/C decode ratios are 1.000 on one core and 1.096
+on four cores. Median-based ratios are 0.946 and 1.201 respectively. Native-size
+measurements are still incomplete. Preserve `preview-through-1024/` separately.
+
 Codec source: `bebb7e3cb6e1d498dbf84883533ca72a437d81eb`.
 Executable SHA-256:
 `1efeeb2f8125bc7901dd18951640e67b9472bc072c521c7f3722e28513ec1552`.
