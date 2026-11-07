@@ -613,3 +613,42 @@ new row-boundary configurations pass. Native validation is 43 seconds, peak
 RSS 0.31 GiB, minimum available 25,627 MiB, peak load 1.63. Source snapshot:
 `2ece0da5af2faf4ecaac4e038e63815b1f4b659b`; binary SHA-256:
 `b31b6b20ce10f2c35dddd3c9b3fe621479b500ff80abffcc01644ff359a5884a`.
+
+
+## Current runtime and allocation refresh
+
+At codec source 4059947b, WASI scalar and SIMD128 each pass 38/38 existing C
+fixtures. Sapphire Rapids emulation passes all 16 kernel dispatch permutations,
+1,488/1,488 matrix cells (192 agreeing rejections) and 1,404/1,404 entropy/rate
+cells (36 agreeing rejections). Emulated execution is not a native AVX-512
+hardware measurement. Logs on i270:
+`~/tmp/zenjpegxs-optimized-runtime-20261107/`; binary hashes are recorded there.
+The one-worker frame identity binary is unchanged through the emulated suites.
+
+The current four-photo-cell allocation pilot passes all 16 one/ten-frame pairs
+across Rust/C reusable encode/decode: zero additional calls for nine extra
+frames, with independent C bytes/pixels. It preserves 32 Heaptrack traces and
+Massif snapshots under `allocation-pilot-idwt-blocks/`. Maximum snapshot heap
+includes setup; it is not codec-only constructor memory. Full 468-cell coverage
+remains a separate gate.
+
+Resource trailers, in order: WASI scalar, WASI SIMD128, emulated unit gate,
+emulated matrix, emulated entropy/rate, current allocation pilot:
+
+```text
+run-heavy: done rc=0 1s | peak-RSS 0.06GiB | min-avail 26813MiB | peak-load 1.12
+run-heavy: done rc=0 1s | peak-RSS 0.06GiB | min-avail 26777MiB | peak-load 1.36
+run-heavy: done rc=0 28s | peak-RSS 0.41GiB | min-avail 26462MiB | peak-load 2.73
+run-heavy: done rc=0 109s | peak-RSS 0.23GiB | min-avail 25225MiB | peak-load 3.77
+run-heavy: done rc=0 147s | peak-RSS 0.23GiB | min-avail 25313MiB | peak-load 3.33
+run-heavy: done rc=0 28s | peak-RSS 0.10GiB | min-avail 47684MiB | peak-load 1.12
+```
+
+The serial current profile refresh (`final-profile/`) also completes all 16
+C/Rust recordings with C parity. It records user cycles/instructions/branches,
+AMD queue-pressure counters, CPU stacks and PID-filtered IBS memory samples.
+Every hardware counter reports 100% runtime. Resource trailer:
+
+```text
+run-heavy: done rc=0 91s | peak-RSS 0.14GiB | min-avail 43697MiB | peak-load 1.47
+```

@@ -205,3 +205,42 @@ allocation-matrix binary baseline output source flags="":
 optimization-gates log:
     test ! -e '{{log}}'
     cd rust && TMPDIR="$HOME/tmp" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- bash -ec 'cargo fmt -p zenjpegxs -p zenjpegxs-cref --check; cargo clippy --workspace --all-targets -- -D warnings; cargo test --workspace --all-targets; cargo test --workspace --doc; cargo build --release -p zenjpegxs --example identity --example corruption --features avx512; for suite in smoke matrix knobs edges lossless profiles; do target/release/examples/identity "$suite"; done; target/release/examples/corruption payload 4096; target/release/examples/corruption headers 880; target/release/examples/corruption truncate 4097' 2>&1 | tee '{{log}}'
+
+# A fresh directory preserves earlier runtime evidence and fixture bytes.
+optimization-runtime sde logs:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    test ! -e '{{logs}}'
+    mkdir -p '{{logs}}'
+    xs_runtime_logs=$(cd '{{logs}}' && pwd)
+    xs_runtime_root=$PWD
+    export TMPDIR="$HOME/tmp"
+    df -h /home
+    free -h
+    cd tools/wasm-gate
+    ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo build --target wasm32-wasip1 > "$xs_runtime_logs/wasm-build.log" 2>&1
+    ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- wasmtime --dir /mnt/v/output/zenjpegxs/wasm-gate target/wasm32-wasip1/debug/zenjpegxs-wasm-gate.wasm /mnt/v/output/zenjpegxs/wasm-gate > "$xs_runtime_logs/wasm-run.log" 2>&1
+    CARGO_TARGET_DIR=target/simd128 RUSTFLAGS='-C target-feature=+simd128' ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo build --target wasm32-wasip1 > "$xs_runtime_logs/wasm-simd-build.log" 2>&1
+    ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- wasmtime --dir /mnt/v/output/zenjpegxs/wasm-gate target/simd128/wasm32-wasip1/debug/zenjpegxs-wasm-gate.wasm /mnt/v/output/zenjpegxs/wasm-gate > "$xs_runtime_logs/wasm-simd-run.log" 2>&1
+    cd "$xs_runtime_root/rust"
+    ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo test -p zenjpegxs --features avx512 --lib --no-run --message-format=json > "$xs_runtime_logs/sde-build.jsonl" 2> "$xs_runtime_logs/sde-build.log"
+    xs_runtime_test=$(python3 -c 'import json,sys; print(next(a["executable"] for l in sys.stdin if (a:=json.loads(l)).get("reason")=="compiler-artifact" and a.get("executable")))' < "$xs_runtime_logs/sde-build.jsonl")
+    ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- '{{sde}}' -spr -- "$xs_runtime_test" --nocapture > "$xs_runtime_logs/sde-unit.log" 2>&1
+    cd "$xs_runtime_root"
+    for suite in matrix knobs; do
+        ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/sde-identity.py '{{sde}}' rust/target/release/examples/identity "$suite" > "$xs_runtime_logs/sde-$suite.log" 2>&1
+    done
+    sha256sum rust/target/release/examples/identity "$xs_runtime_test" tools/wasm-gate/target/wasm32-wasip1/debug/zenjpegxs-wasm-gate.wasm tools/wasm-gate/target/simd128/wasm32-wasip1/debug/zenjpegxs-wasm-gate.wasm > "$xs_runtime_logs/binary-sha256.txt"
+
+optimization-compare output args:
+    python3 tools/compare-optimization.py --output '{{output}}' {{args}}
+
+performance-stage name source features="":
+    python3 tools/stage-performance.py rust/target/release/examples/performance "$HOME/tmp/zenjpegxs-optimize-20261106" '{{name}}' '{{source}}' --features '{{features}}'
+
+optimization-profile binary baseline output:
+    test ! -e '{{output}}'
+    TMPDIR="$HOME/tmp" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/profile-optimized.py '{{binary}}' '{{baseline}}' '{{output}}' 2>&1 | tee '{{output}}.log'
+
+performance-driver-control:
+    python3 tools/test-performance-driver.py

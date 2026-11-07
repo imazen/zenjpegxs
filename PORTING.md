@@ -62,18 +62,18 @@ not differential-gated.
 | Encoder/Codec/ProfileLevel.c | profile | Translated |
 | Encoder/Codec/PiEnc.c | pi_enc | Translated |
 | Encoder/Codec/PrecinctEnc.c | rc | Owned precinct/band state translated |
-| Encoder/Codec/RateControl.c, BinarySearch.c | rc, binary_search | Release search/cache traversal translated; direct cost sums replace LUT acceleration |
+| Encoder/Codec/RateControl.c, BinarySearch.c | rc, binary_search | Release search/cache traversal retained; exact per-line histograms cache all GTLI costs |
 | Encoder/Codec/Dwt.c, DwtInput.c, NltEnc.c, MctEnc.c | dwt, kernels | Precinct transforms translated; 13-line RCT ring implemented |
 | Encoder/Codec/GcStageProcess.c | dwt | Scaling, transforms and GCLI/significance translated; buffer flow needs differential evidence |
 | Encoder/Codec/DwtStageProcess.c | encoder, dwt | Dedicated persistent component arenas retain C V1 three-row rotation and V2 scratch offsets/swaps; profile/reuse gate passes |
 | Encoder/Codec/Quant.c, QuantStageProcess.c | quant, pack | Translated |
 | Encoder/Codec/PackPrecinct.c, PackIn.c, PackOut.c | pack, encoder | Translated |
-| Encoder/Codec/PackStageProcess.c, PreRcStageProcess.c | encoder, rc | Rate allocation/packing translated; encoder scoped slice workers implemented |
+| Encoder/Codec/PackStageProcess.c, PreRcStageProcess.c | encoder, rc | Rate allocation/packing translated; retained encoder slice workers implemented |
 | Encoder/Codec/FinalStageProcess.c | encoder | Real lossless size, EOC and Lcod compaction translated |
 | Encoder/Codec/InitStageProcess.c, PictureControlSet.c | encoder | Owned frame lifecycle; no C queue ABI |
 | Common/Codec/ImageBuffer.c | types | Caller-owned strided views |
 | Common/Codec/ProfileLevelNames.c, SvtLog.c, SvtUtility.c | facade / integer helpers | C logging and allocation ABI not part of product |
-| Common/Codec/Threads/*.c | Rust ownership / scoped threads | C thread/queue wrappers not shipped |
+| Common/Codec/Threads/*.c | Rust ownership / retained worker pool | C thread/queue wrappers not shipped |
 | Common/Codec/common_dsp_rtcd.c, Decoder/Codec/decoder_dsp_rtcd.c, Encoder/Codec/encoder_dsp_rtcd.c | kernels | attune dispatch; x86 tier gate passes |
 | Decoder/ASM_*, Encoder/ASM_*, Common/ASM_* | kernels | Generic magetypes kernels; x86 and native NEON gates pass; AVX-512 executes under SDE |
 
