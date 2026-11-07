@@ -4,3 +4,5 @@ target/
 /reference/jpeg-xs-whitepaper.*
 .workongoing
 .jj/
+__pycache__/
+*.py[cod]
