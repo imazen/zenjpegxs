@@ -41,3 +41,8 @@ pub use types::{
     ColourFormat, CpuProfile, ImageLayout, PlaneLayout, PlanesMut, PlanesRef, ProxyMode, QuantType,
     RateControl, SignHandling, VerticalPrediction,
 };
+
+#[cfg(test)]
+mod oracle_config;
+#[cfg(test)]
+mod test_input;

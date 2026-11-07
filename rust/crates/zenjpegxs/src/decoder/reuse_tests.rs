@@ -3,36 +3,8 @@ use crate::{Encoder, EncoderConfig};
 use alloc::vec;
 
 fn encode(encoder: &mut Encoder, seed: u32) -> Vec<u8> {
-    let layout = encoder.layout();
-    let strides = layout.planes.map(|p| p.width as usize + 7);
-    let words: [Vec<u16>; 4] = core::array::from_fn(|c| {
-        let p = layout.planes[c];
-        let mut values = vec![0; strides[c] * p.height as usize];
-        for y in 0..p.height as usize {
-            for x in 0..p.width as usize {
-                let value = (x as u32 * 971 + y as u32 * 1237 + c as u32 * 719).wrapping_mul(seed);
-                values[y * strides[c] + x] =
-                    ((value ^ (value >> 11)) & ((1 << layout.bit_depth) - 1)) as u16;
-            }
-        }
-        values
-    });
-    if layout.bit_depth <= 8 {
-        let bytes: [Vec<u8>; 4] = words.map(|p| p.into_iter().map(|v| v as u8).collect());
-        encoder
-            .encode(PlanesRef::U8(core::array::from_fn(|c| {
-                (bytes[c].as_slice(), strides[c])
-            })))
-            .unwrap()
-            .data
-    } else {
-        encoder
-            .encode(PlanesRef::U16(core::array::from_fn(|c| {
-                (words[c].as_slice(), strides[c])
-            })))
-            .unwrap()
-            .data
-    }
+    let input = crate::test_input::TestInput::new(encoder.layout(), seed, false);
+    encoder.encode(input.planes()).unwrap().data
 }
 
 fn decode(decoder: &mut Decoder, stream: &[u8]) -> Result<[Vec<u8>; 4]> {

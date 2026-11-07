@@ -228,6 +228,12 @@ workspace tests and special streams pass with this encoder change. Resource log:
 run-heavy: done rc=0 22s | peak-RSS 0.40GiB | min-avail 25691MiB | peak-load 1.24
 ```
 
+The tested [output-reuse proposal](../docs/ENCODER-OUTPUT-REUSE.md) factors a
+private helper used by the existing public encoder. Its one-versus-ten-frame
+allocation controls add zero calls on both presets and core budgets, including
+changed input. Public exposure is pending explicit API approval; this result
+does not establish low cold allocation or a real-image wall-clock improvement.
+
 Baseline validation resource trailer:
 
 ```text

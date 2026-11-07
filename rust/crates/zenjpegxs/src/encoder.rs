@@ -12,6 +12,10 @@ use crate::{
 };
 use alloc::{vec, vec::Vec};
 use core::ops::Range;
+
+#[cfg(test)]
+#[path = "encoder/reuse_tests.rs"]
+mod reuse_tests;
 /// JPEG XS encoder configuration, corresponding to the SVT public parameters.
 #[derive(Clone, Debug)]
 pub struct EncoderConfig {
@@ -364,6 +368,18 @@ impl Encoder {
     }
     /// Encode a frame from strided input planes.
     pub fn encode(&mut self, input: PlanesRef<'_>) -> Result<EncodedFrame> {
+        let mut output = EncodedFrame {
+            data: Vec::new(),
+            packets: Vec::new(),
+        };
+        self.encode_into(input, &mut output)?;
+        Ok(output)
+    }
+    /// Encode into reusable frame buffers, growing capacities fallibly as needed.
+    /// On error both vector lengths are zero; their capacities remain reusable.
+    fn encode_into(&mut self, input: PlanesRef<'_>, output: &mut EncodedFrame) -> Result<()> {
+        output.data.clear();
+        output.packets.clear();
         let packed = self.config.format == ColourFormat::PackedYuv444OrRgb;
         if matches!(input, PlanesRef::U8(_)) != (self.config.bit_depth <= 8) {
             return Err(Error::BadParameter);
@@ -386,8 +402,12 @@ impl Encoder {
             None => EncoderScratch::new(&self.pi)?,
         };
         self.frame_tag = self.frame_tag.wrapping_add(1);
-        let result = self.encode_workers(input, workers, &mut scratch);
+        let result = self.encode_workers(input, workers, &mut scratch, output);
         self.scratch = Some(scratch);
+        if result.is_err() {
+            output.data.clear();
+            output.packets.clear();
+        }
         result
     }
     fn encode_workers(
@@ -395,7 +415,8 @@ impl Encoder {
         input: PlanesRef<'_>,
         count: usize,
         scratch: &mut EncoderScratch,
-    ) -> Result<EncodedFrame> {
+        output: &mut EncodedFrame,
+    ) -> Result<()> {
         let EncoderScratch {
             workers,
             contexts,
@@ -412,7 +433,9 @@ impl Encoder {
                 dwt.begin_frame(self.frame_tag);
             }
         }
-        let mut data = zeros(self.dynamic.lcod as usize)?;
+        let EncodedFrame { data, packets } = output;
+        resize(data, self.dynamic.lcod as usize)?;
+        data.fill(0);
         data[..self.header.len()].copy_from_slice(&self.header);
         if self.config.cpu_profile == CpuProfile::LowCpu {
             while low_cpu.len() < self.pi.comps_num as usize {
@@ -457,7 +480,7 @@ impl Encoder {
                 low_precincts,
             )
         })?;
-        let mut packets = Vec::new();
+        packets.clear();
         packets
             .try_reserve_exact(if self.config.slice_packetization {
                 self.pi.slice_num as usize + 1
@@ -488,7 +511,7 @@ impl Encoder {
         if !self.config.slice_packetization {
             packets.push(0..data.len());
         }
-        Ok(EncodedFrame { data, packets })
+        Ok(())
     }
     fn encode_jobs(
         &self,

@@ -1,0 +1,71 @@
+# Proposed additive encoder output API
+
+The implementation is currently private. Exposing this public method requires
+explicit approval and an API-review PR:
+
+```rust
+pub fn encode_into(
+    &mut self,
+    input: PlanesRef<'_>,
+    output: &mut EncodedFrame,
+) -> Result<(), Error>
+```
+
+The existing `encode` method remains available and calls the same implementation.
+No new public type, feature or constructor is required. `PlanesRef` already
+carries strided input; `EncodedFrame` already owns both output vectors.
+
+The method clears vector lengths, grows capacities fallibly when needed, and
+retains capacities for reuse. Successful bytes and packet ranges have the same
+contract as `encode`, including lossless compaction and slice packetization.
+On error both lengths are zero, so a previous valid frame cannot be mistaken
+for the failed output. Allocation failures return the existing `OutOfMemory`.
+
+Typical use after approval:
+
+```rust
+let mut output = encoder.encode(first_input)?;
+for input in remaining_inputs {
+    encoder.encode_into(input, &mut output)?;
+    consume(&output);
+}
+```
+
+The current public method must return two newly owned vectors per frame. The
+measured ordinary encoder therefore adds two allocation calls per frame, while
+C's reusable-output API adds zero. Reusing the existing `EncodedFrame` removes
+that ownership difference without changing the original method's signature.
+
+## Verified prototype
+
+The private method passed 1,154 RGB8/RGB12 configuration controls covering both
+CPU profiles, one/four workers, all four rate modes, three sign modes, two
+quantizers, three vertical predictors, slice packetization and selected lossless
+cases. Each checks independent C encoder bytes across changed/repeated input,
+dirty prefilled output, packet ranges and recovery from an invalid input view.
+The ordinary 1,404/1,404 entropy/rate-control gate also passes on the shared body.
+
+One-versus-ten-frame Heaptrack controls for the private method use a 1024×768
+strided RGB8 integer-pattern fixture alternating two contents, with independent
+C byte checks. They run the actual libtest executable, not the real-image
+zenbench executable, and make no latency claim:
+
+| Preset | Cores | Whole-process allocation calls, 1 / 10 loop frames | Additional calls for 9 frames |
+|---|---:|---:|---:|
+| LowLatency + RCT | 1 | 1,223 / 1,223 | 0 |
+| LowLatency + RCT | 4 | 2,734 / 2,734 | 0 |
+| LowCpu, independent RGB | 1 | 24,268 / 24,268 | 0 |
+| LowCpu, independent RGB | 4 | 24,353 / 24,353 | 0 |
+
+Totals include libtest, generated input, two C oracle encodes and warmup. They
+are not constructor-only counts. The large LowCpu initialization cost remains
+an optimization target; exposing output reuse does not establish completion of
+the broader allocation/locality/CPU objective. Real-image measurements of this
+entry point follow public API approval.
+
+Artifacts are under tower's
+`/mnt/user/coefficient/output/zenjpegxs/optimization-2026-11-06/private-output-v2-*`.
+The validator requires the exact test, one passed test, no failures/ignores, and a
+recorded Heaptrack trace. An initial validator failed because a Heaptrack notice
+interleaved with libtest's status line; that attempt remains separately labeled.
+The corrected validator preserves all of the codec and test gates.
