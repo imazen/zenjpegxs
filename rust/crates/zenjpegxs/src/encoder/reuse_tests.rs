@@ -126,29 +126,71 @@ fn reused_output_allocation_control() {
     } else {
         CpuProfile::LowCpu
     };
+    let format = match std::env::var("XS_REUSE_FORMAT").as_deref().unwrap_or("rgb") {
+        "rgb" => ColourFormat::Rgb,
+        "420" => ColourFormat::Yuv420,
+        "422" => ColourFormat::Yuv422,
+        "444" => ColourFormat::Yuv444,
+        "rgba" => ColourFormat::Rgba,
+        "four" => ColourFormat::FourComponents,
+        "422a" => ColourFormat::Yuv422Alpha,
+        "packed" => ColourFormat::PackedYuv444OrRgb,
+        other => panic!("unknown allocation-control format: {other}"),
+    };
     let cfg = EncoderConfig {
-        width: 1024,
-        height: 768,
-        bit_depth: 8,
-        bpp_numerator: 4,
-        slice_height: 16,
-        format: ColourFormat::Rgb,
+        width: parameter("XS_REUSE_WIDTH", 1024).try_into().unwrap(),
+        height: parameter("XS_REUSE_HEIGHT", 768).try_into().unwrap(),
+        bit_depth: parameter("XS_REUSE_DEPTH", 8).try_into().unwrap(),
+        bpp_numerator: parameter("XS_REUSE_BPP", 4).try_into().unwrap(),
+        slice_height: parameter("XS_REUSE_SLICE_HEIGHT", 16).try_into().unwrap(),
+        format,
         cpu_profile: profile,
-        color_transform: profile == CpuProfile::LowLatency,
+        color_transform: profile == CpuProfile::LowLatency && format == ColourFormat::Rgb,
         threads: parameter("XS_REUSE_THREADS", 1),
+        rate_control: match parameter("XS_REUSE_RATE_CONTROL", 1) {
+            0 => RateControl::PerPrecinct,
+            1 => RateControl::PerPrecinctMovePadding,
+            2 => RateControl::PerSlice,
+            3 => RateControl::PerSliceMaxRate,
+            other => panic!("unknown allocation-control rate mode: {other}"),
+        },
+        signs: match parameter("XS_REUSE_SIGNS", 0) {
+            0 => SignHandling::Off,
+            1 => SignHandling::Fast,
+            2 => SignHandling::Full,
+            other => panic!("unknown allocation-control sign mode: {other}"),
+        },
+        quantization: match parameter("XS_REUSE_QUANTIZATION", 0) {
+            0 => QuantType::Deadzone,
+            1 => QuantType::Uniform,
+            other => panic!("unknown allocation-control quantizer: {other}"),
+        },
+        vertical_prediction: match parameter("XS_REUSE_PREDICTION", 0) {
+            0 => VerticalPrediction::Disabled,
+            1 => VerticalPrediction::ZeroResidual,
+            2 => VerticalPrediction::ZeroCoefficients,
+            other => panic!("unknown allocation-control predictor: {other}"),
+        },
+        lossless: parameter("XS_REUSE_LOSSLESS", 0) != 0,
+        slice_packetization: parameter("XS_REUSE_PACKETS", 0) != 0,
+        msb_aligned: parameter("XS_REUSE_MSB", 0) != 0,
         ..Default::default()
     };
     let mut encoder = Encoder::new(cfg.clone()).unwrap();
-    let first = TestInput::new(encoder.layout(), 17, false);
-    let changed = TestInput::new(encoder.layout(), 307, false);
+    let first = TestInput::new(encoder.layout(), 17, cfg.msb_aligned);
+    let changed = TestInput::new(encoder.layout(), 307, cfg.msb_aligned);
     let expected = [first.oracle(&cfg), changed.oracle(&cfg)];
     let mut frame = encoder.encode(first.planes()).unwrap();
+    assert_eq!(frame.data, expected[0]);
     encoder.encode_into(changed.planes(), &mut frame).unwrap();
+    assert_eq!(frame.data, expected[1]);
     encoder.encode_into(first.planes(), &mut frame).unwrap();
     assert_eq!(frame.data, expected[0]);
     for i in 0..n {
         let input = if i & 1 == 0 { &first } else { &changed };
         encoder.encode_into(input.planes(), &mut frame).unwrap();
+        assert_eq!(frame.data, expected[i & 1]);
+        check_packets(&encoder, &frame);
         std::hint::black_box(&frame);
     }
     assert_eq!(frame.data, expected[(n - 1) & 1]);
