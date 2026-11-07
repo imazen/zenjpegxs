@@ -187,6 +187,10 @@ profile-annotate directory symbol output:
     test ! -e '{{output}}'
     TMPDIR="$HOME/tmp" DEBUGINFOD_URLS= ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- perf annotate -f --stdio --stdio-color never --no-source -i '{{directory}}/perf.data' -s '{{symbol}}' > '{{output}}' 2>&1
 
+profile-disassemble binary symbol output:
+    test ! -e '{{output}}'
+    TMPDIR="$HOME/tmp" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- objdump -d -C --disassemble='{{symbol}}' '{{binary}}' > '{{output}}' 2>&1
+
 optimize-check suite log:
     test ! -e '{{log}}'
     cd rust && TMPDIR="$HOME/tmp" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- bash -ec 'cargo fmt -p zenjpegxs; cargo clippy --workspace --all-targets -- -D warnings; cargo test --workspace; cargo build --release -p zenjpegxs --example identity; cargo build --release -p zenjpegxs-cref --example performance; target/release/examples/identity "$1"' -- '{{suite}}' 2>&1 | tee '{{log}}'
@@ -237,6 +241,9 @@ optimization-compare output args:
 
 performance-stage name source features="":
     python3 tools/stage-performance.py rust/target/release/examples/performance "$HOME/tmp/zenjpegxs-optimize-20261106" '{{name}}' '{{source}}' --features '{{features}}'
+
+performance-stage-archive binary directory name source archive:
+    python3 tools/stage-performance.py '{{binary}}' '{{directory}}' '{{name}}' '{{source}}' --source-archive '{{archive}}'
 
 optimization-profile binary baseline output:
     test ! -e '{{output}}'

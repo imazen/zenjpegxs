@@ -13,13 +13,21 @@ p.add_argument('directory', type=pathlib.Path)
 p.add_argument('name')
 p.add_argument('source')
 p.add_argument('--features', default='')
+p.add_argument('--source-archive', type=pathlib.Path,
+               help='An existing git archive, verified against the source commit')
 a = p.parse_args()
 assert len(a.source) == 40 and all(c in '0123456789abcdef' for c in a.source)
 a.directory.mkdir(parents=True, exist_ok=True)
 paths = [a.directory / (a.name + suffix) for suffix in ['', '.source.tar', '.json']]
 assert not any(path.exists() for path in paths), 'Preserve existing staged artifacts'
 shutil.copy2(a.binary, paths[0])
-subprocess.run(['git', 'archive', a.source, '-o', str(paths[1].resolve())], check=True)
+if a.source_archive:
+    with a.source_archive.open('rb') as source:
+        revision = subprocess.check_output(['git', 'get-tar-commit-id'], stdin=source, text=True).strip()
+    assert revision == a.source, (revision, a.source)
+    shutil.copy2(a.source_archive, paths[1])
+else:
+    subprocess.run(['git', 'archive', a.source, '-o', str(paths[1].resolve())], check=True)
 metadata = {
     'source_commit': a.source,
     'features': a.features,

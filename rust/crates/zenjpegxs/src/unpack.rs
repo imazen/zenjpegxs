@@ -8,21 +8,32 @@ use crate::{
 use alloc::vec::Vec;
 use archmage::prelude::*;
 
-/// Gather one coefficient from the low bit of each four-bit plane.
+/// Transpose bitplanes into four adjacent coefficient lanes, as in C's BMI2 loop.
 #[attune(_v3)]
 #[inline]
-fn gather(bits: u64) -> u16 {
-    _pext_u64(bits, 0x1111_1111_1111_1111) as u16
+fn gather_lanes(bits: u64) -> u64 {
+    _pext_u64(bits, 0x8888_8888_8888_8888)
+        | (_pext_u64(bits, 0x4444_4444_4444_4444) << 16)
+        | (_pext_u64(bits, 0x2222_2222_2222_2222) << 32)
+        | (_pext_u64(bits, 0x1111_1111_1111_1111) << 48)
 }
 
-#[attune(_scalar)]
-#[inline]
-fn gather(mut bits: u64) -> u16 {
+#[inline(always)]
+fn gather_scalar(mut bits: u64) -> u64 {
     bits &= 0x1111_1111_1111_1111;
     bits = (bits | (bits >> 3)) & 0x0303_0303_0303_0303;
     bits = (bits | (bits >> 6)) & 0x000f_000f_000f_000f;
     bits = (bits | (bits >> 12)) & 0x0000_00ff_0000_00ff;
-    ((bits | (bits >> 24)) & 0xffff) as u16
+    (bits | (bits >> 24)) & 0xffff
+}
+
+#[attune(_scalar)]
+#[inline]
+fn gather_lanes(bits: u64) -> u64 {
+    gather_scalar(bits >> 3)
+        | (gather_scalar(bits >> 2) << 16)
+        | (gather_scalar(bits >> 1) << 32)
+        | (gather_scalar(bits) << 48)
 }
 
 #[derive(Default)]
@@ -247,7 +258,103 @@ impl<'a> VlcReader<'a> {
     }
 }
 
-#[attune(dispatch, +v4(cfg(avx512)), +v4x(cfg(avx512)))]
+#[attune(_*_t, +v4(cfg(avx512)), +v4x(cfg(avx512)), define(u8x32))]
+fn k_unpack_data(
+    token: Token,
+    r: &mut BitReader<'_>,
+    dst: &mut [u16],
+    gcli: &[u8],
+    gtli: u8,
+    signs: bool,
+    left: &mut i32,
+) -> Result<u8> {
+    let groups = dst.len() / 4;
+    let gcli = gcli
+        .get(..dst.len().div_ceil(4))
+        .ok_or(Error::InvalidBitstream)?;
+    let (full, tail) = dst.split_at_mut(groups * 4);
+    full.fill(0);
+    tail.fill(0);
+    let threshold = u8x32::splat_t(token, gtli);
+    for (chunk, gc) in full.chunks_mut(128).zip(gcli[..groups].chunks(32)) {
+        let values = if gc.len() == 32 {
+            u8x32::from_slice_t(token, gc)
+        } else {
+            let mut padded = [0; 32];
+            padded[..gc.len()].copy_from_slice(gc);
+            u8x32::from_array_t(token, padded)
+        };
+        let mut active = values.simd_gt(threshold).bitmask();
+        while active != 0 {
+            let group = active.trailing_zeros() as usize;
+            let value = gc[group];
+            let (planes, sign) = group_planes(r, left, value, gtli, signs)?;
+            let lanes = attuned!(gather_lanes(planes), [_v3, _scalar]);
+            let packed = shift_group(lanes, value, gtli, sign);
+            let out: &mut [u16; 4] = (&mut chunk[group * 4..group * 4 + 4]).try_into().unwrap();
+            *out = group_words(packed);
+            active &= active - 1;
+        }
+    }
+    let mut leftover = 0;
+    if !tail.is_empty() && gcli[groups] > gtli {
+        let value = gcli[groups];
+        let (planes, sign) = group_planes(r, left, value, gtli, signs)?;
+        let lanes = attuned!(gather_lanes(planes), [_v3, _scalar]);
+        let words = group_words(shift_group(lanes, value, gtli, sign));
+        if signs {
+            leftover = words[tail.len()..].iter().filter(|&&v| v != 0).count() as u8;
+        }
+        tail.copy_from_slice(&words[..tail.len()]);
+    }
+    Ok(leftover)
+}
+
+#[inline(always)]
+fn group_planes(
+    r: &mut BitReader<'_>,
+    left: &mut i32,
+    value: u8,
+    gtli: u8,
+    signs: bool,
+) -> Result<(u64, u8)> {
+    let n = value as u32 - gtli as u32;
+    spend(left, 4 * (n + u32::from(!signs)))?;
+    let sign = if !signs { r.nibble() } else { 0 };
+    Ok((r.planes(n.min(15) * 4), sign))
+}
+
+#[inline(always)]
+fn shift_group(mut lanes: u64, value: u8, gtli: u8, sign: u8) -> u64 {
+    const SIGN_SPREAD: [u64; 16] = {
+        let mut values = [0; 16];
+        let mut i = 0;
+        while i < 16 {
+            let bits = i as u64;
+            values[i] =
+                ((bits & 8) << 12) | ((bits & 4) << 29) | ((bits & 2) << 46) | ((bits & 1) << 63);
+            i += 1;
+        }
+        values
+    };
+    // Preserve the scalar oracle's lane truncation on corrupt GCLI.
+    let shift = u32::from(gtli) & 15;
+    if value > 15 {
+        lanes &= (0xffff >> shift) * 0x0001_0001_0001_0001;
+    }
+    (lanes << shift) | SIGN_SPREAD[(sign & 15) as usize]
+}
+
+#[inline(always)]
+fn group_words(packed: u64) -> [u16; 4] {
+    [
+        packed as u16,
+        (packed >> 16) as u16,
+        (packed >> 32) as u16,
+        (packed >> 48) as u16,
+    ]
+}
+
 fn unpack_data(
     r: &mut BitReader<'_>,
     dst: &mut [u16],
@@ -256,27 +363,17 @@ fn unpack_data(
     signs: bool,
     left: &mut i32,
 ) -> Result<u8> {
-    let mut leftover = 0;
-    for (group, data) in dst.chunks_mut(4).enumerate() {
-        let n = gcli[group] as i32 - gtli as i32;
-        let mut tmp = [0u16; 4];
-        if n > 0 {
-            spend(left, 4 * (n as u32 + u32::from(!signs)))?;
-            let sign = if !signs { r.nibble() } else { 0 };
-            // A corrupt GCLI is capped exactly as the scalar reference reader.
-            let planes = r.planes(n.min(15) as u32 * 4);
-            for i in 0..4 {
-                tmp[i] = attuned!(gather(planes >> (3 - i)), [_v3, _scalar])
-                    .wrapping_shl(gtli as u32)
-                    | ((((sign >> (3 - i)) & 1) as u16) << 15);
-            }
-        }
-        if signs && data.len() < 4 {
-            leftover = tmp[data.len()..].iter().filter(|&&v| v != 0).count() as u8;
-        }
-        data.copy_from_slice(&tmp[..data.len()]);
-    }
-    Ok(leftover)
+    attuned!(
+        k_unpack_data(r, dst, gcli, gtli, signs, left),
+        [
+            _v4x(cfg(avx512)),
+            _v4(cfg(avx512)),
+            _v3,
+            _neon,
+            _wasm128,
+            _scalar
+        ]
+    )
 }
 
 fn read_gcli(
@@ -576,7 +673,7 @@ mod tests {
     fn grouped_planes_match_c_including_corrupt_gcli_and_budget_errors() {
         let report = for_each_token_permutation(CompileTimePolicy::Fail, |permutation| {
             for gtli in 0..=15 {
-                for width in 0usize..=65 {
+                for width in (0usize..=65).chain([127, 128, 129, 255, 256, 257]) {
                     let input: [u8; 544] =
                         core::array::from_fn(|i| (i * 79 + width * 13 + gtli as usize * 17) as u8);
                     for corrupt in [false, true] {
