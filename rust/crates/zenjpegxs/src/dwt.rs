@@ -496,14 +496,13 @@ impl DwtContext {
         bw: u8,
         fq: u8,
         p: &mut Precinct,
-        coefficients: &mut [u16],
     ) -> Result<()> {
         for c in 0..pi.comps_num as usize {
             let comp = &pi.components[c];
             let w = comp.width as usize;
             let height = comp.height as usize;
             let y = idx * comp.precinct_height as usize;
-            let out = &mut coefficients[..pe.coeff_size[c]];
+            let out = p.component_mut(c);
             out.fill(0);
             let s = self.state[c];
             match comp.decom_v {
@@ -622,12 +621,16 @@ impl DwtContext {
                     core::mem::swap(&mut self.state[c].prev, &mut self.next);
                 }
             }
-            Self::store(pi, c, out, p)?;
+            Self::counts(pi, c, p);
         }
         Ok(())
     }
     pub(crate) fn store(pi: &Pi, c: usize, out: &[u16], p: &mut Precinct) -> Result<()> {
         p.component_mut(c).copy_from_slice(out);
+        Self::counts(pi, c, p);
+        Ok(())
+    }
+    fn counts(pi: &Pi, c: usize, p: &mut Precinct) {
         for b in 0..pi.components[c].bands_num as usize {
             let bi = pi.p_info[p.info].b_info[c][b];
             for y in 0..bi.height as usize {
@@ -648,7 +651,6 @@ impl DwtContext {
                 }
             }
         }
-        Ok(())
     }
 }
 

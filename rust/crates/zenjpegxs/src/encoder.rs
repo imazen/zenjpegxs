@@ -95,23 +95,17 @@ pub struct Encoder {
 }
 struct EncodeWorker {
     dwt: Option<DwtContext>,
-    coefficients: Vec<u16>,
     precincts: Vec<Precinct>,
     budgets: Vec<u32>,
 }
 impl EncodeWorker {
-    fn new(pi: &Pi, pe: &PiEnc, config: &EncoderConfig) -> Result<Self> {
+    fn new(pi: &Pi, config: &EncoderConfig) -> Result<Self> {
         let latency = config.cpu_profile == CpuProfile::LowLatency;
         Ok(Self {
             dwt: if latency {
                 Some(DwtContext::new(pi, config.color_transform, false)?)
             } else {
                 None
-            },
-            coefficients: if latency {
-                zeros(*pe.coeff_size.iter().max().unwrap_or(&0))?
-            } else {
-                Vec::new()
             },
             precincts: Vec::new(),
             budgets: Vec::new(),
@@ -463,7 +457,7 @@ impl Encoder {
         } = scratch;
         while contexts.len() < count {
             contexts.try_reserve(1).map_err(|_| Error::OutOfMemory)?;
-            contexts.push(EncodeWorker::new(&self.pi, &self.pe, &self.config)?);
+            contexts.push(EncodeWorker::new(&self.pi, &self.config)?);
         }
         for context in contexts.iter_mut() {
             if let Some(dwt) = &mut context.dwt {
@@ -645,7 +639,6 @@ impl Encoder {
             (self.pi.precincts_line_num as usize - first).min(self.pi.precincts_per_slice as usize);
         let EncodeWorker {
             dwt,
-            coefficients,
             precincts,
             budgets,
         } = context;
@@ -676,7 +669,6 @@ impl Encoder {
                     self.dynamic.bw,
                     self.dynamic.fq,
                     precinct,
-                    coefficients,
                 )?;
             }
             precinct.prepare_costs(&self.pi, &self.config);
