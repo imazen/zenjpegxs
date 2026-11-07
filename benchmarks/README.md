@@ -73,6 +73,12 @@ identity, resource log and measured results.
 
 The [2026-11-06 results](performance_2026-11-06.md) include all 468 configurations,
 source/binary identities, timing-variance limits and the data-manifest hash.
+`just allocation-matrix <binary> <baseline-root> <new-output> <codec-source>`
+uses that same frozen 468-cell plan for isolated Heaptrack controls. It requires
+zero added allocation calls between one and ten loop frames for C/Rust reused
+encode and decode, verifies C bytes/pixels, and retains traces, commands and
+checksums. `--pilot` selects the existing four photo cells; `--resume` validates
+completed artifacts and preserves unfinished attempts before rerunning them.
 `just performance-audit <run>` checks every result/stream checksum, 30 rounds per
 arm, cross-core byte identity and all prepared/source input hashes. The caller can
 explicitly resume verified measurements with `just performance-resume`; it preserves

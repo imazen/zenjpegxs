@@ -197,3 +197,11 @@ optimize-portability log:
 
 profile-output-reuse binary output frames profile threads:
     TMPDIR="$HOME/tmp" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/profile-output-reuse.py '{{binary}}' '{{output}}' --frames '{{frames}}' --profile '{{profile}}' --threads '{{threads}}'
+
+allocation-matrix binary baseline output source flags="":
+    TMPDIR="$HOME/tmp" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/measure-allocations.py '{{binary}}' '{{baseline}}' '{{output}}' --source-commit '{{source}}' {{flags}} 2>&1 | tee '{{output}}.log'
+
+# Refresh all native frame gates and bounded corruption after hot-loop changes.
+optimization-gates log:
+    test ! -e '{{log}}'
+    cd rust && TMPDIR="$HOME/tmp" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- bash -ec 'cargo fmt -p zenjpegxs -p zenjpegxs-cref --check; cargo clippy --workspace --all-targets -- -D warnings; cargo test --workspace --all-targets; cargo test --workspace --doc; cargo build --release -p zenjpegxs --example identity --example corruption --features avx512; for suite in smoke matrix knobs edges lossless profiles; do target/release/examples/identity "$suite"; done; target/release/examples/corruption payload 4096; target/release/examples/corruption headers 880; target/release/examples/corruption truncate 4097' 2>&1 | tee '{{log}}'
