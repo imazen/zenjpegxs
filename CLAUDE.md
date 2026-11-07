@@ -27,4 +27,6 @@ Memcheck and ASan/UBSan; the 200-case Rust/C stream gate also passes Memcheck. T
 record owns source revisions and the small no-codec Rust-runtime allocation control.
 Upstream main 4d7e116c was checked on 2026-11-06 and still contains the faulty zero-remainder copy.
 Historical pristine-oracle evidence is retained; distinguish it from patched-oracle results.
+The optimized source also passes all six native ARM identity suites, all three corruption gates,
+864 row-boundary configurations, both 38-case WASI modes, and emulated matrix/knob/kernel gates.
 Native AVX-512 hardware and Windows/macOS execution remain unmeasured. See PORTING.md.

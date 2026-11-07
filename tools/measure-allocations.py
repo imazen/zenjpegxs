@@ -128,7 +128,8 @@ try:
                     assert len(traces) == 1
                     analysis = case / "heaptrack.txt"
                     with analysis.open("x") as report:
-                        subprocess.run(["heaptrack_print", "-f", str(traces[0]), "-n", "4", "-s", "2",
+                        subprocess.run(["heaptrack_print", "-f", str(traces[0]), "--print-peaks=0", "--print-allocators=0",
+                                        "--print-temporary=0",
                                         "-M", str(case / "heap.massif"), "--massif-detailed-freq", "0"],
                                        stdout=report, stderr=subprocess.STDOUT, check=True)
                     text = analysis.read_text()

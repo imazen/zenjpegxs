@@ -623,7 +623,7 @@ fixtures. Sapphire Rapids emulation passes all 16 kernel dispatch permutations,
 cells (36 agreeing rejections). Emulated execution is not a native AVX-512
 hardware measurement. Logs on i270:
 `~/tmp/zenjpegxs-optimized-runtime-20261107/`; binary hashes are recorded there.
-The one-worker frame identity binary is unchanged through the emulated suites.
+The frame identity binary is unchanged through the emulated suites.
 
 The current four-photo-cell allocation pilot passes all 16 one/ten-frame pairs
 across Rust/C reusable encode/decode: zero additional calls for nine extra
@@ -652,3 +652,24 @@ Every hardware counter reports 100% runtime. Resource trailer:
 ```text
 run-heavy: done rc=0 91s | peak-RSS 0.14GiB | min-avail 43697MiB | peak-load 1.47
 ```
+
+
+Native ARM refresh at source 108a713a (codec unchanged from 4059947b) passes
+all six identity suites, all three bounded corruption gates, the 200 special
+streams and the new 864 row-boundary configurations. All 686 copied C-reference
+blobs match the pinned tree. Rust 1.97.1 / GCC 13.3.0; successful resource trailer:
+
+```text
+run-heavy: done rc=0 252s | peak-RSS 0.70GiB | min-avail 26985MiB | peak-load 9.03
+```
+
+Artifacts are preserved on zen-arm-xl and i270 under
+`~/tmp/zenjpegxs-idwt-validation-20261107/`, including binary/source/log hashes.
+The first attempt stopped before tests because the C reference was copied to a
+nested directory; its log is retained. The corrected path used unchanged gates.
+Temporary ARM Cargo output was removed after preserving all three executables.
+
+Heaptrack summary rendering now omits formatted allocator stack listings while
+retaining the original traces and Massif output. An eight-report Rust/C control
+confirms identical allocation counts, printed heap peaks and maximum snapshot
+heap values. This changes report formatting, not measured calls or frame gates.

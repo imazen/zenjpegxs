@@ -244,3 +244,9 @@ optimization-profile binary baseline output:
 
 performance-driver-control:
     python3 tools/test-performance-driver.py
+
+# Raw traces retain every stack; summary rendering avoids repeated symbol formatting.
+allocation-summary trace output:
+    test ! -e '{{output}}.txt'
+    test ! -e '{{output}}.massif'
+    TMPDIR="$HOME/tmp" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- heaptrack_print -f '{{trace}}' --print-peaks=0 --print-allocators=0 --print-temporary=0 -M '{{output}}.massif' --massif-detailed-freq 0 > '{{output}}.txt' 2>&1
