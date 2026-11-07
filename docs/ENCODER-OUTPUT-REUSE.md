@@ -1,7 +1,6 @@
-# Proposed additive encoder output API
+# Reusable encoder output
 
-The implementation is currently private. Exposing this public method requires
-explicit approval and an API-review PR:
+The additive method, approved on 2026-11-07, reuses the caller's frame buffers:
 
 ```rust
 pub fn encode_into(
@@ -21,7 +20,7 @@ contract as `encode`, including lossless compaction and slice packetization.
 On error both lengths are zero, so a previous valid frame cannot be mistaken
 for the failed output. Allocation failures return the existing `OutOfMemory`.
 
-Typical use after approval:
+Typical use:
 
 ```rust
 let mut output = encoder.encode(first_input)?;
@@ -31,14 +30,14 @@ for input in remaining_inputs {
 }
 ```
 
-The current public method must return two newly owned vectors per frame. The
+The original `encode` method returns two newly owned vectors per frame. The
 measured ordinary encoder therefore adds two allocation calls per frame, while
 C's reusable-output API adds zero. Reusing the existing `EncodedFrame` removes
 that ownership difference without changing the original method's signature.
 
-## Verified prototype
+## Verification
 
-The private method passed 1,154 RGB8/RGB12 configuration controls covering both
+The shared method passed 1,154 RGB8/RGB12 configuration controls covering both
 CPU profiles, one/four workers, all four rate modes, three sign modes, two
 quantizers, three vertical predictors, slice packetization and selected lossless
 cases. Each checks independent C encoder bytes across changed/repeated input,
@@ -61,8 +60,9 @@ or CPUs 2–5 before Heaptrack starts:
 Totals include libtest, generated input, two C oracle encodes and warmup. They
 are not constructor-only counts. The large LowCpu initialization cost remains
 an optimization target; exposing output reuse does not establish completion of
-the broader allocation/locality/CPU objective. Real-image measurements of this
-entry point follow public API approval.
+the broader allocation/locality/CPU objective. These prototype totals precede
+the subsequent contiguous encoder storage changes; current cold counts and
+real-image measurements are recorded separately in the optimization report.
 
 Artifacts are under tower's
 `/mnt/user/coefficient/output/zenjpegxs/optimization-2026-11-06/private-output-v3-*`.

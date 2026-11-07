@@ -18,6 +18,8 @@ The C test oracle also requires CMake, Ninja, a C compiler, and `patch`.
 The [performance protocol](benchmarks/README.md) compares persistent C and Rust frame calls on frozen real-image inputs.
 The [2026-11-06 RGB8 measurements](benchmarks/performance_2026-11-06.md) record the measured baseline.
 The [CPU, allocation and causal profiles](benchmarks/profiling_2026-11-06.md) identify targets for optimization.
+Use [`Encoder::encode_into`](docs/ENCODER-OUTPUT-REUSE.md) to reuse encoded bytes
+and packet storage across frames.
 
 Code is available under AGPL-3.0-only or an Imazen commercial licence. Translated upstream code retains
 the [BSD-2-Clause-Patent notice](LICENSE-UPSTREAM-BSD-2-Clause-Patent.md).
