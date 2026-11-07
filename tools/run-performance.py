@@ -50,6 +50,8 @@ for i,(r,bpp,profile,threads) in enumerate(cells):
   backup=a.run/'failed-attempts';backup.mkdir(exist_ok=True);d.rename(backup/f'{name}-{stamp}')
  d.mkdir()
  command=[str(a.binary.resolve()),str((a.inputs/r['path']).resolve()),r['width'],r['height'],str(bpp),str(profile),str(threads),'2' if threads==1 else '2,3,4,5',str(d/'result.json'),str(d/'stream.jxs')]
+ # Establish inherited affinity before any harness or native worker starts.
+ if a.reuse_output:command=['taskset','-c',command[7],*command]
  progress={'stage':'running','completed':i,'required':len(cells),'cell':name,'pid':os.getpid(),'updated':time.time()}
  (a.run/'progress.json').write_text(json.dumps(progress)+'\n');print(f'{i+1}/{len(cells)} {name}',flush=True)
  (d/'command.json').write_text(json.dumps(command)+'\n')

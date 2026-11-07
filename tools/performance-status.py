@@ -38,6 +38,9 @@ if a.verify_artifacts:
   result=json.load((d/'result.json').open())
   verify(result,reuse)
   command=json.load((d/'command.json').open())
+  if reuse:
+   assert command[:3]==['taskset','-c','2' if c['threads']==1 else '2,3,4,5'],name
+   command=command[3:]
   assert command[2:8]==[r['width'],r['height'],str(c['bpp']),str(c['profile']),str(c['threads']),'2' if c['threads']==1 else '2,3,4,5'],name
   log=(d/'stdout.log').read_text()
   assert 'Verified inherited C worker affinity:' in log and 'panicked' not in log,name
