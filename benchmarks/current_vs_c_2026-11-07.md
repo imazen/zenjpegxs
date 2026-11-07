@@ -5,6 +5,12 @@ on r5900xt, preceded and followed by the four-cell photo control. No full-set
 result is available yet. Source and sampling settings are unchanged from the
 [inner-loop refresh](inner_loops_2026-11-07.md) and [protocol](README.md).
 
+The small-image buckets are complete at the 202-cell preview. Mean-based
+geometric-mean Rust/C decode time ratios are 0.758/1.197 for the 64-pixel bucket
+(one/four cores, 24 cells each) and 0.976/1.023 at 256 pixels (72 cells each).
+The other 276 planned cells must finish before reporting the full-set ratio.
+Preview artifacts are in `preview-through-small/`; they are not the final analysis.
+
 Codec source: `bebb7e3cb6e1d498dbf84883533ca72a437d81eb`.
 Executable SHA-256:
 `1efeeb2f8125bc7901dd18951640e67b9472bc072c521c7f3722e28513ec1552`.
