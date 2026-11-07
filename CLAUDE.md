@@ -14,7 +14,9 @@ Do not weaken an existing gate to make the port pass. Enumerate missing coverage
 The allocation sweep at 4059947b exposed late worker TLS/collector calls.
 After complete pool startup and joined teardown, the frozen RGB8 sweep passes
 468/468 configurations: all 1,872 Rust/C one-versus-ten-frame pairs add zero
-calls, with C encoder-byte/decoder-pixel checks. Timing remains a separate gate.
+calls, with C encoder-byte/decoder-pixel checks. The separate 468-cell timing
+and input/artifact audit passes: Rust/C mean-based time ratios are 0.859 encode
+and 1.463 decode. One-core large-image encoding and most decoding still favor C.
 See benchmarks/optimization_2026-11-06.md for sources, scope and heap evidence.
 
 Ordinary smoke (38/38), matrix (1488/1488), knobs (1404/1404), geometry (728/728),

@@ -264,3 +264,10 @@ optimization-msrv log:
     df -h /home
     free -h
     cd rust && TMPDIR="$HOME/tmp" CARGO_TARGET_DIR=target/msrv-1.89 ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- bash -ec 'cargo +1.89 check -p zenjpegxs --lib --features avx512; cargo +1.89 check -p zenjpegxs --lib --no-default-features --features avx512' > '{{log}}' 2>&1
+
+optimized-performance-report run analysis build audit log repeat output:
+    python3 tools/report-optimized-performance.py '{{run}}' '{{analysis}}' '{{build}}' '{{audit}}' '{{log}}' '{{repeat}}' '{{output}}'
+
+optimization-sources first output log extra="":
+    test ! -e '{{log}}'
+    TMPDIR="$HOME/tmp" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/export-optimization-sources.py '{{first}}' '{{output}}' {{extra}} > '{{log}}' 2>&1

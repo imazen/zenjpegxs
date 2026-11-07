@@ -17,6 +17,8 @@ Run `just check` or `just special` from the repository root. Builds require Rust
 The C test oracle also requires CMake, Ninja, a C compiler, and `patch`.
 The [performance protocol](benchmarks/README.md) compares persistent C and Rust frame calls on frozen real-image inputs.
 The [2026-11-06 RGB8 measurements](benchmarks/performance_2026-11-06.md) record the measured baseline.
+The [optimized RGB8 comparison](benchmarks/performance_2026-11-07.md) records
+allocation parity, faster aggregate encoding and the remaining decoder timing gap.
 The [CPU, allocation and causal profiles](benchmarks/profiling_2026-11-06.md) identify targets for optimization.
 Use [`Encoder::encode_into`](docs/ENCODER-OUTPUT-REUSE.md) to reuse encoded bytes
 and packet storage across frames.

@@ -1,7 +1,9 @@
 # Allocation, locality and CPU optimization
 
 User objective: **cleanly optimize this codec to the same number of allocs,
-better memory locality and optimization as the C version**. Status: active.
+better memory locality and optimization as the C version**. The full allocation,
+timing and input/stream audits pass. Allocation parity is established; CPU
+optimizations improve locality, with the timing gaps below still explicit.
 
 The [initial profiles](profiling_2026-11-06.md) and
 [representative baseline](performance_2026-11-06.md) remain immutable. New
@@ -827,3 +829,50 @@ references; they are not presented as exact source-to-ELF mappings. Current
 measured ELF/source snapshots, ARM binaries/provenance and WASI/SDE binaries
 are copied into the canonical archive. Historical partial/failed runs remain
 separate from completed results.
+
+## Final representative timing and memory scope
+
+The [optimized comparison](performance_2026-11-07.md) uses the unchanged 468-cell
+plan with protocol 7, source 8c484bfc and ELF f71e36fb. All 30 rounds per arm,
+936 result/stream hashes, 234 cross-core byte pairs, 47 prepared inputs and
+12 PNG sources pass. Mean-based geometric Rust/C time ratios are:
+
+| Physical cores | Encode | Decode |
+|---|---:|---:|
+| 1 | 1.057 | 1.463 |
+| 4 | 0.697 | 1.463 |
+| All configurations | 0.859 | 1.463 |
+
+These are equal-weight configuration ratios for this fixed RGB8 subset. The
+large/native bucket still takes 1.622 times C's one-core encoding time and
+1.871/1.655 times its one/four-core decoding time. Four-core large-image
+encoding takes 0.841 times C. There is no claim of universal speed superiority.
+Median sensitivity and a four-cell same-binary repeat are in the report;
+the repeat's decoder times vary appreciably without a code change.
+
+```text
+run-heavy: done rc=0 3436s | peak-RSS 0.92GiB | min-avail 47626MiB | peak-load 3.05
+run-heavy: done rc=0 20s | peak-RSS 0.17GiB | min-avail 48446MiB | peak-load 1.42
+run-heavy: done rc=0 11s | peak-RSS 0.06GiB | min-avail 48568MiB | peak-load 1.12
+```
+
+Current Heaptrack whole-process peak heap for photo 1003, 1024×768, 4 bpp:
+
+| Preset | Cores | Rust encode_into | C encode | Rust decode | C decode |
+|---|---:|---:|---:|---:|---:|
+| LowLatency + RCT | 1 | 5.99M | 5.93M | 17.40M | 27.25M |
+| LowLatency + RCT | 4 | 7.23M | 6.26M | 18.68M | 27.46M |
+| LowCpu, independent RGB | 1 | 10.56M | 52.92M | 17.38M | 26.82M |
+| LowCpu, independent RGB | 4 | 10.83M | 52.92M | 18.21M | 27.01M |
+
+Values retain Heaptrack's printed units/rounding and agree between the one- and
+ten-loop-frame processes. They include input, setup, warmup and validation;
+they are neither isolated constructor memory nor codec-only peaks. LowLatency
+encoding uses more whole-process heap than C here. Massif snapshot maxima are
+kept separately and are not substituted for actual peak heap.
+
+Current direct-row Coz recordings retain 79 encoder and 68 decoder experiments,
+with parity-gated 5,000-frame windows. Their binary is cc5dea7d, source 9ffe1d20,
+separate from the native timing executable. These recordings support hotspot
+investigation; a single recording does not establish a causal speedup. The
+16/16 final CPU/stall/IBS windows live in `direct-final-profile-v2/`.
