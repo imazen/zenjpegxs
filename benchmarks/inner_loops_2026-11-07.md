@@ -201,8 +201,10 @@ cohort for this comparison; the two cohorts are not combined.
 The single-core C controls still move substantially despite unchanged archives.
 The Rust improvement is measured on these four configurations; it does not
 establish a full-corpus result, a causal confidence interval or a new Rust/C
-aggregate ratio. The earlier 468-cell measurements use an older codec revision
-and have not been rerun for these loops. All launch results remain archived as
+aggregate ratio. The earlier 468-cell measurements use an older codec revision.
+At this point they had not been rerun for these loops; the subsequent
+[current-codec refresh](current_vs_c_2026-11-07.md) completes that full grid.
+All launch results remain archived as
 `pilot-samepath-{before,after}-{1,2,3}` and `compare-samepath-repeats.json`.
 Each launch records 0.17 GiB peak RSS. Example candidate launch:
 

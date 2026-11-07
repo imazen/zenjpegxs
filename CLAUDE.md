@@ -24,6 +24,12 @@ Rust decode improves 1.201–1.746 times; C single-core controls vary substantia
 The four-cell allocation refresh adds zero calls across all 16 Rust/C pairs.
 See benchmarks/inner_loops_2026-11-07.md; do not combine these cohorts or treat
 the newer pilot as a full-grid refresh.
+The subsequent current-codec timing run completes 468/468 with full byte/pixel,
+artifact and input audits. Rust/C mean-based time ratios are 0.870 encode and
+1.078 decode; one/four-core decode ratios are 1.033/1.124. All 132 native-size
+decode cells favor C. Same-binary repeat controls retain timing variation.
+See benchmarks/current_vs_c_2026-11-07.md for current timing; allocation scope
+remains the separately documented sweeps above.
 
 Ordinary smoke (38/38), matrix (1488/1488), knobs (1404/1404), geometry (728/728),
 lossless (816/816), and expanded CPU profiles (1728/1728) pass their enumerated identity gates.

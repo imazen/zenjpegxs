@@ -75,6 +75,8 @@ The [2026-11-06 results](performance_2026-11-06.md) include all 468 configuratio
 source/binary identities, timing-variance limits and the data-manifest hash.
 The [optimized protocol-7 comparison](performance_2026-11-07.md) repeats the
 same 468 configurations with reusable Rust output and a same-binary repeat control.
+The [current-codec refresh](current_vs_c_2026-11-07.md) repeats all 468 cells after
+the decoder inner-loop changes, retaining separate before/after controls and audits.
 `just allocation-matrix <binary> <baseline-root> <new-output> <codec-source>`
 uses that same frozen 468-cell plan for isolated Heaptrack controls. It requires
 zero added allocation calls between one and ten loop frames for C/Rust reused

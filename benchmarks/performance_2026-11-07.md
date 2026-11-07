@@ -1,5 +1,8 @@
 # Optimized real-image C / Rust comparison — 2026-11-07
 
+Historical codec revision 89a2227d, before the decoder inner-loop changes.
+See the [current 468-cell refresh](current_vs_c_2026-11-07.md) for the final decoder.
+
 Complete: 468/468 configurations; every arm has 30 rounds. All C encoder bytes and decoder pixels agree.
 Raw evidence is preserved in the [sealed archive](optimization_2026-11-07.pointer.md).
 The [decoder assembly comparison](decode_assembly_2026-11-07.md) examines the
