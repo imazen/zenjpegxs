@@ -417,29 +417,7 @@ impl DwtContext {
         }
         let packed = cfg.format == ColourFormat::PackedYuv444OrRgb;
         if !packed && !cfg.color_transform {
-            let dst = &mut self.mem[at..at + w];
-            match input {
-                PlanesRef::U8(p) => kernels::scale_in_8(
-                    &p[c].0[y * p[c].1..y * p[c].1 + w],
-                    dst,
-                    (bw - cfg.bit_depth) as u32,
-                    1 << (bw - 1),
-                ),
-                PlanesRef::U16(p) => {
-                    let src = &p[c].0[y * p[c].1..y * p[c].1 + w];
-                    if cfg.msb_aligned {
-                        kernels::scale_in_16_msb(src, dst, (bw - 16) as u32, 1 << (bw - 1));
-                    } else {
-                        kernels::scale_in_16(
-                            src,
-                            dst,
-                            (bw - cfg.bit_depth) as u32,
-                            1 << (bw - 1),
-                            (1 << cfg.bit_depth) - 1,
-                        );
-                    }
-                }
-            }
+            Self::load_planar(input, c, y, cfg, bw, &mut self.mem[at..at + w]);
             return;
         }
 
@@ -464,12 +442,12 @@ impl DwtContext {
         if cfg.color_transform && c < 3 {
             let slot = y % 13;
             if self.rct_rows[slot] != y || self.rct_frames[slot] != self.frame {
-                for x in 0..w {
-                    for plane in 0..3 {
-                        self.rct[(slot * 3 + plane) * w + x] = raw(plane, x);
-                    }
-                }
                 let row = &mut self.rct[slot * 3 * w..(slot + 1) * 3 * w];
+                // RCT input is planar RGB. Scale each contiguous plane through
+                // the same attuned kernels as the independent-component path.
+                for (plane, dst) in row.chunks_exact_mut(w).enumerate() {
+                    Self::load_planar(input, plane, y, cfg, bw, dst);
+                }
                 let (r, gb) = row.split_at_mut(w);
                 let (g, b) = gb.split_at_mut(w);
                 kernels::forward_rct(r, g, b);
@@ -481,6 +459,39 @@ impl DwtContext {
         } else {
             for x in 0..w {
                 self.mem[at + x] = raw(c, x);
+            }
+        }
+    }
+
+    fn load_planar(
+        input: &PlanesRef<'_>,
+        c: usize,
+        y: usize,
+        cfg: &EncoderConfig,
+        bw: u8,
+        dst: &mut [i32],
+    ) {
+        let w = dst.len();
+        match input {
+            PlanesRef::U8(p) => kernels::scale_in_8(
+                &p[c].0[y * p[c].1..y * p[c].1 + w],
+                dst,
+                (bw - cfg.bit_depth) as u32,
+                1 << (bw - 1),
+            ),
+            PlanesRef::U16(p) => {
+                let src = &p[c].0[y * p[c].1..y * p[c].1 + w];
+                if cfg.msb_aligned {
+                    kernels::scale_in_16_msb(src, dst, (bw - 16) as u32, 1 << (bw - 1));
+                } else {
+                    kernels::scale_in_16(
+                        src,
+                        dst,
+                        (bw - cfg.bit_depth) as u32,
+                        1 << (bw - 1),
+                        (1 << cfg.bit_depth) - 1,
+                    );
+                }
             }
         }
     }
