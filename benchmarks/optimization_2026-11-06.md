@@ -193,6 +193,41 @@ No-std clippy and library checks for WASM, WASI, AArch64, ARMv7 and i686 pass
 with the optional native worker dependency. These are compilation checks;
 post-change native ARM and WASI runtime gates are still outstanding.
 
+## Retained encoder scratch
+
+The encoder now retains per-worker precinct state, rate budgets, coefficient
+scratch, slice lengths, LowCpu component arenas and a native worker pool.
+Coefficient/GCLI/significance and prediction buffers resize fallibly and reuse
+capacity. Cache tags and frame metadata reset to the same initial values before
+reuse. Packet boundaries are built directly into the returned vector; temporary
+job/result/range vectors were removed. Unused RCT arenas and unused LowCpu
+slice-worker DWT arenas are no longer allocated.
+
+Same-photo one-versus-ten-loop-frame controls:
+
+| Preset | Cores | Rust calls, 1 / 10 loop frames | Added calls per frame | C owned-output added calls per frame |
+|---|---:|---:|---:|---:|
+| LowLatency + RCT | 1 | 534 / 552 | 2 | 1 |
+| LowLatency + RCT | 4 | 2,049 / 2,067 | 2 | 1 |
+| LowCpu, independent RGB | 1 | 22,542 / 22,560 | 2 | 1 |
+| LowCpu, independent RGB | 4 | 22,632 / 22,650 | 2 | 1 |
+
+The two remaining allocations correspond to the existing API's owned byte and
+packet-range vectors. C's extra owned-output control returns only fresh bytes.
+Its ordinary reusable-output API adds zero. This is not yet complete allocation
+parity: an approved reusable-output API is needed for that comparison, and the
+LowCpu initialization totals remain much higher than C's. Retaining a whole
+frame of fragmented precinct objects is an explicit remaining locality problem.
+The next storage change replaces that representation with contiguous component
+coefficients and bounded worker-local rate-control state.
+
+The 1,728/1,728 CPU-profile identity gate, including changed/repeated input frames,
+workspace tests and special streams pass with this encoder change. Resource log:
+
+```text
+run-heavy: done rc=0 22s | peak-RSS 0.40GiB | min-avail 25691MiB | peak-load 1.24
+```
+
 Baseline validation resource trailer:
 
 ```text

@@ -1,7 +1,13 @@
 //! Dwt.c and GcStageProcess.c. Safe indices retain the C temporary layout and swaps.
 use crate::{
-    encoder::EncoderConfig, error::Result, kernels, pi::*, pi_enc::PiEnc, rc::Precinct, types::*,
-    unpack::zeros,
+    encoder::EncoderConfig,
+    error::Result,
+    kernels,
+    pi::*,
+    pi_enc::PiEnc,
+    rc::Precinct,
+    types::*,
+    unpack::{copy, resize, zeros},
 };
 use alloc::vec::Vec;
 #[derive(Clone, Copy, Default)]
@@ -26,7 +32,7 @@ pub(crate) struct DwtContext {
     frame: u64,
 }
 impl DwtContext {
-    pub(crate) fn new(pi: &Pi) -> Result<Self> {
+    pub(crate) fn new(pi: &Pi, rct: bool, low_cpu: bool) -> Result<Self> {
         let w = pi.width as usize;
         let mut at = 0;
         let mut allocate = |n| {
@@ -46,14 +52,14 @@ impl DwtContext {
             on_place: allocate(3 * w / 2 + 1),
         });
         Ok(Self {
-            mem: zeros(at)?,
+            mem: zeros(if low_cpu { w * 27 / 2 + 3 } else { at })?,
             state,
             lines,
             next,
             hf_next,
             tmp,
             row: zeros(w)?,
-            rct: zeros(39 * w)?,
+            rct: if rct { zeros(39 * w)? } else { Vec::new() },
             rct_rows: [usize::MAX; 13],
             rct_frames: [u64::MAX; 13],
             frame: 0,
@@ -496,13 +502,15 @@ impl DwtContext {
         bw: u8,
         fq: u8,
         p: &mut Precinct,
+        coefficients: &mut [u16],
     ) -> Result<()> {
         for c in 0..pi.comps_num as usize {
             let comp = &pi.components[c];
             let w = comp.width as usize;
             let height = comp.height as usize;
             let y = idx * comp.precinct_height as usize;
-            let mut out = zeros(pe.coeff_size[c])?;
+            let out = &mut coefficients[..pe.coeff_size[c]];
+            out.fill(0);
             let s = self.state[c];
             match comp.decom_v {
                 0 => {
@@ -512,7 +520,7 @@ impl DwtContext {
                         pe,
                         c,
                         self.lines[0],
-                        &mut out,
+                        out,
                         comp.decom_h as usize,
                         w,
                         self.tmp,
@@ -540,7 +548,7 @@ impl DwtContext {
                         s.first,
                         self.lines[1],
                         self.lines[2],
-                        &mut out,
+                        out,
                         comp.decom_h as usize,
                         s.hf,
                         self.hf_next,
@@ -609,7 +617,7 @@ impl DwtContext {
                             self.lines[5],
                             self.lines[6],
                         ],
-                        &mut out,
+                        out,
                         s.prev,
                         self.next,
                         s.on_place,
@@ -620,7 +628,7 @@ impl DwtContext {
                     core::mem::swap(&mut self.state[c].prev, &mut self.next);
                 }
             }
-            Self::store(pi, pe, c, &out, p)?;
+            Self::store(pi, pe, c, out, p)?;
         }
         Ok(())
     }
@@ -632,8 +640,8 @@ impl DwtContext {
             let at = pe.bands[c][b].coeff;
             for y in 0..bi.height as usize {
                 let line = &mut p.bands[c][b].lines[y];
-                line.coeff = out[at + y * width..at + (y + 1) * width].to_vec();
-                line.gcli = zeros(bi.gcli_width as usize)?;
+                copy(&mut line.coeff, &out[at + y * width..at + (y + 1) * width])?;
+                resize(&mut line.gcli, bi.gcli_width as usize)?;
                 for (group, data) in line.coeff.chunks(4).enumerate() {
                     let merged = data.iter().fold(0u16, |a, &b| a | b).wrapping_shl(1);
                     line.gcli[group] = if merged == 0 {
@@ -642,11 +650,10 @@ impl DwtContext {
                         (15 - merged.leading_zeros()) as u8
                     };
                 }
-                line.sig = line
-                    .gcli
-                    .chunks(8)
-                    .map(|v| v.iter().copied().max().unwrap_or(0))
-                    .collect();
+                resize(&mut line.sig, line.gcli.len().div_ceil(8))?;
+                for (sig, group) in line.sig.iter_mut().zip(line.gcli.chunks(8)) {
+                    *sig = group.iter().copied().max().unwrap_or(0);
+                }
             }
         }
         Ok(())
@@ -656,13 +663,14 @@ impl DwtContext {
 /// DwtStageProcess.c: a persistent worker arena, separate from slice-worker state.
 pub(crate) struct LowCpuContext {
     dwt: DwtContext,
+    coefficients: Vec<u16>,
 }
 impl LowCpuContext {
-    pub(crate) fn new(pi: &Pi) -> Result<Self> {
-        let mut dwt = DwtContext::new(pi)?;
-        // The C arena is allocated for the largest component and reused across jobs.
-        dwt.mem = zeros(pi.width as usize * 27 / 2 + 3)?;
-        Ok(Self { dwt })
+    pub(crate) fn new(pi: &Pi, coefficient_size: usize) -> Result<Self> {
+        Ok(Self {
+            dwt: DwtContext::new(pi, false, true)?,
+            coefficients: zeros(coefficient_size)?,
+        })
     }
     pub(crate) fn calculate(
         &mut self,
@@ -681,11 +689,12 @@ impl LowCpuContext {
         let w = comp.width as usize;
         let height = comp.height as usize;
         let y = idx * comp.precinct_height as usize;
-        let mut out = zeros(pe.coeff_size[c])?;
+        let out = &mut self.coefficients[..pe.coeff_size[c]];
+        out.fill(0);
         match comp.decom_v {
             0 => {
                 d.load(0, c, y, pi, cfg, input, bw);
-                d.horizontal_bands(comp, pe, c, 0, &mut out, comp.decom_h as usize, w, w, fq);
+                d.horizontal_bands(comp, pe, c, 0, out, comp.decom_h as usize, w, w, fq);
             }
             1 => {
                 // C line_begin starts at 2, then advances by 2 modulo 3.
@@ -710,7 +719,7 @@ impl LowCpuContext {
                     l0,
                     l1,
                     l2,
-                    &mut out,
+                    out,
                     comp.decom_h as usize,
                     prev,
                     next,
@@ -751,7 +760,7 @@ impl LowCpuContext {
                     w,
                     height,
                     [line2, w, 2 * w, 3 * w, line6],
-                    &mut out,
+                    out,
                     prev,
                     next,
                     on,
@@ -760,6 +769,6 @@ impl LowCpuContext {
                 );
             }
         }
-        DwtContext::store(pi, pe, c, &out, p)
+        DwtContext::store(pi, pe, c, out, p)
     }
 }

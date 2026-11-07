@@ -6,7 +6,7 @@ use crate::{
     pi::*,
     pi_enc::PiEnc,
     types::*,
-    unpack::zeros,
+    unpack::resize,
 };
 use alloc::vec::Vec;
 #[derive(Default)]
@@ -93,6 +93,26 @@ impl Precinct {
                 band.index = 0;
             }
         }
+    }
+    pub(crate) fn reuse(&mut self, pi: &Pi, idx: usize) {
+        self.info = if idx + 1 == pi.precincts_line_num as usize {
+            2
+        } else {
+            0
+        };
+        self.need_recalculate = false;
+        self.quant = 0;
+        self.refinement = 0;
+        self.padding = 0;
+        self.total = 0;
+        self.retrieved = 0;
+        self.cut = false;
+        self.raw.fill(0);
+        self.sig_size.fill(0);
+        self.gcli_size.fill(0);
+        self.data_size.fill(0);
+        self.sign_size.fill(0);
+        self.reset(pi);
     }
     pub(crate) fn truncation(&mut self, pi: &Pi, q: u8, r: u8) -> bool {
         let mut empty = true;
@@ -231,8 +251,8 @@ fn band_methods(
                     let t = gtli.max(if y == 0 { top_band.gtli } else { gtli });
                     let line = &band.lines[y];
                     let entry = &mut cache.lines[y];
-                    entry.vp = zeros(gw)?;
-                    entry.vp_sig = zeros(sw)?;
+                    resize(&mut entry.vp, gw)?;
+                    resize(&mut entry.vp_sig, sw)?;
                     let mut cost = gw as u32;
                     for i in 0..gw {
                         let r = pred[i].max(t);
