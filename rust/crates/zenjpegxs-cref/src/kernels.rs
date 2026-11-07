@@ -152,6 +152,23 @@ pub fn quant(data: &mut [u16], gcli: &[u8], gtli: u8, uniform: bool, inverse: bo
         }
     }
 }
+/// Scalar C deadzone inverse quantizer, including all signed GCLI byte values.
+/// Unlike the uniform quantizer, this routine never shifts by a GCLI value.
+pub fn dequant_deadzone(data: &mut [u16], gcli: &[u8], gtli: u8) {
+    assert!(gtli <= 15 && gcli.len() >= data.len().div_ceil(4) && data.len() <= u32::MAX as usize);
+    // SAFETY: group/output extents and the GTLI shift are bounded. All GCLI byte
+    // values are defined for this C path: it casts to int8_t before comparison.
+    unsafe {
+        dequant_c(
+            data.as_mut_ptr(),
+            data.len() as u32,
+            gcli.as_ptr(),
+            4,
+            gtli,
+            0,
+        )
+    }
+}
 pub fn vertical(
     lf: &[i32],
     hf0: &[i32],

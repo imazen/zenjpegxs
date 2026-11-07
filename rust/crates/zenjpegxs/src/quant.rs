@@ -3,6 +3,36 @@ use crate::{
     error::{Error, Result},
     types::QuantType,
 };
+use archmage::prelude::*;
+
+#[attune(_*_t, +v4(cfg(avx512)), +v4x(cfg(avx512)), define(u16x16))]
+fn k_dequant_deadzone(token: Token, coeff: &mut [u16], gcli: &[u8], gtli: u8) {
+    let midpoint = 1u16 << (gtli - 1);
+    let zero = u16x16::splat_t(token, 0);
+    let magnitude = u16x16::splat_t(token, 0x7fff);
+    let midpoint_v = u16x16::splat_t(token, midpoint);
+    let threshold = u16x16::splat_t(token, gtli as u16);
+    let signed_limit = u16x16::splat_t(token, 128);
+    let n = coeff.len() / 16 * 16;
+    let (head, tail) = coeff.as_chunks_mut::<16>();
+    for (out, groups) in head.iter_mut().zip(gcli.as_chunks::<4>().0) {
+        let g = u16x16::from_array_t(token, core::array::from_fn(|i| groups[i / 4] as u16));
+        let data = u16x16::from_array_t(token, *out);
+        // The C decoder interprets GCLI as signed, including corrupt values.
+        let active =
+            g.simd_gt(threshold) & g.simd_lt(signed_limit) & (data & magnitude).simd_ne(zero);
+        out.copy_from_slice(&(data | (active & midpoint_v)).to_array());
+    }
+    for (group, data) in tail.chunks_mut(4).enumerate() {
+        if (gcli[n / 4 + group] as i8) > gtli as i8 {
+            for v in data {
+                if *v & 0x7fff != 0 {
+                    *v |= midpoint;
+                }
+            }
+        }
+    }
+}
 
 pub(crate) fn quantize(coeff: &mut [u16], gcli: &[u8], gtli: u8, kind: QuantType) -> Result<()> {
     if gtli > 15 || gcli.len() < coeff.len().div_ceil(4) {
@@ -38,6 +68,20 @@ pub(crate) fn dequantize(coeff: &mut [u16], gcli: &[u8], gtli: u8, uniform: bool
     if gtli == 0 {
         return Ok(());
     }
+    if !uniform {
+        attuned!(
+            k_dequant_deadzone(coeff, gcli, gtli),
+            [
+                _v4x(cfg(avx512)),
+                _v4(cfg(avx512)),
+                _v3,
+                _neon,
+                _wasm128,
+                _scalar
+            ]
+        );
+        return Ok(());
+    }
     for (i, v) in coeff.iter_mut().enumerate() {
         let g = gcli[i / 4] as i8 as i32;
         if g > gtli as i32 && *v & 0x7fff != 0 {
@@ -66,6 +110,34 @@ pub(crate) fn dequantize(coeff: &mut [u16], gcli: &[u8], gtli: u8, uniform: bool
 mod parity {
     use super::*;
     use alloc::vec::Vec;
+    #[test]
+    fn deadzone_tiers_preserve_signed_gcli_and_tails_against_c() {
+        use archmage::testing::{CompileTimePolicy, for_each_token_permutation};
+        let report = for_each_token_permutation(CompileTimePolicy::Fail, |permutation| {
+            for gtli in 0..=15 {
+                for n in 0..=257 {
+                    let data: Vec<u16> = (0..n)
+                        .map(|i| match i % 7 {
+                            0 => 0,
+                            1 => 0x8000,
+                            2 => 0x7fff,
+                            3 => 0xffff,
+                            _ => (i * 7919 + n * 37 + gtli as usize) as u16,
+                        })
+                        .collect();
+                    let gcli: Vec<u8> = (0..n.div_ceil(4))
+                        .map(|i| (i * 37 + n + gtli as usize) as u8)
+                        .collect();
+                    let mut expected = data.clone();
+                    zenjpegxs_cref::kernels::dequant_deadzone(&mut expected, &gcli, gtli);
+                    let mut actual = data;
+                    dequantize(&mut actual, &gcli, gtli, false).unwrap();
+                    assert_eq!(actual, expected, "gtli={gtli} n={n} {permutation}");
+                }
+            }
+        });
+        std::eprintln!("{report}");
+    }
     #[test]
     fn all_truncation_positions_match_real_c() {
         for gtli in 0..=15 {

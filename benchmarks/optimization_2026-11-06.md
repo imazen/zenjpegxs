@@ -364,3 +364,36 @@ run-heavy: done rc=0 5s | peak-RSS 0.03GiB | min-avail 48077MiB | peak-load 1.04
 run-heavy: done rc=0 5s | peak-RSS 0.03GiB | min-avail 48079MiB | peak-load 0.76
 run-heavy: done rc=0 3s | peak-RSS 0.03GiB | min-avail 48067MiB | peak-load 0.71
 ```
+
+## Attuned deadzone reconstruction
+
+The deadzone inverse quantizer now works on sixteen coefficients through an
+attune/magetypes family, retaining a scalar tail. GCLI comparison still uses
+the C signed-byte interpretation, and sign-only negative zero remains unchanged.
+A direct scalar-C control exercises every GTLI, lengths 0–257, zero/sign-only
+coefficients and the complete GCLI byte domain across available dispatch
+permutations. The existing general quantizer test and the 1,404-cell frame gate
+remain strict. Uniform reconstruction retains its previous scalar algorithm.
+
+For the same photo/preset/one-core work window of 300 decoded frames:
+
+| Stage | Instructions | Cycles | Branch misses |
+|---|---:|---:|---:|
+| Before | 49,660,527,236 | 16,754,651,842 | 182,651,439 |
+| Attuned deadzone | 44,372,650,340 | 13,448,870,508 | 82,743,264 |
+
+The four-cell pilot decoder before/after ratios are 1.223/1.042 for LowLatency
+and 1.504/1.228 for LowCpu on one/four cores. Corresponding C decoder controls
+moved 1.272/0.965 and 1.127/0.995. Encoder arm latency also moves substantially
+between these builds despite no encoder source change; these pilot timing
+ratios therefore do not establish the isolated effect of this kernel.
+Counter work windows and full C pixel checks support the narrower attribution.
+Raw artifacts use `dequant-before`, `dequant-after`, `pilot-dequant-simd-1` and
+`compare-dequant-simd-1.json` in the same optimization archive.
+
+```text
+run-heavy: done rc=0 24s | peak-RSS 0.40GiB | min-avail 26442MiB | peak-load 0.67
+run-heavy: done rc=0 4s | peak-RSS 0.03GiB | min-avail 48044MiB | peak-load 0.46
+run-heavy: done rc=0 3s | peak-RSS 0.03GiB | min-avail 48057MiB | peak-load 0.34
+run-heavy: done rc=0 22s | peak-RSS 0.18GiB | min-avail 47889MiB | peak-load 0.74
+```
