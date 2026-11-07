@@ -82,6 +82,62 @@ fn reused_output_matches_c_after_content_changes_and_errors() {
     }
 }
 
+#[test]
+fn large_slices_recycle_precincts_with_changed_content() {
+    for profile in [CpuProfile::LowLatency, CpuProfile::LowCpu] {
+        for depth in [8, 12] {
+            for rate_control in [
+                RateControl::PerPrecinct,
+                RateControl::PerPrecinctMovePadding,
+            ] {
+                for prediction in [
+                    VerticalPrediction::Disabled,
+                    VerticalPrediction::ZeroResidual,
+                    VerticalPrediction::ZeroCoefficients,
+                ] {
+                    verify_reuse(EncoderConfig {
+                        width: 128,
+                        height: 1025,
+                        slice_height: 1025,
+                        bpp_numerator: 8,
+                        bit_depth: depth,
+                        format: ColourFormat::Rgb,
+                        cpu_profile: profile,
+                        color_transform: profile == CpuProfile::LowLatency,
+                        threads: if profile == CpuProfile::LowCpu { 4 } else { 1 },
+                        signs: if depth == 12 {
+                            SignHandling::Full
+                        } else {
+                            SignHandling::Fast
+                        },
+                        quantization: if depth == 12 {
+                            QuantType::Uniform
+                        } else {
+                            QuantType::Deadzone
+                        },
+                        rate_control,
+                        vertical_prediction: prediction,
+                        slice_packetization: prediction != VerticalPrediction::Disabled,
+                        ..Default::default()
+                    });
+                }
+            }
+        }
+        verify_reuse(EncoderConfig {
+            width: 128,
+            height: 1025,
+            slice_height: 1025,
+            bit_depth: 12,
+            format: ColourFormat::Rgb,
+            cpu_profile: profile,
+            color_transform: profile == CpuProfile::LowLatency,
+            threads: 4,
+            lossless: true,
+            ..Default::default()
+        });
+    }
+}
+
 fn verify_reuse(cfg: EncoderConfig) {
     let mut encoder = Encoder::new(cfg.clone()).unwrap();
     let first = TestInput::new(encoder.layout(), 17, cfg.msb_aligned);
