@@ -14,8 +14,8 @@ The existing `encode` method remains available and calls the same implementation
 No new public type, feature or constructor is required. `PlanesRef` already
 carries strided input; `EncodedFrame` already owns both output vectors.
 
-The method clears vector lengths, grows capacities fallibly when needed, and
-retains capacities for reuse. Successful bytes and packet ranges have the same
+The method grows capacities fallibly when needed and retains initialized storage
+for reuse. Successful bytes and packet ranges have the same
 contract as `encode`, including lossless compaction and slice packetization.
 On error both lengths are zero, so a previous valid frame cannot be mistaken
 for the failed output. Allocation failures return the existing `OutOfMemory`.

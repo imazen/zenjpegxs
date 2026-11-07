@@ -409,8 +409,17 @@ impl Encoder {
     ///
     /// On error both vector lengths are zero; their capacities remain reusable.
     pub fn encode_into(&mut self, input: PlanesRef<'_>, output: &mut EncodedFrame) -> Result<()> {
-        output.data.clear();
         output.packets.clear();
+        // Retain initialized bytes until the writer replaces them. Clearing the
+        // length here would make resize zero the entire output on every frame.
+        let result = self.encode_frame_into(input, output);
+        if result.is_err() {
+            output.data.clear();
+            output.packets.clear();
+        }
+        result
+    }
+    fn encode_frame_into(&mut self, input: PlanesRef<'_>, output: &mut EncodedFrame) -> Result<()> {
         let packed = self.config.format == ColourFormat::PackedYuv444OrRgb;
         if matches!(input, PlanesRef::U8(_)) != (self.config.bit_depth <= 8) {
             return Err(Error::BadParameter);
@@ -435,10 +444,6 @@ impl Encoder {
         self.frame_tag = self.frame_tag.wrapping_add(1);
         let result = self.encode_workers(input, workers, &mut scratch, output);
         self.scratch = Some(scratch);
-        if result.is_err() {
-            output.data.clear();
-            output.packets.clear();
-        }
         result
     }
     fn encode_workers(
