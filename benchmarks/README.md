@@ -94,3 +94,11 @@ raw files and marks progress failed before exiting. It does not relax round,
 arm-membership or reliability validation. The allocation matrix also preserves
 Heaptrack's Massif snapshots and records their maximum reported heap bytes;
 these include setup and are separate from allocation-call differences.
+
+
+Use `--case <exact-frozen-case-name>` with the allocation driver for an explicit
+one-cell regression control. It is mutually exclusive with `--pilot`; omitting
+both still requires all 468 configurations. Metadata requires a full source SHA.
+`just optimization-archive` hashes the completed raw archive and refuses changed
+files or incomplete required progress gates. Its progress/index files explicitly
+list the metadata excluded from the self-referential checksum manifest.

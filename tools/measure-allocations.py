@@ -20,9 +20,12 @@ p.add_argument("binary", type=Path)
 p.add_argument("baseline", type=Path)
 p.add_argument("output", type=Path)
 p.add_argument("--source-commit", required=True)
-p.add_argument("--pilot", action="store_true")
+selection = p.add_mutually_exclusive_group()
+selection.add_argument("--pilot", action="store_true")
+selection.add_argument("--case", help="One exact frozen configuration for regression controls")
 p.add_argument("--resume", action="store_true")
 a = p.parse_args()
+assert re.fullmatch(r"[0-9a-f]{40}", a.source_commit), "Use the exact source commit SHA"
 a.binary = a.binary.resolve()
 a.baseline = a.baseline.resolve()
 a.output = a.output.resolve()
@@ -44,11 +47,18 @@ def save(path, value):
     temporary.replace(path)
 
 
+def case_name(cell):
+    r = cell["input"]
+    return f'{r["id"]}-{r["width"]}x{r["height"]}-b{cell["bpp"]}-p{cell["profile"]}-t{cell["threads"]}'
+
+
 plan = json.loads((a.baseline / "full-v5/plan.json").read_text())
 if a.pilot:
     plan = [c for c in plan if c["input"]["id"] == "1003"
             and c["input"]["long_edge"] == "1024" and c["bpp"] == 4]
-assert len(plan) == (4 if a.pilot else 468)
+if a.case:
+    plan = [cell for cell in plan if case_name(cell) == a.case]
+assert len(plan) == (1 if a.case else 4 if a.pilot else 468)
 binary_sha = digest(a.binary)
 input_manifest = a.baseline / "input-hashes.json"
 inputs = {r["path"]: r for r in json.loads(input_manifest.read_text())}
@@ -57,7 +67,7 @@ for path in {c["input"]["path"] for c in plan}:
 meta = dict(binary_sha256=binary_sha, source_commit=a.source_commit,
             input_manifest_sha256=digest(input_manifest), arms=arms, frames=[1, 10],
             script_sha256=digest(Path(__file__)), profiler_driver_sha256=digest(driver),
-            pid=os.getpid(), started=time.time())
+            pid=os.getpid(), started=time.time(), selection={"case": a.case, "pilot": a.pilot})
 a.output.mkdir(parents=True, exist_ok=True)
 if a.resume:
     assert json.loads((a.output / "plan.json").read_text()) == plan
@@ -93,7 +103,7 @@ records = []
 try:
     for i, cell in enumerate(plan):
         r = cell["input"]
-        name = f'{r["id"]}-{r["width"]}x{r["height"]}-b{cell["bpp"]}-p{cell["profile"]}-t{cell["threads"]}'
+        name = case_name(cell)
         directory = a.output / name
         if (directory / "allocation.json").exists():
             assert a.resume
