@@ -481,3 +481,71 @@ run-heavy: done rc=0 20s | peak-RSS 0.17GiB | min-avail 47900MiB | peak-load 0.3
 run-heavy: done rc=0 3s | peak-RSS 0.03GiB | min-avail 48023MiB | peak-load 0.26
 run-heavy: done rc=0 3s | peak-RSS 0.03GiB | min-avail 48075MiB | peak-load 0.20
 ```
+
+## Bounded precinct storage and tier-specific transposes
+
+Per-precinct rate modes now follow C's interleaved DWT → rate control → packing
+flow. Each worker retains one precinct, or two when vertical prediction needs
+the preceding precinct. Per-slice common-quantization modes still retain the
+slice needed by their search. Geometry-sized precinct vectors reserve once.
+LowLatency already writes coefficients directly into those buffers; LowCpu
+continues to use its component-major frame. Budget distribution, padding moves,
+cache tags and packet construction retain their existing C contracts.
+
+The 1,728/1,728 profile gate passes. Twenty-six additional single-slice controls
+use 128×1025 inputs and changed/repeated/error recovery, including both profiles,
+8/12-bit input, both per-precinct modes, all predictors, fast/full signs,
+deadzone/uniform quantization, packetization and selected lossless cases.
+The 816/816 lossless gate also passes.
+
+Heaptrack controls use 128×4096 RGB8, one 4096-row slice, 8 bpp,
+LowLatency/RCT, no prediction, one pinned core. Both binaries use the same
+expanded control and independently C-check both changing input patterns:
+
+| Stage | Whole-process calls, 1 / 10 loop frames | Peak tracked heap |
+|---|---:|---:|
+| Retained whole slice | 3,844 / 3,844 | 133.30 MB |
+| Bounded precinct storage | 764 / 764 | 79.04 MB |
+
+Totals include libtest, both generated inputs and two C oracle encodes. The
+remaining peak is not claimed as codec-only memory. Profiler-inclusive RSS did
+not show a corresponding reduction; the tracked-heap and allocation figures
+are reported separately. Both stages already add zero allocation calls for
+nine further frames. Artifacts: `ring-{before,after}-tall-p0-vp0-n{1,10}`.
+The ordinary photo pilot encoder before/after ratios are 1.004/1.007 and
+1.014/0.997 across the two presets and core budgets: it establishes no material
+latency win for the default small slice.
+
+BMI2 helpers use attune's tier-generated architecture guards; no manual
+`cfg(target_arch)` is required. Native workspace/clippy/1,404-cell gates pass,
+as do no_std clippy and target checks for AArch64, ARMv7, i686 and both WASM
+targets. The sparse helpers generate only the direct bodies used from feature
+contexts. Both new quantizer families, grouped reader and C boundary controls
+remain active across available dispatch permutations. Full native ARM/WASI
+and AVX-512-emulation refreshes remain outstanding.
+
+The BMI2 stage's one-core 300-frame encode window records 50,901,785,132
+instructions and 13,676,542,316 cycles; decoder records 41,483,358,488
+instructions and 12,271,652,924 cycles. Against the preceding portable-transpose
+stage these are small changes; the decoder cycle count increases slightly.
+The four photo cells give no consistent wall-clock advantage. The records are
+retained under `stat-bmi2` and `pilot-bmi2-1`, without a broad speed claim.
+
+Successful `encode_into` calls now retain initialized byte length until the
+writer replaces the data, avoiding a full zero fill from clear-then-resize.
+Every error path still clears both public lengths. Dirty prefilled output,
+changed/repeated content, 1,154 configuration controls, the new large-slice
+controls and 1,404/1,404 frame cells pass with the shared implementation.
+
+```text
+run-heavy: done rc=0 26s | peak-RSS 0.42GiB | min-avail 26033MiB | peak-load 1.31
+run-heavy: done rc=0 2s | peak-RSS 0.19GiB | min-avail 26968MiB | peak-load 1.00
+run-heavy: done rc=0 23s | peak-RSS 0.41GiB | min-avail 26005MiB | peak-load 0.45
+run-heavy: done rc=0 8s | peak-RSS 0.22GiB | min-avail 26523MiB | peak-load 0.22
+run-heavy: done rc=0 25s | peak-RSS 0.40GiB | min-avail 26218MiB | peak-load 0.76
+run-heavy: done rc=0 0s | peak-RSS 0.10GiB | min-avail 48067MiB | peak-load 0.39
+run-heavy: done rc=0 0s | peak-RSS 0.10GiB | min-avail 48099MiB | peak-load 0.20
+run-heavy: done rc=0 1s | peak-RSS 0.10GiB | min-avail 48077MiB | peak-load 0.17
+run-heavy: done rc=0 1s | peak-RSS 0.10GiB | min-avail 47999MiB | peak-load 0.17
+run-heavy: done rc=0 25s | peak-RSS 0.17GiB | min-avail 47895MiB | peak-load 0.61
+```
