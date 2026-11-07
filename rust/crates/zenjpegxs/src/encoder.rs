@@ -408,8 +408,13 @@ impl Encoder {
         Ok(output)
     }
     /// Encode into reusable frame buffers, growing capacities fallibly as needed.
+    ///
+    /// The input may use strided rows. The bytes and packet ranges are identical
+    /// to [`Self::encode`]. Reusing an output with sufficient capacity avoids
+    /// allocating new output vectors for each frame.
+    ///
     /// On error both vector lengths are zero; their capacities remain reusable.
-    fn encode_into(&mut self, input: PlanesRef<'_>, output: &mut EncodedFrame) -> Result<()> {
+    pub fn encode_into(&mut self, input: PlanesRef<'_>, output: &mut EncodedFrame) -> Result<()> {
         output.data.clear();
         output.packets.clear();
         let packed = self.config.format == ColourFormat::PackedYuv444OrRgb;

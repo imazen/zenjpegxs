@@ -8,6 +8,7 @@
 
 ### Added
 
+- Reusable encoded frame buffers through `Encoder::encode_into`, sharing the existing strided encoder and clearing output lengths on errors.
 - Parity-gated isolated CPU/memory/heap profiling and optional Coz frame progress points, with attune/assembly attribution (caeab2c9).
 - Representative real-image input preparation and persistent C/Rust frame benchmarks (fca15b25, 3b9f2756, 5bf4a902).
 
