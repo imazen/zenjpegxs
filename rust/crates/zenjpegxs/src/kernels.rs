@@ -167,17 +167,20 @@ fn k_idwt_h(token: Token, lf: Lf<'_>, hf: &[u16], out: &mut [i32], len: usize, s
     let mut k = 0usize;
     let mut prev = out[0];
     while k + 8 <= n {
-        let mut l = [0i32; 8];
-        let mut h0 = [0i32; 8];
-        let mut h1 = [0i32; 8];
-        for i in 0..8 {
-            l[i] = lf.get(k + i + 1, shift);
-            h0[i] = h(k + i);
-            h1[i] = h(k + i + 1);
-        }
-        let vh0 = i32x8::from_array_t(token, h0);
-        let e = i32x8::from_array_t(token, l)
-            - ((vh0 + i32x8::from_array_t(token, h1) + two).shr_arithmetic::<2>());
+        // Check each input block once. Fixed arrays let the compiler widen
+        // signed coefficients and shift whole vectors without per-lane guards.
+        let low = match lf {
+            Lf::S16(data) => {
+                let block: &[u16; 8] = data[k + 1..k + 9].try_into().unwrap();
+                i32x8::from_array_t(token, block.map(|v| lshift32(v as i16 as i32, shift)))
+            }
+            Lf::S32(data) => i32x8::from_slice_t(token, &data[k + 1..k + 9]),
+        };
+        let h0: &[u16; 8] = hf[k..k + 8].try_into().unwrap();
+        let h1: &[u16; 8] = hf[k + 1..k + 9].try_into().unwrap();
+        let vh0 = i32x8::from_array_t(token, h0.map(|v| lshift32(v as i16 as i32, shift)));
+        let vh1 = i32x8::from_array_t(token, h1.map(|v| lshift32(v as i16 as i32, shift)));
+        let e = low - ((vh0 + vh1 + two).shr_arithmetic::<2>());
         let ea = e.to_array();
         let ep = [prev, ea[0], ea[1], ea[2], ea[3], ea[4], ea[5], ea[6]];
         let oa = (vh0 + ((i32x8::from_array_t(token, ep) + e).shr_arithmetic::<1>())).to_array();

@@ -584,3 +584,32 @@ The measured ELF annotation (`asm-idwt-before-full-symbol.txt`) also exposes
 repeated per-lane bounds tests in the horizontal IDWT block loads. The earlier
 annotation attempt with the wrapper name selected no samples and is preserved
 as a failed observation, not kernel evidence.
+
+
+## Checked horizontal-IDWT blocks (2026-11-07)
+
+The eight-lane horizontal inverse-wavelet loop now takes checked fixed arrays
+for each signed 16-bit input block and a checked contiguous 32-bit low block.
+The lifting order, wraparound arithmetic, edge formulas and tails are unchanged.
+The measured ELF annotation confirms packed sign extension (`vpmovsxwd`) in
+place of repeated guarded lane loads. The one-core photo/300-frame decoder
+window records 31,924,240,216 instructions and 10,044,938,968 cycles, versus
+the previous decoder's 41,483,358,488 and 12,271,652,924. Branch misses are
+42,487,164. This counter run passes first/final C pixel checks: 2 seconds,
+peak RSS 0.03 GiB, minimum available 48,024 MiB, peak load 0.31.
+
+The photo pilot's decoder median before/after ratios are 1.150/1.700 for
+LowLatency on one/four cores, and 1.622/1.163 for LowCpu. C decoder controls
+move 1.100/1.106 and 1.210/1.003, respectively. This comparison includes the
+RCT slice-worker change and retains component workers for independent RGB;
+it is not an isolated kernel latency claim. The pilot is 21 seconds, peak RSS
+0.17 GiB, minimum available 47,841 MiB, peak load 0.44. Artifacts:
+`stat-idwt-blocks`, `pilot-idwt-blocks-1`, `comparison-idwt-blocks-1.json`,
+`cpu-idwt-blocks`, and `asm-idwt-blocks.txt` in the optimization archive.
+
+All six native identity suites, all three corruption gates, workspace tests,
+the 200-stream special gate, existing per-tier C kernel controls and the 864
+new row-boundary configurations pass. Native validation is 43 seconds, peak
+RSS 0.31 GiB, minimum available 25,627 MiB, peak load 1.63. Source snapshot:
+`2ece0da5af2faf4ecaac4e038e63815b1f4b659b`; binary SHA-256:
+`b31b6b20ce10f2c35dddd3c9b3fe621479b500ff80abffcc01644ff359a5884a`.
