@@ -17,12 +17,13 @@ a = p.parse_args()
 assert a.frames > 0
 a.output.mkdir()
 name = "encoder::reuse_tests::reused_output_allocation_control"
-command = ["heaptrack", "-o", str(a.output / "heaptrack"), str(a.binary.resolve()), "--exact", name, "--nocapture", "--test-threads=1"]
+cpus = "2" if a.threads == 1 else "2,3,4,5"
+command = ["taskset", "-c", cpus, "heaptrack", "-o", str(a.output / "heaptrack"), str(a.binary.resolve()), "--exact", name, "--nocapture", "--test-threads=1"]
 settings = dict(XS_REUSE_FRAMES=str(a.frames), XS_REUSE_PROFILE=str(a.profile), XS_REUSE_THREADS=str(a.threads))
 env = dict(os.environ, **settings, DEBUGINFOD_URLS="")
 meta = dict(command=command, tool="heap", environment=settings, binary_sha256=hashlib.sha256(a.binary.read_bytes()).hexdigest(),
             fixture="TestInput integer-pattern control; changed and repeated strided RGB8, 1024x768; independent C encoder byte oracle",
-            profile=a.profile, threads=a.threads, frames=a.frames)
+            profile=a.profile, threads=a.threads, frames=a.frames, cpu_set=cpus)
 (a.output / "command.json").write_text(json.dumps(meta, indent=2) + "\n")
 with (a.output / "stdout.log").open("x") as log:
     child = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, env=env)

@@ -48,7 +48,8 @@ The ordinary 1,404/1,404 entropy/rate-control gate also passes on the shared bod
 One-versus-ten-frame Heaptrack controls for the private method use a 1024×768
 strided RGB8 integer-pattern fixture alternating two contents, with independent
 C byte checks. They run the actual libtest executable, not the real-image
-zenbench executable, and make no latency claim:
+zenbench executable, and make no latency claim. The process is pinned to CPU 2
+or CPUs 2–5 before Heaptrack starts:
 
 | Preset | Cores | Whole-process allocation calls, 1 / 10 loop frames | Additional calls for 9 frames |
 |---|---:|---:|---:|
@@ -64,7 +65,7 @@ the broader allocation/locality/CPU objective. Real-image measurements of this
 entry point follow public API approval.
 
 Artifacts are under tower's
-`/mnt/user/coefficient/output/zenjpegxs/optimization-2026-11-06/private-output-v2-*`.
+`/mnt/user/coefficient/output/zenjpegxs/optimization-2026-11-06/private-output-v3-*`.
 The validator requires the exact test, one passed test, no failures/ignores, and a
 recorded Heaptrack trace. An initial validator failed because a Heaptrack notice
 interleaved with libtest's status line; that attempt remains separately labeled.
