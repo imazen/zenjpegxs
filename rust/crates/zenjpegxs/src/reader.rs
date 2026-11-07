@@ -119,6 +119,23 @@ impl<'a> BitReader<'a> {
         }
     }
 
+    /// Read 1–15 nibble-aligned bitplanes with a single word load. The short
+    /// window path preserves the reader's existing zero padding at EOF.
+    #[inline]
+    pub(crate) fn planes(&mut self, bits: u32) -> u64 {
+        debug_assert!((4..=60).contains(&bits) && bits.is_multiple_of(4));
+        debug_assert!(self.bits_used == 0 || self.bits_used == 4);
+        let at = self.offset as usize;
+        let word = if let Some(bytes) = self.mem.get(at..).and_then(|s| s.first_chunk::<8>()) {
+            u64::from_be_bytes(*bytes)
+        } else {
+            u64::from_be_bytes(core::array::from_fn(|i| self.at(at.saturating_add(i))))
+        };
+        let value = (word << self.bits_used) >> (64 - bits);
+        self.skip_bits(bits);
+        value
+    }
+
     pub(crate) fn align(&mut self) {
         if self.bits_used != 0 {
             self.bits_used = 0;
@@ -141,5 +158,33 @@ impl<'a> BitReader<'a> {
         let t = self.bits_used + nbits;
         self.offset += t / 8;
         self.bits_used = t % 8;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plane_words_preserve_nibble_reads_at_short_windows() {
+        let bytes: [u8; 10] = core::array::from_fn(|i| (i * 79 + 37) as u8);
+        for len in 0..=bytes.len() {
+            for offset in 0..=len + 2 {
+                for start in [0, 4] {
+                    for planes in 1..=15 {
+                        let mut old = BitReader::new(&bytes[..len]);
+                        old.offset = offset as u32;
+                        old.bits_used = start;
+                        let mut new = old;
+                        let mut expected = 0u64;
+                        for _ in 0..planes {
+                            expected = (expected << 4) | u64::from(old.nibble());
+                        }
+                        assert_eq!(new.planes(planes * 4), expected);
+                        assert_eq!((new.offset, new.bits_used), (old.offset, old.bits_used));
+                    }
+                }
+            }
+        }
     }
 }

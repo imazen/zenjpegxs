@@ -6,6 +6,17 @@ use crate::{
     reader::BitReader,
 };
 use alloc::vec::Vec;
+use archmage::prelude::*;
+
+/// Gather one coefficient from the low bit of each four-bit plane.
+#[inline]
+fn gather(mut bits: u64) -> u16 {
+    bits &= 0x1111_1111_1111_1111;
+    bits = (bits | (bits >> 3)) & 0x0303_0303_0303_0303;
+    bits = (bits | (bits >> 6)) & 0x000f_000f_000f_000f;
+    bits = (bits | (bits >> 12)) & 0x0000_00ff_0000_00ff;
+    ((bits | (bits >> 24)) & 0xffff) as u16
+}
 
 #[derive(Default)]
 struct DecBand {
@@ -215,6 +226,7 @@ impl<'a> VlcReader<'a> {
     }
 }
 
+#[attune(dispatch, +v4(cfg(avx512)), +v4x(cfg(avx512)))]
 fn unpack_data(
     r: &mut BitReader<'_>,
     dst: &mut [u16],
@@ -230,16 +242,10 @@ fn unpack_data(
         if n > 0 {
             spend(left, 4 * (n as u32 + u32::from(!signs)))?;
             let sign = if !signs { r.nibble() } else { 0 };
-            let mut acc = [0u32; 4];
             // A corrupt GCLI is capped exactly as the scalar reference reader.
-            for _ in 0..n.min(15) {
-                let val = r.nibble();
-                for i in 0..4 {
-                    acc[i] = (acc[i] << 1) | ((val >> (3 - i)) & 1) as u32;
-                }
-            }
+            let planes = r.planes(n.min(15) as u32 * 4);
             for i in 0..4 {
-                tmp[i] = acc[i].wrapping_shl(gtli as u32) as u16
+                tmp[i] = gather(planes >> (3 - i)).wrapping_shl(gtli as u32)
                     | ((((sign >> (3 - i)) & 1) as u16) << 15);
             }
         }
@@ -535,4 +541,64 @@ pub(crate) fn reconstruct_coefficients(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use archmage::testing::{CompileTimePolicy, for_each_token_permutation};
+
+    #[test]
+    fn grouped_planes_match_c_including_corrupt_gcli_and_budget_errors() {
+        let report = for_each_token_permutation(CompileTimePolicy::Fail, |permutation| {
+            for gtli in 0..=15 {
+                for width in 0usize..=65 {
+                    let input: [u8; 544] =
+                        core::array::from_fn(|i| (i * 79 + width * 13 + gtli as usize * 17) as u8);
+                    for corrupt in [false, true] {
+                        let gcli: Vec<u8> = (0..width.div_ceil(4))
+                            .map(|i| {
+                                let value = i * 37 + width + gtli as usize;
+                                if corrupt {
+                                    value as u8
+                                } else {
+                                    (value & 15) as u8
+                                }
+                            })
+                            .collect();
+                        for signs in [false, true] {
+                            for start in [0, 4] {
+                                for budget in [0, 17, 100_000] {
+                                    let (error, expected, used, left, leftover) =
+                                        zenjpegxs_cref::kernels::unpack_groups(
+                                            &input, width, &gcli, gtli, signs, start, budget,
+                                        );
+                                    let mut reader = BitReader::new(&input);
+                                    reader.bits_used = start;
+                                    let mut output = alloc::vec![0xa55a; width];
+                                    let mut actual_left = budget;
+                                    let result = unpack_data(
+                                        &mut reader,
+                                        &mut output,
+                                        &gcli,
+                                        gtli,
+                                        signs,
+                                        &mut actual_left,
+                                    );
+                                    assert_eq!(result.is_ok(), error == 0, "{permutation}");
+                                    assert_eq!(reader.offset * 8 + reader.bits_used, used);
+                                    assert_eq!(actual_left, left);
+                                    if let Ok(actual_leftover) = result {
+                                        assert_eq!(output, expected, "{permutation}");
+                                        assert_eq!(actual_leftover, leftover);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        });
+        std::eprintln!("{report}");
+    }
 }

@@ -1,5 +1,18 @@
 //! Slice-checked wrappers around actual scalar C exports; no transcribed oracle arithmetic.
 unsafe extern "C" {
+    fn xs_unpack_groups(
+        input: *const u8,
+        input_len: usize,
+        out: *mut u16,
+        width: u32,
+        gcli: *const u8,
+        gtli: u8,
+        signs: u8,
+        start: u32,
+        left: *mut i32,
+        used: *mut u32,
+        leftover: *mut u8,
+    ) -> i32;
     fn dwt_horizontal_line_c(lf: *mut i32, hf: *mut i32, input: *const i32, len: u32);
     fn idwt_horizontal_line_lf16_hf16_c(
         lf: *const u16,
@@ -31,6 +44,41 @@ unsafe extern "C" {
         last: i32,
         height: i32,
     );
+}
+/// Direct scalar-C coefficient group reader with a fully padded source window.
+pub fn unpack_groups(
+    input: &[u8],
+    width: usize,
+    gcli: &[u8],
+    gtli: u8,
+    signs: bool,
+    start: u32,
+    mut budget: i32,
+) -> (i32, Vec<u16>, u32, i32, u8) {
+    assert!(width <= u32::MAX as usize && input.len() <= u32::MAX as usize);
+    assert!(gcli.len() >= width.div_ceil(4) && input.len() > width.div_ceil(4) * 8);
+    assert!(gtli <= 15 && (start == 0 || start == 4) && budget >= 0);
+    let mut out = vec![0xa55a; width];
+    let (mut used, mut leftover) = (0, 0);
+    // SAFETY: each group reads at most sixteen nibbles including signs, even
+    // for corrupt GCLI bytes. The asserted padding covers all of those reads.
+    // Output/group extents and all shifts are bounded; input remains read-only.
+    let error = unsafe {
+        xs_unpack_groups(
+            input.as_ptr(),
+            input.len(),
+            out.as_mut_ptr(),
+            width as u32,
+            gcli.as_ptr(),
+            gtli,
+            signs as u8,
+            start,
+            &mut budget,
+            &mut used,
+            &mut leftover,
+        )
+    };
+    (error, out, used, budget, leftover)
 }
 pub fn dwt(input: &[i32]) -> (Vec<i32>, Vec<i32>) {
     assert!(input.len() >= 2 && input.len() <= u32::MAX as usize);

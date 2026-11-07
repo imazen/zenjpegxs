@@ -132,7 +132,13 @@ fn main() {
     let obj2 = out.join("kernels.o");
     run(Command::new("cc")
         .args(["-O2", "-DNDEBUG", "-std=c11", "-c", "shims/kernels.c", "-o"])
-        .arg(&obj2));
+        .arg(&obj2)
+        .arg("-I")
+        .arg(source.join("Source/API"))
+        .arg("-I")
+        .arg(source.join("Source/Lib/Common/Codec"))
+        .arg("-I")
+        .arg(source.join("Source/Lib/Decoder/Codec")));
     run(Command::new("ar")
         .arg("crs")
         .arg(lib.join("libxsbridge.a"))
