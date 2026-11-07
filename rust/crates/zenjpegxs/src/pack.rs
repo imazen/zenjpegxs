@@ -4,8 +4,41 @@ use crate::{
     pi::*,
     rc::Precinct,
     types::*,
-    writer::BitWriter,
+    writer::{BitWriter, RunWriter},
 };
+
+/// Spread a coefficient's bits into the low bit of sixteen four-bit planes.
+#[inline]
+fn spread(value: u16) -> u64 {
+    let mut value = value as u64;
+    value = (value | (value << 24)) & 0x0000_00ff_0000_00ff;
+    value = (value | (value << 12)) & 0x000f_000f_000f_000f;
+    value = (value | (value << 6)) & 0x0303_0303_0303_0303;
+    (value | (value << 3)) & 0x1111_1111_1111_1111
+}
+
+#[inline]
+fn data_group(w: &mut RunWriter<'_, '_>, data: [u16; 4], g: u8, gtli: u8, signs: SignHandling) {
+    if g <= gtli {
+        return;
+    }
+    let planes =
+        (spread(data[0]) << 3) | (spread(data[1]) << 2) | (spread(data[2]) << 1) | spread(data[3]);
+    let mut n = u32::from(g - gtli) * 4;
+    // GCLI excludes the sign bit: n is at most 60 here.
+    let mut bits = (planes >> (u32::from(gtli) * 4)) & ((1u64 << n) - 1);
+    if signs == SignHandling::Off {
+        bits |= (planes >> 60) << n;
+        n += 4;
+    }
+    // RunWriter accepts at most 32 bits, including a possible full 64-bit group.
+    if n > 32 {
+        n -= 32;
+        w.put(bits >> n, 32);
+        bits &= (1u64 << n) - 1;
+    }
+    w.put(bits, n);
+}
 fn align_check(w: &mut BitWriter<'_>, start: u32, expected: u32) -> Result<()> {
     w.align();
     if w.offset - start != expected {
@@ -141,28 +174,25 @@ pub(crate) fn precinct(
             align_check(w, start, p.gcli_size[i])?;
         }
         let start = w.used_bytes();
-        for &idx in entries.as_slice() {
-            let g = pi.global_band_info[idx as usize];
-            let c = g.comp_id as usize;
-            let b = g.band_id as usize;
-            let band = &p.bands[c][b];
-            let line = p.line(c, b, y);
-            for (group, data) in line.coeff.chunks(4).enumerate() {
-                let g = line.gcli[group];
-                if g <= band.gtli {
-                    continue;
+        {
+            let mut run = w.run_writer();
+            for &idx in entries.as_slice() {
+                let g = pi.global_band_info[idx as usize];
+                let c = g.comp_id as usize;
+                let b = g.band_id as usize;
+                let band = &p.bands[c][b];
+                let line = p.line(c, b, y);
+                let (groups, tail) = line.coeff.as_chunks::<4>();
+                for (data, &g) in groups.iter().zip(line.gcli) {
+                    data_group(&mut run, *data, g, band.gtli, signs);
                 }
-                if signs == SignHandling::Off {
-                    for j in 0..4 {
-                        w.bit(data.get(j).copied().unwrap_or(0).wrapping_shr(15) as u8);
-                    }
-                }
-                for bit in (band.gtli..g).rev() {
-                    for j in 0..4 {
-                        w.bit((data.get(j).copied().unwrap_or(0) >> bit) as u8);
-                    }
+                if !tail.is_empty() {
+                    let mut data = [0; 4];
+                    data[..tail.len()].copy_from_slice(tail);
+                    data_group(&mut run, data, line.gcli[groups.len()], band.gtli, signs);
                 }
             }
+            run.finish();
         }
         align_check(w, start, p.data_size[i])?;
         if signs != SignHandling::Off {
