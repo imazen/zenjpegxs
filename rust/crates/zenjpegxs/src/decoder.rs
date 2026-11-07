@@ -1064,31 +1064,30 @@ fn unpack_slice(
             let info_idx = usize::from(idx == pi.precincts_line_num as usize - 1) * 2
                 + usize::from(column == cols - 1);
             let info = &pi.p_info[info_idx];
+            let mut coefficients = unpack::CoefficientView {
+                frame_line: out
+                    .get_mut(line * stride..(line + 1) * stride)
+                    .ok_or(Error::InvalidBitstream)?,
+                offsets,
+                column,
+            };
             let (top, current) = precincts.split_at_mut(cols);
             unpack::unpack_precinct(
                 &mut r,
                 &mut current[0],
+                &mut coefficients,
                 if line == 0 { None } else { Some(&top[column]) },
                 pi,
                 info,
                 d,
             )?;
-            unpack::reconstruct_coefficients(&mut current[0], pi, info, d.qpih != 0)?;
-            for c in 0..pi.comps_num as usize {
-                for b in 0..pi.components[c].bands_num as usize {
-                    let bi = info.b_info[c][b];
-                    let w = pi.components[c].bands[b].width as usize;
-                    let x = column * pi.p_info[PRECINCT_NORMAL].b_info[c][b].width as usize;
-                    for y in 0..bi.height as usize {
-                        let at = line * stride + offsets[c][b] + y * w + x;
-                        out.get_mut(at..at + bi.width as usize)
-                            .ok_or(Error::InvalidBitstream)?
-                            .copy_from_slice(
-                                &current[0].coefficients(c, b)[y * w..y * w + bi.width as usize],
-                            );
-                    }
-                }
-            }
+            unpack::reconstruct_coefficients(
+                &mut current[0],
+                &mut coefficients,
+                pi,
+                info,
+                d.qpih != 0,
+            )?;
             precincts.swap(column, cols);
         }
     }

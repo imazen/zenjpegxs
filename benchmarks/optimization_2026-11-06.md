@@ -701,3 +701,31 @@ regression selection; the ordinary full gate still requires all 468 cells.
 Full revalidation remains required before claiming allocation parity broadly.
 Artifacts: `allocation-worker-regression-r{0,1,2,3,4}/`; each completed in
 3/3/3/4/3 seconds, peak RSS 0.10 GiB per run.
+
+
+## Direct decoder coefficient rows
+
+As in C's slice unpacker, entropy decoding and inverse quantization now borrow
+strided band rows directly from the disjoint frame coefficient arena. Worker
+precinct rings retain only GCLI/significance metadata. Their coefficient slab
+and the band-by-band frame copy are removed. Bounds-checked views preserve
+column offsets, global band strides, partial final rows and malformed-input
+errors without allocating job or view vectors.
+
+The combined direct-row/worker-lifecycle candidate passes every native identity
+and corruption gate, the 200 special streams, 864 row-boundary controls and the
+worker TLS teardown test. Native gate trailer:
+
+```text
+run-heavy: done rc=0 43s | peak-RSS 0.34GiB | min-avail 25385MiB | peak-load 1.47
+```
+
+The one-core photo/300-frame decoder window records 31,149,671,650 instructions
+and 9,735,217,344 cycles, with 42,557,713 branch misses and C pixel parity.
+This is a counter observation; the four-cell pilot has mixed latency movement
+and its C controls also move. No universal speedup is inferred. Artifacts:
+`stat-direct-decode`, `pilot-direct-decode-1`, `comparison-direct-decode-1.json`.
+The stat run is 2 seconds, peak RSS 0.03 GiB; pilot is 20 seconds, peak RSS
+0.17 GiB. Binary SHA-256:
+`f71e36fb3cfbea90bb9d93cee71bb1cbf071ef0cdc0309de78d484bc2d7d02db`;
+source snapshot `8c484bfc9d30188269d82684e57f65a6dad2c21c`.

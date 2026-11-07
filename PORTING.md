@@ -29,7 +29,8 @@ port preserves that path-specific behavior. WGT entries are compacted over exist
 whereas the internal global-band table contains holes.
 
 Encoder slices run in a retained worker pool over disjoint fixed output windows with persistent DWT contexts.
-Decoder unpacking runs over disjoint coefficient chunks. Reconstruction divides output rows by slice,
+Decoder unpacking writes and dequantizes directly into disjoint coefficient chunks;
+precinct prediction metadata retains separate reusable storage. Reconstruction divides output rows by slice,
 accounting for the IDWT delay of one row at V1 and three at V2. RCT components stay coupled within each
 job; independent components reconstruct in separate jobs.
 Whole-frame colour transforms retain their serial path. WASI and no_std use one worker.
