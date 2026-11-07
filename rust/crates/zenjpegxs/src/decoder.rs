@@ -448,9 +448,7 @@ impl Decoder {
                 &mut unpack[..workers],
             )
         })?;
-        let parallel_slices = (self.header.cpih == 0 || self.rct_precinct)
-            && workers > 1
-            && workers >= component_workers;
+        let parallel_slices = self.rct_precinct && workers > 1;
         let contexts = if parallel_slices {
             workers
         } else if component_workers > 1 {

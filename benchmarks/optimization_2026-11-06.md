@@ -559,7 +559,7 @@ ranges and all their output planes over the retained pool, with no job vector.
 The split follows the actual emitted rows: V1 delays one row and V2 delays three.
 Each job retains separate in-slice and boundary-recalculation buffers; global
 IDWT indices and C's non-synchronized overlap order remain intact. Independent
-components remain the fallback when a frame has fewer slices than components.
+components reconstruct in separate jobs.
 Whole-frame colour transforms retain their existing serial reconstruction.
 
 The new regression checks 864 depth/proxy/MSB/slice configurations against C,
@@ -570,3 +570,17 @@ corruption suites pass unchanged. Native validation: 43 seconds, peak RSS
 four build jobs). Log on i270:
 `~/tmp/zenjpegxs-parallel-native-gates-20261107.log`.
 Latency, allocation and ARM/runtime refresh for this change are separate gates.
+
+
+Two before/after photo-pilot launches measured RCT/four-core decoder medians
+1.397× faster, with C decode controls moving 1.061×. Independent RGB/four-core
+was 0.885× its previous speed (C control 1.011×). The worker policy therefore
+uses slice reconstruction for RCT and retains component jobs for independent
+RGB. These are four-cell pilots, not representative speed claims. Artifacts:
+`pilot-parallel-before-repeat`, `pilot-parallel-rows-{1,2}` and
+`comparison-parallel-rows-repeated.json`. Both candidate runs passed all C
+byte/pixel checks. Run-heavy: 24/21/20 seconds, peak RSS 0.17 GiB per run.
+The measured ELF annotation (`asm-idwt-before-full-symbol.txt`) also exposes
+repeated per-lane bounds tests in the horizontal IDWT block loads. The earlier
+annotation attempt with the wrapper name selected no samples and is preserved
+as a failed observation, not kernel evidence.
