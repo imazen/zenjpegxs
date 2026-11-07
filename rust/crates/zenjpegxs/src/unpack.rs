@@ -9,6 +9,13 @@ use alloc::vec::Vec;
 use archmage::prelude::*;
 
 /// Gather one coefficient from the low bit of each four-bit plane.
+#[attune(_v3)]
+#[inline]
+fn gather(bits: u64) -> u16 {
+    _pext_u64(bits, 0x1111_1111_1111_1111) as u16
+}
+
+#[attune(_scalar)]
 #[inline]
 fn gather(mut bits: u64) -> u16 {
     bits &= 0x1111_1111_1111_1111;
@@ -245,7 +252,8 @@ fn unpack_data(
             // A corrupt GCLI is capped exactly as the scalar reference reader.
             let planes = r.planes(n.min(15) as u32 * 4);
             for i in 0..4 {
-                tmp[i] = gather(planes >> (3 - i)).wrapping_shl(gtli as u32)
+                tmp[i] = attuned!(gather(planes >> (3 - i)), [_v3, _scalar])
+                    .wrapping_shl(gtli as u32)
                     | ((((sign >> (3 - i)) & 1) as u16) << 15);
             }
         }

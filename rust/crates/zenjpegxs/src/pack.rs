@@ -6,8 +6,16 @@ use crate::{
     types::*,
     writer::{BitWriter, RunWriter},
 };
+use archmage::prelude::*;
 
 /// Spread a coefficient's bits into the low bit of sixteen four-bit planes.
+#[attune(_v3)]
+#[inline]
+fn spread(value: u16) -> u64 {
+    _pdep_u64(value as u64, 0x1111_1111_1111_1111)
+}
+
+#[attune(_scalar)]
 #[inline]
 fn spread(value: u16) -> u64 {
     let mut value = value as u64;
@@ -17,27 +25,40 @@ fn spread(value: u16) -> u64 {
     (value | (value << 3)) & 0x1111_1111_1111_1111
 }
 
-#[inline]
-fn data_group(w: &mut RunWriter<'_, '_>, data: [u16; 4], g: u8, gtli: u8, signs: SignHandling) {
-    if g <= gtli {
-        return;
+#[attune(dispatch, +v4(cfg(avx512)), +v4x(cfg(avx512)))]
+fn pack_data(w: &mut RunWriter<'_, '_>, coeff: &[u16], gcli: &[u8], gtli: u8, signs: SignHandling) {
+    let mut put_group = |data: [u16; 4], g: u8| {
+        if g <= gtli {
+            return;
+        }
+        let planes = (attuned!(spread(data[0]), [_v3, _scalar]) << 3)
+            | (attuned!(spread(data[1]), [_v3, _scalar]) << 2)
+            | (attuned!(spread(data[2]), [_v3, _scalar]) << 1)
+            | attuned!(spread(data[3]), [_v3, _scalar]);
+        let mut n = u32::from(g - gtli) * 4;
+        // GCLI excludes the sign bit: n is at most 60 here.
+        let mut bits = (planes >> (u32::from(gtli) * 4)) & ((1u64 << n) - 1);
+        if signs == SignHandling::Off {
+            bits |= (planes >> 60) << n;
+            n += 4;
+        }
+        // RunWriter accepts at most 32 bits, including a possible full 64-bit group.
+        if n > 32 {
+            n -= 32;
+            w.put(bits >> n, 32);
+            bits &= (1u64 << n) - 1;
+        }
+        w.put(bits, n);
+    };
+    let (groups, tail) = coeff.as_chunks::<4>();
+    for (data, &g) in groups.iter().zip(gcli) {
+        put_group(*data, g);
     }
-    let planes =
-        (spread(data[0]) << 3) | (spread(data[1]) << 2) | (spread(data[2]) << 1) | spread(data[3]);
-    let mut n = u32::from(g - gtli) * 4;
-    // GCLI excludes the sign bit: n is at most 60 here.
-    let mut bits = (planes >> (u32::from(gtli) * 4)) & ((1u64 << n) - 1);
-    if signs == SignHandling::Off {
-        bits |= (planes >> 60) << n;
-        n += 4;
+    if !tail.is_empty() {
+        let mut data = [0; 4];
+        data[..tail.len()].copy_from_slice(tail);
+        put_group(data, gcli[groups.len()]);
     }
-    // RunWriter accepts at most 32 bits, including a possible full 64-bit group.
-    if n > 32 {
-        n -= 32;
-        w.put(bits >> n, 32);
-        bits &= (1u64 << n) - 1;
-    }
-    w.put(bits, n);
 }
 fn align_check(w: &mut BitWriter<'_>, start: u32, expected: u32) -> Result<()> {
     w.align();
@@ -182,15 +203,7 @@ pub(crate) fn precinct(
                 let b = g.band_id as usize;
                 let band = &p.bands[c][b];
                 let line = p.line(c, b, y);
-                let (groups, tail) = line.coeff.as_chunks::<4>();
-                for (data, &g) in groups.iter().zip(line.gcli) {
-                    data_group(&mut run, *data, g, band.gtli, signs);
-                }
-                if !tail.is_empty() {
-                    let mut data = [0; 4];
-                    data[..tail.len()].copy_from_slice(tail);
-                    data_group(&mut run, data, line.gcli[groups.len()], band.gtli, signs);
-                }
+                pack_data(&mut run, line.coeff, line.gcli, band.gtli, signs);
             }
             run.finish();
         }
