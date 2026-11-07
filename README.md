@@ -28,5 +28,7 @@ and packet storage across frames.
 
 Code is available under AGPL-3.0-only or an Imazen commercial licence. Translated upstream code retains
 the [BSD-2-Clause-Patent notice](LICENSE-UPSTREAM-BSD-2-Clause-Patent.md).
-The upstream patent grant covers its contributors' contributions; the wider JPEG XS patent position
-has not been verified. Public release requires a separate decision.
+Public release requires a separate decision.
+
+You are solely responsible for determining if your use of JPEG XS requires any additional licenses.
+Imazen is not responsible for obtaining any such licenses, nor liable for any licensing fees due, in connection with your use of JPEG XS.
