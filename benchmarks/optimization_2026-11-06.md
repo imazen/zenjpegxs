@@ -444,3 +444,40 @@ run-heavy: done rc=0 20s | peak-RSS 0.17GiB | min-avail 47880MiB | peak-load 0.8
 run-heavy: done rc=0 4s | peak-RSS 0.03GiB | min-avail 48068MiB | peak-load 0.55
 run-heavy: done rc=0 3s | peak-RSS 0.03GiB | min-avail 48068MiB | peak-load 0.34
 ```
+
+## Word-at-a-time coefficient decoding
+
+The decoder reads each group's bounded bitplanes from one big-endian word and
+gathers the four coefficients with portable bit operations. A short-window
+fallback preserves zero padding exactly. Oversized corrupt GCLIs retain the
+scalar C reader's fifteen-plane cap while debiting the original declared budget.
+The path uses attune dispatch; no unsafe code enters the product.
+
+New direct scalar-C controls cover GTLI 0–15, widths 0–65, embedded/separate
+signs, both nibble alignments, valid/arbitrary GCLI bytes, and sufficient/failing
+budgets across available dispatch permutations. They compare acceptance, reader
+position and remaining budget; successful calls also compare all coefficients
+and leftover signs. Separate boundary tests compare short-window word reads
+with the existing zero-padded nibble reader. Workspace tests and the unchanged
+1,404/1,404 frame gate pass.
+
+The usual 300-frame one-core LowLatency decoder work windows measure:
+
+| Stage | Instructions | Cycles | Branch misses |
+|---|---:|---:|---:|
+| Nibble loop | 44,372,650,460 | 13,929,242,509 | 82,741,115 |
+| Plane words | 41,846,242,069 | 12,187,709,779 | 42,585,092 |
+
+The single-launch version-7 pilot decoder before/after ratios are 1.212/1.047
+for LowLatency and 1.170/1.134 for LowCpu on one/four cores. C controls move
+1.260/1.048 and 1.054/1.029 respectively. Artifacts are `pilot-unpack-words-1`,
+`compare-unpack-words-1.json` and the `stat-unpack-{before,after}` records.
+Source stage: 01dc3c0b. These remain pilot/counter evidence; native ARM/WASI,
+emulated AVX-512 and representative timing/allocation refreshes are outstanding.
+
+```text
+run-heavy: done rc=0 25s | peak-RSS 0.41GiB | min-avail 26125MiB | peak-load 0.59
+run-heavy: done rc=0 20s | peak-RSS 0.17GiB | min-avail 47900MiB | peak-load 0.35
+run-heavy: done rc=0 3s | peak-RSS 0.03GiB | min-avail 48023MiB | peak-load 0.26
+run-heavy: done rc=0 3s | peak-RSS 0.03GiB | min-avail 48075MiB | peak-load 0.20
+```
