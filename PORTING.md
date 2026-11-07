@@ -95,6 +95,11 @@ measurements and the original blocker evidence, with external log locations and 
 
 ## Commands and evidence
 
+Pending conformance testing: the user supplied the
+[ISO/IEC 21122-5 edition 3 test archive](https://standards.iso.org/iso-iec/21122/-5/ed-3/en/ISO_IEC_21122-5_ED-3.zip)
+on 2026-11-07 for later testing. It has not been downloaded or exercised by
+these differential gates.
+
 `just check`, `just fmt`, `just clippy`. `just identity smoke`, `just identity matrix`, `just identity knobs`, `just verify-reference`.
 `cargo check --workspace` and the identity gates below pass; counts cover enumerated inputs.
 
