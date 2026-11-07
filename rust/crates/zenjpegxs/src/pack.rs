@@ -19,7 +19,12 @@ pub(crate) fn quantize(p: &mut Precinct, pi: &Pi, kind: QuantType) -> Result<()>
         for b in 0..pi.components[c].bands_num as usize {
             let band = &mut p.bands[c][b];
             for line in &mut band.lines[..pi.p_info[p.info].b_info[c][b].height as usize] {
-                crate::quant::quantize(&mut line.coeff, &line.gcli, band.gtli, kind)?;
+                crate::quant::quantize(
+                    &mut p.coeff[line.coeff.clone()],
+                    &p.gcli[line.gcli.clone()],
+                    band.gtli,
+                    kind,
+                )?;
             }
         }
     }
@@ -78,7 +83,7 @@ pub(crate) fn precinct(
                 let g = pi.global_band_info[idx as usize];
                 let c = g.comp_id as usize;
                 let b = g.band_id as usize;
-                for &g in &p.bands[c][b].lines[y].gcli {
+                for &g in p.line(c, b, y).gcli {
                     nibbles.put(g as u32);
                 }
             }
@@ -92,13 +97,13 @@ pub(crate) fn precinct(
                 let b = g.band_id as usize;
                 let band = &p.bands[c][b];
                 let cache = &band.cache[band.index];
-                let line = &band.lines[y];
+                let line = p.line(c, b, y);
                 if cache.method == 2 {
-                    for &s in &line.sig {
+                    for &s in line.sig {
                         w.bit((s <= band.gtli) as u8);
                     }
                 } else if cache.method == 3 {
-                    for &s in &cache.lines[y].vp_sig {
+                    for &s in &p.vp_sig[cache.lines[y].vp_sig.clone()] {
                         w.bit(s);
                     }
                 }
@@ -113,16 +118,18 @@ pub(crate) fn precinct(
                     let b = g.band_id as usize;
                     let band = &p.bands[c][b];
                     let cache = &band.cache[band.index];
-                    let line = &band.lines[y];
+                    let line = p.line(c, b, y);
                     for (group, &g) in line.gcli.iter().enumerate() {
                         if cache.method == 2 && line.sig[group / 8] <= band.gtli {
                             continue;
                         }
-                        if cache.method == 3 && cache.lines[y].vp_sig[group / 8] != 0 {
+                        if cache.method == 3
+                            && p.vp_sig[cache.lines[y].vp_sig.start + group / 8] != 0
+                        {
                             continue;
                         }
                         let bits = if cache.method & 1 != 0 {
-                            cache.lines[y].vp[group]
+                            p.vp[cache.lines[y].vp.start + group]
                         } else {
                             g.saturating_sub(band.gtli)
                         };
@@ -139,7 +146,7 @@ pub(crate) fn precinct(
             let c = g.comp_id as usize;
             let b = g.band_id as usize;
             let band = &p.bands[c][b];
-            let line = &band.lines[y];
+            let line = p.line(c, b, y);
             for (group, data) in line.coeff.chunks(4).enumerate() {
                 let g = line.gcli[group];
                 if g <= band.gtli {
@@ -165,7 +172,7 @@ pub(crate) fn precinct(
                 let c = g.comp_id as usize;
                 let b = g.band_id as usize;
                 let band = &p.bands[c][b];
-                let line = &band.lines[y];
+                let line = p.line(c, b, y);
                 for (j, &v) in line.coeff.iter().enumerate() {
                     if line.gcli[j / 4] > band.gtli && v != 0 {
                         w.bit((v >> 15) as u8);

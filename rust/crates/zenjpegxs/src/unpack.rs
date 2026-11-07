@@ -115,13 +115,6 @@ pub(crate) fn resize<T: Default + Clone>(v: &mut Vec<T>, len: usize) -> Result<(
     v.resize(len, T::default());
     Ok(())
 }
-pub(crate) fn copy<T: Clone>(v: &mut Vec<T>, input: &[T]) -> Result<()> {
-    v.try_reserve_exact(input.len().saturating_sub(v.len()))
-        .map_err(|_| Error::OutOfMemory)?;
-    v.clear();
-    v.extend_from_slice(input);
-    Ok(())
-}
 fn spend(left: &mut i32, bits: u32) -> Result<()> {
     *left -= bits as i32;
     if *left < 0 {

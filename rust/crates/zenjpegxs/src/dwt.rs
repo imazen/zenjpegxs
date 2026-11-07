@@ -1,13 +1,7 @@
 //! Dwt.c and GcStageProcess.c. Safe indices retain the C temporary layout and swaps.
 use crate::{
-    encoder::EncoderConfig,
-    error::Result,
-    kernels,
-    pi::*,
-    pi_enc::PiEnc,
-    rc::Precinct,
-    types::*,
-    unpack::{copy, resize, zeros},
+    encoder::EncoderConfig, error::Result, kernels, pi::*, pi_enc::PiEnc, rc::Precinct, types::*,
+    unpack::zeros,
 };
 use alloc::vec::Vec;
 #[derive(Clone, Copy, Default)]
@@ -628,36 +622,28 @@ impl DwtContext {
                     core::mem::swap(&mut self.state[c].prev, &mut self.next);
                 }
             }
-            Self::store(pi, pe, c, out, p)?;
+            Self::store(pi, c, out, p)?;
         }
         Ok(())
     }
-    pub(crate) fn store(
-        pi: &Pi,
-        pe: &PiEnc,
-        c: usize,
-        out: &[u16],
-        p: &mut Precinct,
-    ) -> Result<()> {
-        let comp = &pi.components[c];
-        for b in 0..comp.bands_num as usize {
+    pub(crate) fn store(pi: &Pi, c: usize, out: &[u16], p: &mut Precinct) -> Result<()> {
+        p.component_mut(c).copy_from_slice(out);
+        for b in 0..pi.components[c].bands_num as usize {
             let bi = pi.p_info[p.info].b_info[c][b];
-            let width = bi.width as usize;
-            let at = pe.bands[c][b].coeff;
             for y in 0..bi.height as usize {
-                let line = &mut p.bands[c][b].lines[y];
-                copy(&mut line.coeff, &out[at + y * width..at + (y + 1) * width])?;
-                resize(&mut line.gcli, bi.gcli_width as usize)?;
-                for (group, data) in line.coeff.chunks(4).enumerate() {
+                let line = &p.bands[c][b].lines[y];
+                let coeff = &p.coeff[line.coeff.clone()];
+                let gcli = &mut p.gcli[line.gcli.clone()];
+                let sig = &mut p.sig[line.sig.clone()];
+                for (group, data) in coeff.chunks(4).enumerate() {
                     let merged = data.iter().fold(0u16, |a, &b| a | b).wrapping_shl(1);
-                    line.gcli[group] = if merged == 0 {
+                    gcli[group] = if merged == 0 {
                         0
                     } else {
                         (15 - merged.leading_zeros()) as u8
                     };
                 }
-                resize(&mut line.sig, line.gcli.len().div_ceil(8))?;
-                for (sig, group) in line.sig.iter_mut().zip(line.gcli.chunks(8)) {
+                for (sig, group) in sig.iter_mut().zip(gcli.chunks(8)) {
                     *sig = group.iter().copied().max().unwrap_or(0);
                 }
             }

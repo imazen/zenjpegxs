@@ -6,14 +6,28 @@ use crate::{
     pi::*,
     pi_enc::PiEnc,
     types::*,
-    unpack::resize,
+    unpack::zeros,
 };
 use alloc::vec::Vec;
 #[derive(Default)]
 pub(crate) struct Line {
-    pub coeff: Vec<u16>,
-    pub gcli: Vec<u8>,
-    pub sig: Vec<u8>,
+    pub coeff: core::ops::Range<usize>,
+    pub gcli: core::ops::Range<usize>,
+    pub sig: core::ops::Range<usize>,
+}
+pub(crate) struct LineData<'a> {
+    pub coeff: &'a [u16],
+    pub gcli: &'a [u8],
+    pub sig: &'a [u8],
+}
+impl Line {
+    fn data<'a>(&self, coeff: &'a [u16], gcli: &'a [u8], sig: &'a [u8]) -> LineData<'a> {
+        LineData {
+            coeff: &coeff[self.coeff.clone()],
+            gcli: &gcli[self.gcli.clone()],
+            sig: &sig[self.sig.clone()],
+        }
+    }
 }
 #[derive(Default)]
 pub(crate) struct CacheLine {
@@ -21,8 +35,8 @@ pub(crate) struct CacheLine {
     pub gcli: u32,
     pub significance: u32,
     pub signs: u32,
-    pub vp: Vec<u8>,
-    pub vp_sig: Vec<u8>,
+    pub vp: core::ops::Range<usize>,
+    pub vp_sig: core::ops::Range<usize>,
 }
 pub(crate) struct Cache {
     pub last: u8,
@@ -46,6 +60,12 @@ pub(crate) struct Band {
     pub index: usize,
 }
 pub(crate) struct Precinct {
+    pub coeff: Vec<u16>,
+    pub gcli: Vec<u8>,
+    pub sig: Vec<u8>,
+    pub vp: Vec<u8>,
+    pub vp_sig: Vec<u8>,
+    components: [core::ops::Range<usize>; 4],
     pub bands: [[Band; 10]; 4],
     pub info: usize,
     pub need_recalculate: bool,
@@ -62,8 +82,14 @@ pub(crate) struct Precinct {
     pub sign_size: [u32; 30],
 }
 impl Precinct {
-    pub(crate) fn new(pi: &Pi, idx: usize) -> Self {
-        Self {
+    pub(crate) fn new(pi: &Pi, pe: &PiEnc, idx: usize, prediction: bool) -> Result<Self> {
+        let mut p = Self {
+            coeff: Vec::new(),
+            gcli: Vec::new(),
+            sig: Vec::new(),
+            vp: Vec::new(),
+            vp_sig: Vec::new(),
+            components: Default::default(),
             bands: core::array::from_fn(|_| core::array::from_fn(|_| Band::default())),
             info: if idx + 1 == pi.precincts_line_num as usize {
                 2
@@ -82,7 +108,48 @@ impl Precinct {
             gcli_size: [0; 30],
             data_size: [0; 30],
             sign_size: [0; 30],
+        };
+        let (mut coeff, mut gc, mut sig, mut vp, mut vs) = (0, 0, 0, 0, 0);
+        for c in 0..pi.comps_num as usize {
+            p.components[c] = coeff..coeff + pe.coeff_size[c];
+            for b in 0..pi.components[c].bands_num as usize {
+                let width = pi.components[c].bands[b].width as usize;
+                let rows = pi.components[c].bands[b].height_lines_num as usize;
+                let gw = width.div_ceil(4);
+                let sw = gw.div_ceil(8);
+                let band = &mut p.bands[c][b];
+                for y in 0..rows {
+                    let line = &mut band.lines[y];
+                    let at = coeff + pe.bands[c][b].coeff + y * width;
+                    line.coeff = at..at + width;
+                    line.gcli = gc..gc + gw;
+                    line.sig = sig..sig + sw;
+                    gc += gw;
+                    sig += sw;
+                    if prediction {
+                        for cache in &mut band.cache {
+                            cache.lines[y].vp = vp..vp + gw;
+                            cache.lines[y].vp_sig = vs..vs + sw;
+                            vp += gw;
+                            vs += sw;
+                        }
+                    }
+                }
+            }
+            coeff += pe.coeff_size[c];
         }
+        p.coeff = zeros(coeff)?;
+        p.gcli = zeros(gc)?;
+        p.sig = zeros(sig)?;
+        p.vp = zeros(vp)?;
+        p.vp_sig = zeros(vs)?;
+        Ok(p)
+    }
+    pub(crate) fn line(&self, c: usize, b: usize, y: usize) -> LineData<'_> {
+        self.bands[c][b].lines[y].data(&self.coeff, &self.gcli, &self.sig)
+    }
+    pub(crate) fn component_mut(&mut self, c: usize) -> &mut [u16] {
+        &mut self.coeff[self.components[c].clone()]
     }
     pub(crate) fn reset(&mut self, pi: &Pi) {
         for c in 0..pi.comps_num as usize {
@@ -145,7 +212,7 @@ fn vlc(delta: i32, r: i32, t: i32) -> u8 {
         (2 * delta) as u8
     }
 }
-fn full_signs(line: &Line, gtli: u8, quant: QuantType) -> u32 {
+fn full_signs(line: &LineData<'_>, gtli: u8, quant: QuantType) -> u32 {
     line.coeff
         .iter()
         .enumerate()
@@ -195,12 +262,12 @@ fn band_methods(
             let mut vp_cost = [0u32; 4];
             let mut vp_sig_cost = [0u32; 4];
             for y in 0..rows {
-                let line = &band.lines[y];
+                let line = band.lines[y].data(&p.coeff, &p.gcli, &p.sig);
                 let entry = &mut cache.lines[y];
                 let mut gc_bits = 0;
                 let mut data = 0;
                 let mut nonzero = 0;
-                for &g in &line.gcli {
+                for &g in line.gcli {
                     let n = g.saturating_sub(gtli) as u32;
                     gc_bits += n + 1;
                     if n != 0 {
@@ -214,7 +281,7 @@ fn band_methods(
                 entry.signs = match signs {
                     SignHandling::Off => 0,
                     SignHandling::Fast => nonzero * 4,
-                    SignHandling::Full => full_signs(line, gtli, cfg.quantization),
+                    SignHandling::Full => full_signs(&line, gtli, cfg.quantization),
                 };
                 best += gc_bits;
                 let removed = line
@@ -244,21 +311,21 @@ fn band_methods(
                 let mut sigcost = 0;
                 for y in 0..rows {
                     let pred = if y == 0 {
-                        &top_band.lines[top_rows - 1].gcli
+                        &top.gcli[top_band.lines[top_rows - 1].gcli.clone()]
                     } else {
-                        &band.lines[y - 1].gcli
+                        &p.gcli[band.lines[y - 1].gcli.clone()]
                     };
                     let t = gtli.max(if y == 0 { top_band.gtli } else { gtli });
-                    let line = &band.lines[y];
+                    let line = band.lines[y].data(&p.coeff, &p.gcli, &p.sig);
                     let entry = &mut cache.lines[y];
-                    resize(&mut entry.vp, gw)?;
-                    resize(&mut entry.vp_sig, sw)?;
+                    let predicted = &mut p.vp[entry.vp.clone()];
+                    let predicted_sig = &mut p.vp_sig[entry.vp_sig.clone()];
                     let mut cost = gw as u32;
                     for i in 0..gw {
                         let r = pred[i].max(t);
                         let cur = line.gcli[i].max(gtli);
-                        entry.vp[i] = vlc(cur as i32 - r as i32, r as i32, gtli as i32);
-                        cost += entry.vp[i] as u32;
+                        predicted[i] = vlc(cur as i32 - r as i32, r as i32, gtli as i32);
+                        cost += predicted[i] as u32;
                     }
                     let mut reduction = 0;
                     for s in 0..sw {
@@ -271,9 +338,9 @@ fn band_methods(
                                 pred[i].max(t) == line.gcli[i].max(gtli)
                             }
                         });
-                        entry.vp_sig[s] = insignificant as u8;
+                        predicted_sig[s] = insignificant as u8;
                         if insignificant {
-                            reduction += (begin..end).map(|i| entry.vp[i] as u32 + 1).sum::<u32>();
+                            reduction += (begin..end).map(|i| predicted[i] as u32 + 1).sum::<u32>();
                         }
                     }
                     vp_cost[y] = cost;

@@ -647,19 +647,18 @@ impl Encoder {
         while precincts.len() < count {
             let idx = first + precincts.len();
             precincts.try_reserve(1).map_err(|_| Error::OutOfMemory)?;
-            precincts.push(Precinct::new(&self.pi, idx));
+            precincts.push(Precinct::new(
+                &self.pi,
+                &self.pe,
+                idx,
+                self.config.vertical_prediction != VerticalPrediction::Disabled,
+            )?);
         }
         for (i, precinct) in precincts[..count].iter_mut().enumerate() {
             precinct.reuse(&self.pi, first + i);
             if let Some(frame) = precomputed {
                 for c in 0..self.pi.comps_num as usize {
-                    DwtContext::store(
-                        &self.pi,
-                        &self.pe,
-                        c,
-                        frame.component(c, first + i),
-                        precinct,
-                    )?;
+                    DwtContext::store(&self.pi, c, frame.component(c, first + i), precinct)?;
                 }
             } else {
                 dwt.as_mut().ok_or(Error::EncodeFrame)?.calculate(

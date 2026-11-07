@@ -260,6 +260,36 @@ run-heavy: done rc=0 26s | peak-RSS 0.40GiB | min-avail 26320MiB | peak-load 1.0
 run-heavy: done rc=0 22s | peak-RSS 0.17GiB | min-avail 47621MiB | peak-load 1.10
 ```
 
+## Contiguous rate-control storage
+
+Encoder precincts now own contiguous coefficient, GCLI, significance and optional
+prediction slabs. Band/cache metadata stores ranges. Prediction storage covers
+both cache entries by geometry rather than allocating when a particular search
+path first visits them. DWT staging copies a whole component region, replacing
+many separately allocated line copies. Unused prediction slabs remain empty.
+
+Same-photo owned-output process controls:
+
+| Preset | Cores | Rust calls, 1 / 10 loop frames | Added calls per frame |
+|---|---:|---:|---:|
+| LowLatency + RCT | 1 | 78 / 96 | 2 |
+| LowLatency + RCT | 4 | 225 / 243 | 2 |
+| LowCpu, independent RGB | 1 | 82 / 100 | 2 |
+| LowCpu, independent RGB | 4 | 217 / 235 | 2 |
+
+The measured initialization-inclusive totals are now below the corresponding C
+owned-output controls (297, 342, 816 and 816 calls for one loop frame). The
+returned packet vector remains the explicit extra ownership cost pending the
+approved public reusable-output method. These four controls do not establish
+construction bounds for every slice geometry or mode.
+
+The 1,404/1,404 entropy/rate-control gate, the 1,154 reused-output configuration
+controls, workspace checks and special streams pass with this storage change.
+
+```text
+run-heavy: done rc=0 26s | peak-RSS 0.40GiB | min-avail 26458MiB | peak-load 0.94
+```
+
 Baseline validation resource trailer:
 
 ```text
