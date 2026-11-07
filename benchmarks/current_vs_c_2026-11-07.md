@@ -34,6 +34,36 @@ Raw Rust mean-time wins: encode 290/468, decode 152/468.
 C wins all 132 native-size decoder cells. Counts are descriptive, not significance
 tests. The raw table also retains content-class, rate and preset groupings.
 
+## Four-thread pixel rate and size definitions
+
+Pixel rate is calculated from each measured mean frame-call time as
+`width × height × 1000 / time_ns` MP/s. The table is the geometric mean of
+those per-case rates, with equal weight per configuration, matching the ratio
+aggregation above. These are RGB pixels, not individual component samples.
+Rust uses four worker threads within the four-physical-core budget on Ryzen
+5900XT. This remains synchronous frame-call speed, not pipelined throughput.
+
+| Input bucket | Cases | Rust encode MP/s | Rust decode MP/s |
+|---|---:|---:|---:|
+| 64-pixel long edge | 24 | 52.6 | 52.1 |
+| 256-pixel long edge | 72 | 154.4 | 214.1 |
+| 1024-pixel long edge | 72 | 253.6 | 379.3 |
+| Original size, capped at 4096 | 66 | 311.8 | 383.9 |
+| All four-thread cases | 234 | 196.4 | 260.4 |
+
+“Native-size” is the earlier table's shorthand for the largest preparation
+bucket: keep the source resolution when its long edge is at most 4096; otherwise
+resize proportionally to a 4096-pixel long edge. Dimensions are rounded to even
+numbers, no input is upscaled, and duplicate geometries are omitted. It does not
+mean every frame is 4096 pixels wide or that all sources remain unresized.
+
+This bucket has 11 distinct inputs, from 1920×1080 to 3134×4096 (2.074–12.837
+megapixels). Other examples are 4000×3000, 3024×4032 and 2560×1440. The twelfth
+source's largest geometry already appeared in an earlier bucket, so it is not
+counted twice. Each of the 11 inputs has three rates and two presets, producing
+66 configurations per core budget. The low whole-grid MP/s includes tiny-frame
+overhead; it does not describe large-frame speed alone.
+
 | Preset | Cores | Cases | Encode | Decode |
 |---|---:|---:|---:|---:|
 | LowLatency + RCT | 1 | 117 | 1.023× | 1.029× |
