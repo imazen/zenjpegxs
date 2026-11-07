@@ -2,6 +2,8 @@
 
 Complete: 468/468 configurations; every arm has 30 rounds. All C encoder bytes and decoder pixels agree.
 Raw evidence is preserved in the [sealed archive](optimization_2026-11-07.pointer.md).
+The [decoder assembly comparison](decode_assembly_2026-11-07.md) examines the
+remaining unpacking, conversion and inverse-wavelet instruction differences.
 
 **Times below are Rust / C. Below 1 means Rust is faster.** Ratios are geometric means of matched cell ratios, with equal weight per configuration. They describe this fixed subset, without population confidence intervals.
 
