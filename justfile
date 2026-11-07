@@ -206,9 +206,9 @@ allocation-matrix binary baseline output source flags="":
     TMPDIR="$HOME/tmp" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/measure-allocations.py '{{binary}}' '{{baseline}}' '{{output}}' --source-commit '{{source}}' {{flags}} 2>&1 | tee '{{output}}.log'
 
 # Refresh all native frame gates and bounded corruption after hot-loop changes.
-optimization-gates log:
+optimization-gates log heavy=(env_var("HOME") + "/work/claudehints/scripts/run-heavy"):
     test ! -e '{{log}}'
-    cd rust && TMPDIR="$HOME/tmp" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- bash -ec 'cargo fmt -p zenjpegxs -p zenjpegxs-cref --check; cargo clippy --workspace --all-targets -- -D warnings; cargo test --workspace --all-targets; cargo test --workspace --doc; cargo build --release -p zenjpegxs --example identity --example corruption --features avx512; for suite in smoke matrix knobs edges lossless profiles; do target/release/examples/identity "$suite"; done; target/release/examples/corruption payload 4096; target/release/examples/corruption headers 880; target/release/examples/corruption truncate 4097' 2>&1 | tee '{{log}}'
+    cd rust && TMPDIR="$HOME/tmp" '{{heavy}}' --mem 12G --jobs 4 -- bash -ec 'cargo fmt -p zenjpegxs -p zenjpegxs-cref --check; cargo clippy --workspace --all-targets -- -D warnings; cargo test --workspace --all-targets; cargo test --workspace --doc; cargo build --release -p zenjpegxs --example identity --example corruption --features avx512; for suite in smoke matrix knobs edges lossless profiles; do target/release/examples/identity "$suite"; done; target/release/examples/corruption payload 4096; target/release/examples/corruption headers 880; target/release/examples/corruption truncate 4097' 2>&1 | tee '{{log}}'
 
 # A fresh directory preserves earlier runtime evidence and fixture bytes.
 optimization-runtime sde logs fixtures="/mnt/v/output/zenjpegxs/wasm-gate":
@@ -219,22 +219,38 @@ optimization-runtime sde logs fixtures="/mnt/v/output/zenjpegxs/wasm-gate":
     xs_runtime_logs=$(cd '{{logs}}' && pwd)
     xs_runtime_root=$PWD
     export TMPDIR="$HOME/tmp"
+    xs_runtime_completed=0
+    xs_runtime_label=wasm-build
+    xs_runtime_progress() {
+        python3 -c 'import json,pathlib,sys,time; p=pathlib.Path(sys.argv[1]); q=p.with_suffix(".part"); q.write_text(json.dumps(dict(stage=sys.argv[2],completed=int(sys.argv[3]),required=8,activity=sys.argv[4],pid=int(sys.argv[5]),updated=time.time()))+"\n"); q.replace(p)' "$xs_runtime_logs/progress.json" "$1" "$xs_runtime_completed" "$xs_runtime_label" "$$"
+    }
+    trap 'xs_runtime_progress failed' ERR
+    xs_runtime_progress running
     df -h /home
     free -h
     cd tools/wasm-gate
     ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo build --target wasm32-wasip1 > "$xs_runtime_logs/wasm-build.log" 2>&1
+    xs_runtime_completed=1; xs_runtime_label=wasm-run; xs_runtime_progress running
     ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- wasmtime --dir '{{fixtures}}' target/wasm32-wasip1/debug/zenjpegxs-wasm-gate.wasm '{{fixtures}}' > "$xs_runtime_logs/wasm-run.log" 2>&1
+    xs_runtime_completed=2; xs_runtime_label=wasm-simd-build; xs_runtime_progress running
     CARGO_TARGET_DIR=target/simd128 RUSTFLAGS='-C target-feature=+simd128' ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo build --target wasm32-wasip1 > "$xs_runtime_logs/wasm-simd-build.log" 2>&1
+    xs_runtime_completed=3; xs_runtime_label=wasm-simd-run; xs_runtime_progress running
     ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- wasmtime --dir '{{fixtures}}' target/simd128/wasm32-wasip1/debug/zenjpegxs-wasm-gate.wasm '{{fixtures}}' > "$xs_runtime_logs/wasm-simd-run.log" 2>&1
+    xs_runtime_completed=4; xs_runtime_label=sde-build; xs_runtime_progress running
     cd "$xs_runtime_root/rust"
     ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo test -p zenjpegxs --features avx512 --lib --no-run --message-format=json > "$xs_runtime_logs/sde-build.jsonl" 2> "$xs_runtime_logs/sde-build.log"
+    xs_runtime_completed=5; xs_runtime_label=sde-unit; xs_runtime_progress running
     xs_runtime_test=$(python3 -c 'import json,sys; print(next(a["executable"] for l in sys.stdin if (a:=json.loads(l)).get("reason")=="compiler-artifact" and a.get("executable")))' < "$xs_runtime_logs/sde-build.jsonl")
     ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- '{{sde}}' -spr -- "$xs_runtime_test" --nocapture > "$xs_runtime_logs/sde-unit.log" 2>&1
+    xs_runtime_completed=6; xs_runtime_progress running
     cd "$xs_runtime_root"
     for suite in matrix knobs; do
+        xs_runtime_label=sde-$suite; xs_runtime_progress running
         ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/sde-identity.py '{{sde}}' rust/target/release/examples/identity "$suite" > "$xs_runtime_logs/sde-$suite.log" 2>&1
+        xs_runtime_completed=$((xs_runtime_completed + 1)); xs_runtime_progress running
     done
     sha256sum rust/target/release/examples/identity "$xs_runtime_test" tools/wasm-gate/target/wasm32-wasip1/debug/zenjpegxs-wasm-gate.wasm tools/wasm-gate/target/simd128/wasm32-wasip1/debug/zenjpegxs-wasm-gate.wasm > "$xs_runtime_logs/binary-sha256.txt"
+    xs_runtime_progress complete
 
 optimization-compare output args:
     python3 tools/compare-optimization.py --output '{{output}}' {{args}}
@@ -244,6 +260,9 @@ performance-stage name source features="":
 
 performance-stage-archive binary directory name source archive:
     python3 tools/stage-performance.py '{{binary}}' '{{directory}}' '{{name}}' '{{source}}' --source-archive '{{archive}}'
+
+performance-build-controls root before before_revision after after_revision output:
+    python3 tools/build-samepath-controls.py '{{root}}' '{{before}}' '{{before_revision}}' '{{after}}' '{{after_revision}}' '{{output}}'
 
 optimization-profile binary baseline output:
     test ! -e '{{output}}'

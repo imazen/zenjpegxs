@@ -74,6 +74,11 @@ with (d / 'stdout.log').open('w') as log:
     returncode = child.wait()
 (d / 'progress.json').write_text(json.dumps(dict(stage='recorded' if returncode == 0 else 'failed', pid=child.pid, returncode=returncode)) + '\n')
 assert returncode == 0, f'{d}/stdout.log: exit {returncode}'
+if a.tool in ['cpu', 'memory']:
+    # perf records under sudo; subsequent analysis and artifact backup run as
+    # the caller. Change ownership without changing the recording's contents.
+    subprocess.run(['sudo', '-n', 'chown', f'{os.getuid()}:{os.getgid()}',
+                    str(d / 'perf.data')], check=True)
 if a.tool == 'stat':
     counters = (d / 'counters.tsv').read_text()
     assert '<not counted>' not in counters and '<not supported>' not in counters, counters
