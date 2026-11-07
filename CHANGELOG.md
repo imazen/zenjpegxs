@@ -19,6 +19,8 @@
 
 ### Fixed
 
+- Initialize every retained worker scheduler and join worker teardown, preventing late TLS registration and incomplete session cleanup.
+
 - Reconstruct independent slice row spans in the retained decoder pool, including coupled RCT components and delayed IDWT boundaries.
 
 - Retain decoder frame/reconstruction arenas and consolidate entropy storage, eliminating measured one-core steady-state allocation while preserving changed-frame/error recovery (34c1b5d1).

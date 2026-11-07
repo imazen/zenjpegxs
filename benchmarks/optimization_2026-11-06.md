@@ -673,3 +673,31 @@ Heaptrack summary rendering now omits formatted allocator stack listings while
 retaining the original traces and Massif output. An eight-report Rust/C control
 confirms identical allocation counts, printed heap peaks and maximum snapshot
 heap values. This changes report formatting, not measured calls or frame gates.
+
+
+## Complete retained-worker initialization and teardown
+
+The first full allocation sweep stopped strictly after 61/468 configurations.
+At `6801-168x256-b2-p0-t4`, Rust decode recorded 237 calls for one loop frame
+and 240 for ten. The Heaptrack difference identifies lazy Crossbeam epoch/TLS
+registration on a worker's first steal, plus collector/TLS cleanup. The raw
+failed case and both reports remain under `allocation-full-idwt-blocks/`.
+No comparison or allocation expectation was relaxed.
+
+The retained pool now broadcasts scheduler initialization before a frame can
+return, keeps fallibly reserved thread handles, and joins all workers after
+signalling pool shutdown. Replacement also waits for the old pool. A TLS-drop
+regression verifies two replaced and four final workers complete before return;
+public Send/Sync/unwind contracts and error recovery still pass.
+
+Five independent repeats of the failing configuration record 234/234 Rust
+decoder calls, with all 20 Rust/C encode/decode pairs adding zero calls for nine
+extra frames. Each repeats the independent C byte/pixel checks. These controls
+use the combined direct-coefficient candidate, source snapshot 8c484bfc.
+Source labels in root host/summary metadata were corrected from a temporary
+candidate label to its verified full SHA; originals are retained separately.
+The CLI now requires an exact source SHA and supports an explicit one-case
+regression selection; the ordinary full gate still requires all 468 cells.
+Full revalidation remains required before claiming allocation parity broadly.
+Artifacts: `allocation-worker-regression-r{0,1,2,3,4}/`; each completed in
+3/3/3/4/3 seconds, peak RSS 0.10 GiB per run.
