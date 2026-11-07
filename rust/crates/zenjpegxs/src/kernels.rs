@@ -378,7 +378,71 @@ pub(crate) fn scale_in_16_msb(src: &[u16], dst: &mut [i32], shift: u32, offset: 
     }
 }
 
-#[attune(all(pub(crate)), +v4(cfg(avx512)), +v4x(cfg(avx512)))]
+// Clamping the biased value before adding rounding keeps that addition in i32
+// without changing the wide scalar expression. Above/below these bounds the
+// final output is already saturated. The zero-shift/wide-bound cases retain
+// the original expression, including its final narrowing to i32.
+fn scale_bounds(round: i32, dzeta: u32, max: i32) -> Option<(i32, i32)> {
+    if !(1..32).contains(&dzeta) || max < 0 {
+        return None;
+    }
+    let low = i32::try_from(-(round as i64)).ok()?;
+    let ceiling = i32::try_from((max as i64) << dzeta).ok()?;
+    let high = i32::try_from(ceiling as i64 - round as i64).ok()?;
+    Some((low, high))
+}
+
+#[inline(always)]
+fn scale_one(value: i32, add: i32, round: i32, dzeta: u32, max: i32) -> i32 {
+    (((value.wrapping_add(add) as i64 + round as i64) >> dzeta) as i32).clamp(0, max)
+}
+
+#[attune(_*_t, +v4(cfg(avx512)), +v4x(cfg(avx512)), define(i32x8))]
+fn k_scale_out_8(
+    token: Token,
+    input: &[i32],
+    out: &mut [u8],
+    add: i32,
+    round: i32,
+    dzeta: u32,
+    max: i32,
+) {
+    let bounds = scale_bounds(round, dzeta, max).filter(|_| max <= u8::MAX as i32);
+    let Some((low, high)) = bounds else {
+        for (o, &v) in out.iter_mut().zip(input) {
+            *o = scale_one(v, add, round, dzeta, max) as u8;
+        }
+        return;
+    };
+    let n = input.len().min(out.len());
+    let bulk = n / 16 * 16;
+    let low = i32x8::splat_t(token, low);
+    let high = i32x8::splat_t(token, high);
+    let bias = i32x8::splat_t(token, add);
+    let rounding = i32x8::splat_t(token, round);
+    for (src, dst) in input[..bulk]
+        .as_chunks::<16>()
+        .0
+        .iter()
+        .zip(out[..bulk].as_chunks_mut::<16>().0.iter_mut())
+    {
+        let a = (i32x8::from_slice_t(token, &src[..8]) + bias)
+            .max(low)
+            .min(high);
+        let b = (i32x8::from_slice_t(token, &src[8..]) + bias)
+            .max(low)
+            .min(high);
+        let a = (a + rounding).shr_arithmetic_uniform(dzeta);
+        let b = (b + rounding).shr_arithmetic_uniform(dzeta);
+        let words = a.narrow_saturating_i16(b);
+        let bytes = words.narrow_saturating_u8(words).to_array();
+        dst.copy_from_slice(&bytes[..16]);
+    }
+    for (o, &v) in out[bulk..n].iter_mut().zip(&input[bulk..n]) {
+        *o = scale_one(v, add, round, dzeta, max) as u8;
+    }
+}
+
 pub(crate) fn scale_out_8(
     input: &[i32],
     out: &mut [u8],
@@ -387,13 +451,64 @@ pub(crate) fn scale_out_8(
     dzeta: u32,
     max: i32,
 ) {
-    for (o, &v) in out.iter_mut().zip(input) {
-        let s = ((v.wrapping_add(add) as i64 + round as i64) >> dzeta) as i32;
-        *o = s.clamp(0, max) as u8;
+    attuned!(
+        k_scale_out_8(input, out, add, round, dzeta, max),
+        [
+            _v4x(cfg(avx512)),
+            _v4(cfg(avx512)),
+            _v3,
+            _neon,
+            _wasm128,
+            _scalar
+        ]
+    )
+}
+
+#[attune(_*_t, +v4(cfg(avx512)), +v4x(cfg(avx512)), define(i32x8))]
+fn k_scale_out_16(
+    token: Token,
+    input: &[i32],
+    out: &mut [u16],
+    add: i32,
+    round: i32,
+    dzeta: u32,
+    max: i32,
+    msb: u32,
+) {
+    let bounds = scale_bounds(round, dzeta, max).filter(|_| max <= u16::MAX as i32 && msb < 16);
+    let Some((low, high)) = bounds else {
+        for (o, &v) in out.iter_mut().zip(input) {
+            *o = (scale_one(v, add, round, dzeta, max) as u16) << msb;
+        }
+        return;
+    };
+    let n = input.len().min(out.len());
+    let bulk = n / 16 * 16;
+    let low = i32x8::splat_t(token, low);
+    let high = i32x8::splat_t(token, high);
+    let bias = i32x8::splat_t(token, add);
+    let rounding = i32x8::splat_t(token, round);
+    for (src, dst) in input[..bulk]
+        .as_chunks::<16>()
+        .0
+        .iter()
+        .zip(out[..bulk].as_chunks_mut::<16>().0.iter_mut())
+    {
+        let a = (i32x8::from_slice_t(token, &src[..8]) + bias)
+            .max(low)
+            .min(high);
+        let b = (i32x8::from_slice_t(token, &src[8..]) + bias)
+            .max(low)
+            .min(high);
+        let a = (a + rounding).shr_arithmetic_uniform(dzeta);
+        let b = (b + rounding).shr_arithmetic_uniform(dzeta);
+        dst.copy_from_slice(&a.narrow_saturating_u16(b).shl_uniform(msb).to_array());
+    }
+    for (o, &v) in out[bulk..n].iter_mut().zip(&input[bulk..n]) {
+        *o = (scale_one(v, add, round, dzeta, max) as u16) << msb;
     }
 }
 
-#[attune(all(pub(crate)), +v4(cfg(avx512)), +v4x(cfg(avx512)))]
 pub(crate) fn scale_out_16(
     input: &[i32],
     out: &mut [u16],
@@ -403,10 +518,17 @@ pub(crate) fn scale_out_16(
     max: i32,
     msb: u32,
 ) {
-    for (o, &v) in out.iter_mut().zip(input) {
-        let s = ((v.wrapping_add(add) as i64 + round as i64) >> dzeta) as i32;
-        *o = (s.clamp(0, max) as u16) << msb;
-    }
+    attuned!(
+        k_scale_out_16(input, out, add, round, dzeta, max, msb),
+        [
+            _v4x(cfg(avx512)),
+            _v4(cfg(avx512)),
+            _v3,
+            _neon,
+            _wasm128,
+            _scalar
+        ]
+    )
 }
 
 /// `inv_sign`: sign-magnitude to two's complement.
@@ -452,6 +574,71 @@ mod parity {
     use alloc::{vec, vec::Vec};
     use archmage::testing::{CompileTimePolicy, for_each_token_permutation};
     use zenjpegxs_cref::kernels as cref;
+
+    #[test]
+    fn scaling_blocks_preserve_wide_rounding_and_tails() {
+        let values = [
+            i32::MIN,
+            i32::MIN + 1,
+            -524_289,
+            -2049,
+            -1,
+            0,
+            2047,
+            524_287,
+            i32::MAX - 1,
+            i32::MAX,
+        ];
+        let data: Vec<i32> = (0..65).map(|i| values[i % values.len()]).collect();
+        let report = for_each_token_permutation(CompileTimePolicy::Fail, |permutation| {
+            for (add, round, dzeta, max) in [
+                (1 << 19, 1 << 11, 12, 255),
+                (1 << 19, 1 << 7, 8, 4095),
+                (0, i32::MAX, 24, 255),
+                (0, i32::MIN, 1, 255),
+                (i32::MAX, i32::MAX, 0, 255),
+                (0, 1, 31, 255),
+                (0, 1, 32, 255),
+                (0, 1, 63, 255),
+                (0, -123, 8, 4095),
+                (0, 0, 16, 65535),
+                (0, 0, 8, 0),
+            ] {
+                for n in 0..=65 {
+                    let expected: Vec<i32> = data[..n]
+                        .iter()
+                        .map(|&v| {
+                            (((v.wrapping_add(add) as i64 + round as i64) >> dzeta) as i32)
+                                .clamp(0, max)
+                        })
+                        .collect();
+                    let mut bytes = vec![0xa5; n + 7];
+                    scale_out_8(&data[..n], &mut bytes, add, round, dzeta, max);
+                    assert_eq!(
+                        &bytes[..n],
+                        expected.iter().map(|&v| v as u8).collect::<Vec<_>>(),
+                        "{permutation} n={n}"
+                    );
+                    assert_eq!(&bytes[n..], &[0xa5; 7]);
+                    for msb in [0, 4, 15] {
+                        let mut words = vec![0xa55a; n + 7];
+                        scale_out_16(&data[..n], &mut words, add, round, dzeta, max, msb);
+                        assert_eq!(
+                            &words[..n],
+                            expected
+                                .iter()
+                                .map(|&v| (v as u16) << msb)
+                                .collect::<Vec<_>>(),
+                            "{permutation} n={n} msb={msb}"
+                        );
+                        assert_eq!(&words[n..], &[0xa55a; 7]);
+                    }
+                }
+            }
+        });
+        eprintln!("{report}");
+    }
+
     #[test]
     fn all_dispatch_tiers_match_real_c_kernels() {
         let mut seed = 0x8abcd123u32;

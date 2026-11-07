@@ -19,6 +19,8 @@
 
 ### Changed
 
+- Decode bitplanes with 32-group active masks and direct full-group stores, retaining partial/corrupt-stream semantics (7b577b28).
+
 - Bound per-precinct encoder working storage and keep coefficient/prediction buffers contiguous (1ce43adf, ed5c8894).
 - Cache exact rate-control line costs and use grouped bit-plane transposes, SIMD deadzone quantizers, and checked inverse-wavelet block loads (2f507b69, 74d4fc25, 0c53f09c, f4f3589e, 4059947b).
 - Decode and inverse-quantize directly into disjoint frame coefficient rows (89a2227d).

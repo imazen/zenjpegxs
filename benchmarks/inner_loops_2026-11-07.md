@@ -63,3 +63,43 @@ Raw runs are initially retained at `r5900xt:~/tmp/zenjpegxs-inner-results-202611
 Each staged executable has its immutable source archive. The staging helper
 also accepts a pre-exported git archive and verifies its embedded commit ID,
 allowing builds on another host without a checkout there.
+
+## Sixteen-pixel scaling
+
+Output conversion now uses two eight-lane i32 vectors, uniform arithmetic
+shifts and saturating narrowing, then stores sixteen bytes or sixteen words.
+The word path also applies the existing MSB alignment. Scalar tails and cases
+outside the proven bounds retain the original wide expression.
+
+The initial offset addition still wraps as i32. For nonzero shifts, clamping
+that biased value to `[-round, (max << shift) - round]` before rounding gives
+the same saturated output as the wide expression. The fast path requires both
+bounds and `max << shift` to fit i32, so its rounded sum cannot overflow.
+This preserves extreme values without widening every normal vector lane.
+Zero shifts and unrepresentable bounds take the exact existing fallback.
+
+The unchanged C kernel oracle, all six native frame suites, special/reuse/row
+gates and three corruption gates pass. An added regression covers full vector
+blocks, tails, untouched output suffixes, extreme offsets/rounding, shifts
+0/1/8/12/24/31/32/63 and word MSB shifts across dispatch permutations.
+Source snapshot `628131d50f05ddffedd7177e1a8b9368759f0702`.
+
+```text
+run-heavy: done rc=0 61s | peak-RSS 0.33GiB | min-avail 46975MiB | peak-load 1.57
+```
+
+Measured executable:
+`df5d4c6bffa074027b50cbc8c8b535db3f16e7b6229f0dd8ca0eb393bc9b0727`.
+Its normal eight-bit loop uses `vpaddd`, `vpmaxsd`/`vpminsd`, 32-bit arithmetic
+vector shifts, `vpackssdw`/`vpackuswb` and a sixteen-byte store. LLVM selects
+`vpsravd` despite the uniform shift API; the normal loop no longer widens to
+64-bit lanes. Wide code remains in the fallback/tail. This matches C's packed
+32-bit approach without assuming identical compiler instruction selection.
+
+The same 300-frame window records 22,060,895,864 instructions,
+3,244,153,877 branches and 6,487,047,901 user cycles, with pixel parity.
+The scaling-versus-unpack pilot's Rust decoder median ratios are 1.030/1.124
+(RCT) and 1.124/1.084 (independent RGB), one/four cores. C decoder controls
+move 0.873/1.012 and 0.925/1.007. These remain single-launch observations.
+Artifacts: `performance-scale{,.json,.source.tar}`, `stat-scale`,
+`pilot-scale-1`, `compare-scale-1.json`, `asm-scale8.txt`, `asm-scale16.txt`.
