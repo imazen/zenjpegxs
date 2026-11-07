@@ -122,7 +122,7 @@ struct EncoderScratch {
     workers: crate::execution::Workers,
     contexts: Vec<EncodeWorker>,
     low_cpu: Vec<LowCpuContext>,
-    low_precincts: Vec<Precinct>,
+    low_coeff: Option<ComponentCoefficients>,
     lengths: Vec<usize>,
 }
 impl EncoderScratch {
@@ -131,9 +131,41 @@ impl EncoderScratch {
             workers: Default::default(),
             contexts: Vec::new(),
             low_cpu: Vec::new(),
-            low_precincts: Vec::new(),
+            low_coeff: None,
             lengths: zeros(pi.slice_num as usize)?,
         })
+    }
+}
+// Component-major coefficients keep LowCpu DWT writes contiguous. Rate-control
+// metadata stays bounded by the slice workers rather than scaling per frame row.
+struct ComponentCoefficients {
+    data: Vec<u16>,
+    offsets: [usize; 4],
+    strides: [usize; 4],
+}
+impl ComponentCoefficients {
+    fn new(pi: &Pi, pe: &PiEnc) -> Result<Self> {
+        let mut total = 0usize;
+        let mut offsets = [0; 4];
+        for (c, offset) in offsets.iter_mut().enumerate().take(pi.comps_num as usize) {
+            *offset = total;
+            total = total
+                .checked_add(
+                    pe.coeff_size[c]
+                        .checked_mul(pi.precincts_line_num as usize)
+                        .ok_or(Error::OutOfMemory)?,
+                )
+                .ok_or(Error::OutOfMemory)?;
+        }
+        Ok(Self {
+            data: zeros(total)?,
+            offsets,
+            strides: pe.coeff_size,
+        })
+    }
+    fn component(&self, c: usize, idx: usize) -> &[u16] {
+        let at = self.offsets[c] + idx * self.strides[c];
+        &self.data[at..at + self.strides[c]]
     }
 }
 fn worst_case(pi: &Pi, raw: bool) -> u64 {
@@ -421,7 +453,7 @@ impl Encoder {
             workers,
             contexts,
             low_cpu,
-            low_precincts,
+            low_coeff,
             lengths,
         } = scratch;
         while contexts.len() < count {
@@ -437,47 +469,33 @@ impl Encoder {
         resize(data, self.dynamic.lcod as usize)?;
         data.fill(0);
         data[..self.header.len()].copy_from_slice(&self.header);
+        let pool_threads = count.max(if self.config.cpu_profile == CpuProfile::LowCpu {
+            self.config.threads.min(self.pi.comps_num as usize)
+        } else {
+            1
+        });
         if self.config.cpu_profile == CpuProfile::LowCpu {
             while low_cpu.len() < self.pi.comps_num as usize {
-                let c = low_cpu.len();
                 low_cpu.try_reserve(1).map_err(|_| Error::OutOfMemory)?;
-                low_cpu.push(LowCpuContext::new(&self.pi, self.pe.coeff_size[c])?);
+                low_cpu.push(LowCpuContext::new(&self.pi)?);
             }
-            while low_precincts.len() < self.pi.precincts_line_num as usize {
-                let idx = low_precincts.len();
-                low_precincts
-                    .try_reserve(1)
-                    .map_err(|_| Error::OutOfMemory)?;
-                low_precincts.push(Precinct::new(&self.pi, idx));
+            if low_coeff.is_none() {
+                *low_coeff = Some(ComponentCoefficients::new(&self.pi, &self.pe)?);
             }
-            for (idx, p) in low_precincts.iter_mut().enumerate() {
-                p.reuse(&self.pi, idx);
-            }
-            for c in 0..self.pi.comps_num as usize {
-                for (idx, p) in low_precincts.iter_mut().enumerate() {
-                    low_cpu[c].calculate(
-                        &self.pi,
-                        &self.pe,
-                        &self.config,
-                        &input,
-                        c,
-                        idx,
-                        self.dynamic.bw,
-                        self.dynamic.fq,
-                        p,
-                    )?;
-                }
-            }
+            let frame = low_coeff.as_mut().unwrap();
+            workers.run(pool_threads, Error::EncodeFrame, || {
+                self.dwt_components(&input, 0, low_cpu, &mut frame.data, pool_threads > 1)
+            })?;
         }
         lengths.fill(0);
-        workers.run(count, Error::EncodeFrame, || {
+        workers.run(pool_threads, Error::EncodeFrame, || {
             self.encode_jobs(
                 &input,
                 0,
                 &mut data[self.header.len()..],
                 lengths,
                 &mut contexts[..count],
-                low_precincts,
+                low_coeff.as_ref(),
             )
         })?;
         packets.clear();
@@ -513,6 +531,49 @@ impl Encoder {
         }
         Ok(())
     }
+    fn dwt_components(
+        &self,
+        input: &PlanesRef<'_>,
+        first: usize,
+        contexts: &mut [LowCpuContext],
+        mut out: &mut [u16],
+        parallel: bool,
+    ) -> Result<()> {
+        if contexts.len() == 1 || !parallel {
+            for (i, context) in contexts.iter_mut().enumerate() {
+                let c = first + i;
+                let stride = self.pe.coeff_size[c];
+                let (current, rest) =
+                    out.split_at_mut(stride * self.pi.precincts_line_num as usize);
+                out = rest;
+                for (idx, coefficients) in current.chunks_exact_mut(stride).enumerate() {
+                    context.calculate(
+                        &self.pi,
+                        &self.pe,
+                        &self.config,
+                        input,
+                        c,
+                        idx,
+                        self.dynamic.bw,
+                        self.dynamic.fq,
+                        coefficients,
+                    )?;
+                }
+            }
+            return Ok(());
+        }
+        let mid = contexts.len() / 2;
+        let split = self.pe.coeff_size[first..first + mid].iter().sum::<usize>()
+            * self.pi.precincts_line_num as usize;
+        let (left, right) = out.split_at_mut(split);
+        let (left_contexts, right_contexts) = contexts.split_at_mut(mid);
+        let (a, b) = crate::execution::join(
+            || self.dwt_components(input, first, left_contexts, left, parallel),
+            || self.dwt_components(input, first + mid, right_contexts, right, parallel),
+        );
+        a?;
+        b
+    }
     fn encode_jobs(
         &self,
         input: &PlanesRef<'_>,
@@ -520,23 +581,14 @@ impl Encoder {
         mut data: &mut [u8],
         lengths: &mut [usize],
         contexts: &mut [EncodeWorker],
-        mut precomputed: &mut [Precinct],
+        precomputed: Option<&ComponentCoefficients>,
     ) -> Result<()> {
         if contexts.len() == 1 {
             for (i, length) in lengths.iter_mut().enumerate() {
                 let slice = first + i;
                 let (window, rest) = data.split_at_mut(self.slice_sizes[slice] as usize);
                 data = rest;
-                let first_precinct = slice * self.pi.precincts_per_slice as usize;
-                let count = if self.config.cpu_profile == CpuProfile::LowCpu {
-                    (self.pi.precincts_line_num as usize - first_precinct)
-                        .min(self.pi.precincts_per_slice as usize)
-                } else {
-                    0
-                };
-                let (current, rest) = precomputed.split_at_mut(count);
-                precomputed = rest;
-                *length = self.encode_slice(input, slice, window, current, &mut contexts[0])?;
+                *length = self.encode_slice(input, slice, window, precomputed, &mut contexts[0])?;
             }
             return Ok(());
         }
@@ -549,8 +601,6 @@ impl Encoder {
         let (left_data, right_data) = data.split_at_mut(bytes);
         let (left_lengths, right_lengths) = lengths.split_at_mut(slices);
         let (left_contexts, right_contexts) = contexts.split_at_mut(mid);
-        let precincts = (slices * self.pi.precincts_per_slice as usize).min(precomputed.len());
-        let (left_precincts, right_precincts) = precomputed.split_at_mut(precincts);
         let (a, b) = crate::execution::join(
             || {
                 self.encode_jobs(
@@ -559,7 +609,7 @@ impl Encoder {
                     left_data,
                     left_lengths,
                     left_contexts,
-                    left_precincts,
+                    precomputed,
                 )
             },
             || {
@@ -569,7 +619,7 @@ impl Encoder {
                     right_data,
                     right_lengths,
                     right_contexts,
-                    right_precincts,
+                    precomputed,
                 )
             },
         );
@@ -581,7 +631,7 @@ impl Encoder {
         input: &PlanesRef<'_>,
         slice: usize,
         window: &mut [u8],
-        precomputed: &mut [Precinct],
+        precomputed: Option<&ComponentCoefficients>,
         context: &mut EncodeWorker,
     ) -> Result<usize> {
         let last = slice + 1 == self.pi.slice_num as usize;
@@ -594,16 +644,24 @@ impl Encoder {
             precincts,
             budgets,
         } = context;
-        let ps = if self.config.cpu_profile == CpuProfile::LowCpu {
-            precomputed
-        } else {
-            while precincts.len() < count {
-                let idx = first + precincts.len();
-                precincts.try_reserve(1).map_err(|_| Error::OutOfMemory)?;
-                precincts.push(Precinct::new(&self.pi, idx));
-            }
-            for (i, precinct) in precincts[..count].iter_mut().enumerate() {
-                precinct.reuse(&self.pi, first + i);
+        while precincts.len() < count {
+            let idx = first + precincts.len();
+            precincts.try_reserve(1).map_err(|_| Error::OutOfMemory)?;
+            precincts.push(Precinct::new(&self.pi, idx));
+        }
+        for (i, precinct) in precincts[..count].iter_mut().enumerate() {
+            precinct.reuse(&self.pi, first + i);
+            if let Some(frame) = precomputed {
+                for c in 0..self.pi.comps_num as usize {
+                    DwtContext::store(
+                        &self.pi,
+                        &self.pe,
+                        c,
+                        frame.component(c, first + i),
+                        precinct,
+                    )?;
+                }
+            } else {
                 dwt.as_mut().ok_or(Error::EncodeFrame)?.calculate(
                     &self.pi,
                     &self.pe,
@@ -617,8 +675,8 @@ impl Encoder {
                     coefficients,
                 )?;
             }
-            &mut precincts[..count]
-        };
+        }
+        let ps = &mut precincts[..count];
         resize(budgets, count)?;
         budgets.fill(0);
         let capacity = window.len();

@@ -632,7 +632,13 @@ impl DwtContext {
         }
         Ok(())
     }
-    fn store(pi: &Pi, pe: &PiEnc, c: usize, out: &[u16], p: &mut Precinct) -> Result<()> {
+    pub(crate) fn store(
+        pi: &Pi,
+        pe: &PiEnc,
+        c: usize,
+        out: &[u16],
+        p: &mut Precinct,
+    ) -> Result<()> {
         let comp = &pi.components[c];
         for b in 0..comp.bands_num as usize {
             let bi = pi.p_info[p.info].b_info[c][b];
@@ -663,13 +669,11 @@ impl DwtContext {
 /// DwtStageProcess.c: a persistent worker arena, separate from slice-worker state.
 pub(crate) struct LowCpuContext {
     dwt: DwtContext,
-    coefficients: Vec<u16>,
 }
 impl LowCpuContext {
-    pub(crate) fn new(pi: &Pi, coefficient_size: usize) -> Result<Self> {
+    pub(crate) fn new(pi: &Pi) -> Result<Self> {
         Ok(Self {
             dwt: DwtContext::new(pi, false, true)?,
-            coefficients: zeros(coefficient_size)?,
         })
     }
     pub(crate) fn calculate(
@@ -682,14 +686,13 @@ impl LowCpuContext {
         idx: usize,
         bw: u8,
         fq: u8,
-        p: &mut Precinct,
+        out: &mut [u16],
     ) -> Result<()> {
         let d = &mut self.dwt;
         let comp = &pi.components[c];
         let w = comp.width as usize;
         let height = comp.height as usize;
         let y = idx * comp.precinct_height as usize;
-        let out = &mut self.coefficients[..pe.coeff_size[c]];
         out.fill(0);
         match comp.decom_v {
             0 => {
@@ -769,6 +772,6 @@ impl LowCpuContext {
                 );
             }
         }
-        DwtContext::store(pi, pe, c, out, p)
+        Ok(())
     }
 }

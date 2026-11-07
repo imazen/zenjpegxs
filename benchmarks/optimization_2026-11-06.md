@@ -234,6 +234,32 @@ allocation controls add zero calls on both presets and core budgets, including
 changed input. Public exposure is pending explicit API approval; this result
 does not establish low cold allocation or a real-image wall-clock improvement.
 
+## Component-major LowCpu frame
+
+LowCpu now stages coefficients in one contiguous component-major allocation.
+Component transforms run over disjoint regions in the retained worker pool;
+slice workers retain bounded precinct metadata instead of allocating one metadata
+object and many band buffers per frame precinct. One pool budget covers both
+stages, including tiny frames with fewer slices than components.
+
+For the same photo control, LowCpu one-loop-frame totals fell from 22,542 to
+538 allocation calls on one core, and from 22,632 to 2,041 on four cores.
+Ten-loop-frame totals are 556 and 2,059: the existing owned API still adds exactly
+two calls per frame. Separate per-band buffers remain a cold-allocation target,
+especially with four workers. This stage still copies component coefficients
+into worker-local precinct storage before packing.
+
+The 1,728/1,728 profile gate, changed/repeated-frame output-reuse controls,
+workspace tests and special streams pass. The four-cell pilot's encoder
+before/after median ratios are 1.078/1.157 for LowLatency and 1.614/2.871 for
+LowCpu on one/four cores. These compare one candidate launch against two
+baseline launches; a representative repeated comparison remains outstanding.
+
+```text
+run-heavy: done rc=0 26s | peak-RSS 0.40GiB | min-avail 26320MiB | peak-load 1.03
+run-heavy: done rc=0 22s | peak-RSS 0.17GiB | min-avail 47621MiB | peak-load 1.10
+```
+
 Baseline validation resource trailer:
 
 ```text
