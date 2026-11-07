@@ -729,3 +729,51 @@ The stat run is 2 seconds, peak RSS 0.03 GiB; pilot is 20 seconds, peak RSS
 0.17 GiB. Binary SHA-256:
 `f71e36fb3cfbea90bb9d93cee71bb1cbf071ef0cdc0309de78d484bc2d7d02db`;
 source snapshot `8c484bfc9d30188269d82684e57f65a6dad2c21c`.
+
+
+## Matched-ownership memory-operation and cache counters
+
+Seven parity-gated windows measure 300 frames each on photo 1003, 1024×768,
+4 bpp, LowLatency + RCT, CPU 2. Rust before/after encoding keeps the same owned
+output contract; the additional reusable-output arm isolates that ownership
+choice. Before is d5b9d7b8; after is snapshot 8c484bfc (landed codec 89a2227d).
+All five grouped hardware events report 100% runtime without multiplexing.
+
+| Arm | Load dispatches | Store dispatches | Load/store dispatches | L2 data misses |
+|---|---:|---:|---:|---:|
+| Rust encode, before, owned | 16,800,079,169 | 4,582,496,468 | 790,251,568 | 70,565,346 |
+| Rust encode, after, owned | 7,615,031,353 | 3,007,326,957 | 245,228,900 | 15,024,359 |
+| Rust encode, after, reused | 7,620,171,215 | 3,006,626,958 | 245,648,096 | 12,323,011 |
+| C encode, current, reused | 4,414,062,228 | 2,545,907,305 | 82,380,457 | 12,317,900 |
+| Rust decode, before | 9,109,217,908 | 2,956,354,497 | 63,442,748 | 24,066,906 |
+| Rust decode, after | 5,983,000,231 | 2,741,671,568 | 5,127,584 | 20,353,042 |
+| C decode, current | 2,318,843,912 | 1,445,150,827 | 10,759,121 | 25,700,550 |
+
+Matched owned encoding reduces load dispatches 54.7%, store dispatches 34.4%
+and L2 data misses 78.7%. Decoder load dispatches fall 34.3% and L2 data misses
+15.4%. The current reused encoder and C have similar L2 miss counts here;
+Rust decode has fewer, despite executing more instructions and load dispatches.
+These are hardware operation/request counts, not bytes, bandwidth or latency
+percentages. Dispatches can include speculative operations. The L2 event counts
+L1 data misses that miss L2; it does not count every memory access or prefetch.
+This single input does not establish representative wall-clock speed.
+
+Events are `ls_dispatch.ld_dispatch`, `ls_dispatch.store_dispatch`,
+`ls_dispatch.ld_st_dispatch`, `l2_cache_misses_from_dc_misses`, plus user cycles.
+`perf list --details` verified their Zen 3 definitions. Artifacts and derived
+summary: `locality-direct-decode/`. Resource trailer:
+
+```text
+run-heavy: done rc=0 19s | peak-RSS 0.03GiB | min-avail 48007MiB | peak-load 0.38
+```
+
+The direct-row/worker-lifecycle source also passes all six native ARM suites,
+all three corruption gates, special streams, row-boundary and worker-TLS tests.
+Its copied reference again passes 686/686 blob checks. Source 040ae06a, codec
+89a2227d; logs/binaries/source hashes are preserved under
+`~/tmp/zenjpegxs-direct-validation-20261107/` on i270 and zen-arm-xl.
+Temporary ARM Cargo output and its lock were removed after preserving evidence.
+
+```text
+run-heavy: done rc=0 269s | peak-RSS 0.72GiB | min-avail 26876MiB | peak-load 9.76
+```

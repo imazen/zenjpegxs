@@ -254,3 +254,7 @@ allocation-summary trace output:
 optimization-archive directory log gates:
     test ! -e '{{log}}'
     TMPDIR="$HOME/tmp" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/archive-optimization.py '{{directory}}' {{gates}} > '{{log}}' 2>&1
+
+optimization-locality before after baseline output:
+    test ! -e '{{output}}'
+    TMPDIR="$HOME/tmp" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/profile-locality.py '{{before}}' '{{after}}' '{{baseline}}' '{{output}}' > '{{output}}.log' 2>&1
