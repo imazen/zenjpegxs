@@ -128,13 +128,18 @@ try:
                     assert len(traces) == 1
                     analysis = case / "heaptrack.txt"
                     with analysis.open("x") as report:
-                        subprocess.run(["heaptrack_print", "-f", str(traces[0]), "-n", "4", "-s", "2"],
+                        subprocess.run(["heaptrack_print", "-f", str(traces[0]), "-n", "4", "-s", "2",
+                                        "-M", str(case / "heap.massif"), "--massif-detailed-freq", "0"],
                                        stdout=report, stderr=subprocess.STDOUT, check=True)
                     text = analysis.read_text()
                     counts = re.findall(r"^calls to allocation functions: ([0-9]+)", text, re.M)
                     peaks = re.findall(r"^peak heap memory consumption: (\S+)", text, re.M)
                     assert len(counts) == len(peaks) == 1, analysis
-                    pair[str(frames)] = dict(calls=int(counts[0]), peak_heap_as_printed=peaks[0])
+                    snapshots = [int(value) for value in re.findall(r"^mem_heap_B=([0-9]+)$",
+                        (case / "heap.massif").read_text(), re.M)]
+                    assert snapshots, case / "heap.massif"
+                    pair[str(frames)] = dict(calls=int(counts[0]), peak_heap_as_printed=peaks[0],
+                                            max_snapshot_heap_bytes=max(snapshots))
                 assert pair["10"]["calls"] == pair["1"]["calls"], (name, arm, pair)
                 measurements[arm] = pair
         hashes = {str(path.relative_to(directory)): digest(path)

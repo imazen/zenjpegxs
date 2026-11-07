@@ -87,3 +87,10 @@ the frozen plan and failed-attempt artifacts and reruns every unfinished case.
 Use the [profiling workflow](profiling.md) for isolated perf, IBS, Heaptrack,
 Coz and assembly attribution. The [2026-11-06 profiles](profiling_2026-11-06.md)
 separate those observations from the representative wall-clock comparison.
+
+
+`just performance-driver-control` checks that a rejected result preserves its
+raw files and marks progress failed before exiting. It does not relax round,
+arm-membership or reliability validation. The allocation matrix also preserves
+Heaptrack's Massif snapshots and records their maximum reported heap bytes;
+these include setup and are separate from allocation-call differences.

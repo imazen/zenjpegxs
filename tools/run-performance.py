@@ -60,6 +60,11 @@ for i,(r,bpp,profile,threads) in enumerate(cells):
  with (d/'stdout.log').open('w') as log: result=subprocess.run(command,env=env,stdout=log,stderr=subprocess.STDOUT)
  if result.returncode:
   progress.update(stage='failed',returncode=result.returncode,updated=time.time());(a.run/'progress.json').write_text(json.dumps(progress)+'\n');raise SystemExit(f'Failed: {d}/stdout.log')
- verify(json.load((d/'result.json').open()),reuse)
- (d/'sha256.json').write_text(json.dumps({n:hashlib.sha256((d/n).read_bytes()).hexdigest() for n in ['result.json','stream.jxs']})+'\n')
+ try:
+  verify(json.load((d/'result.json').open()),reuse)
+  (d/'sha256.json').write_text(json.dumps({n:hashlib.sha256((d/n).read_bytes()).hexdigest() for n in ['result.json','stream.jxs']})+'\n')
+ except BaseException as error:
+  progress.update(stage='failed',error=repr(error),updated=time.time())
+  (a.run/'progress.json').write_text(json.dumps(progress)+'\n')
+  raise
 (a.run/'progress.json').write_text(json.dumps({'stage':'complete','completed':len(cells),'required':len(cells),'pid':os.getpid(),'updated':time.time()})+'\n')
