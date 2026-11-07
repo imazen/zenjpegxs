@@ -777,3 +777,20 @@ Temporary ARM Cargo output and its lock were removed after preserving evidence.
 ```text
 run-heavy: done rc=0 269s | peak-RSS 0.72GiB | min-avail 26876MiB | peak-load 9.76
 ```
+
+
+The current direct-row/worker source also passes Rust 1.89 std and no_std
+library checks with the `avx512` feature enabled; the declared minimum compiler
+remains supported. Both WASI modes pass 38/38, the emulated 14-test unit gate
+passes all dispatch permutations, and unchanged emulated matrix/knob gates
+pass 1,488/1,488 and 1,404/1,404 valid cells, with all 192/36 rejections agreeing.
+Logs: i270 `~/tmp/zenjpegxs-direct-runtime-20261107/` and
+`~/tmp/zenjpegxs-direct-msrv-20261107.log`. Resource trailers for MSRV, emulated
+unit, matrix and knobs respectively:
+
+```text
+run-heavy: done rc=0 6s | peak-RSS 0.36GiB | min-avail 26728MiB | peak-load 0.65
+run-heavy: done rc=0 26s | peak-RSS 0.41GiB | min-avail 26478MiB | peak-load 1.34
+run-heavy: done rc=0 101s | peak-RSS 0.23GiB | min-avail 26502MiB | peak-load 2.10
+run-heavy: done rc=0 137s | peak-RSS 0.23GiB | min-avail 26493MiB | peak-load 2.06
+```

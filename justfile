@@ -258,3 +258,9 @@ optimization-archive directory log gates:
 optimization-locality before after baseline output:
     test ! -e '{{output}}'
     TMPDIR="$HOME/tmp" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/profile-locality.py '{{before}}' '{{after}}' '{{baseline}}' '{{output}}' > '{{output}}.log' 2>&1
+
+optimization-msrv log:
+    test ! -e '{{log}}'
+    df -h /home
+    free -h
+    cd rust && TMPDIR="$HOME/tmp" CARGO_TARGET_DIR=target/msrv-1.89 ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- bash -ec 'cargo +1.89 check -p zenjpegxs --lib --features avx512; cargo +1.89 check -p zenjpegxs --lib --no-default-features --features avx512' > '{{log}}' 2>&1
