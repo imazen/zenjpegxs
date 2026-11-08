@@ -113,9 +113,16 @@ impl<'a> BitReader<'a> {
             self.bits_used = 0;
             self.offset += 1;
             m & 0xF
-        } else {
+        } else if self.bits_used == 0 {
             self.bits_used = 4;
             m >> 4
+        } else {
+            // read_4_bits also accepts unaligned positions, including a
+            // nibble spanning two bytes. Keep the usual 0/4 paths above.
+            let word = ((m as u16) << 8) | self.at((self.offset as usize).saturating_add(1)) as u16;
+            let value = ((word >> (12 - self.bits_used)) & 0xf) as u8;
+            self.skip_bits(4);
+            value
         }
     }
 
@@ -164,6 +171,25 @@ impl<'a> BitReader<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nibbles_preserve_every_start_position_and_reader_state() {
+        let bytes = [0x00, 0xaa, 0x55, 0xcc, 0x33, 0xee, 0x77, 0x3b, 0x1d, 0xff];
+        for offset in 0..bytes.len() {
+            for bits_used in 0..8 {
+                let mut reference = BitReader::new(&bytes);
+                reference.offset = offset as u32;
+                reference.bits_used = bits_used;
+                let mut candidate = reference;
+                for _ in 0..4 {
+                    let expected = (0..4).fold(0, |v, _| (v << 1) | reference.bit());
+                    assert_eq!(candidate.nibble(), expected);
+                    assert_eq!(candidate.offset, reference.offset);
+                    assert_eq!(candidate.bits_used, reference.bits_used);
+                }
+            }
+        }
+    }
 
     #[test]
     fn plane_words_preserve_nibble_reads_at_short_windows() {

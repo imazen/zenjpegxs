@@ -11,6 +11,12 @@ Do not weaken an existing gate to make the port pass. Enumerate missing coverage
 
 ## Known Bugs / incomplete translation
 
+Upstream `TestBitstreamReadWrite.cc` exposed an incomplete `read_4_bits` port:
+`BitReader::nibble` formerly handled only positions 0/4. It now retains those
+fast paths and also handles positions 1–3/5–7 across byte boundaries. A Rust
+regression checks values and cursor state at all eight starting positions,
+including the reader's existing zero-padded end-of-buffer behavior.
+
 The allocation sweep at 4059947b exposed late worker TLS/collector calls.
 After complete pool startup and joined teardown, the frozen RGB8 sweep passes
 468/468 configurations: all 1,872 Rust/C one-versus-ten-frame pairs add zero
