@@ -1,0 +1,59 @@
+"""Original representable configuration and buffer validation contracts.
+
+C ABI versions/null-object guards, C allocators and packet transport have
+separate ledger entries; these bindings exercise actual Rust codec sessions.
+"""
+from pathlib import Path
+import re
+import sys
+from generate import notice
+from generate_colour import clone
+from generate_integration import CODEC_BINDINGS, renamed_helper
+
+
+def generate(reference,output):
+    source=(reference/"tests/UnitTests/TestApiValidation.cc").read_text(encoding="utf-8-sig")
+    helpers=["init_encoder_with_size","check_packed_alloc_size","check_encoder_stride_overflow",
+             "encode_cpu_profile_with_stride","load_rct_test_encoder"]
+    bindings=CODEC_BINDINGS | {name:"rust_"+name for name in helpers}
+    text=[notice(source),'#include "TestApiValidation.cc"','#include "blocking-api.h"']
+    for name in helpers:
+        text.append(renamed_helper(source,r"^static (?:void|SvtJxsErrorType_t) "+name+r"\(",bindings))
+    encoder_init=["InvalidSlicePacketizationModeReturnsError","SingleComponentFormatsReturnError",
+        "WidthAbove65535ReturnsError","HeightAbove65535ReturnsError","MaximumWidthAndHeightInitialize",
+        "ColorTransformRequiresLowLatencyProfileReturnsError",
+        "ColorTransformWithCpuProfileRejectedEvenWhenNdecompVZeroForcesLowLatency",
+        "ColorTransformRequiresPlanar444FormatReturnsError","ColorTransformRejectsPlanarYuv444",
+        "ColorTransformRejectsDeprecatedYuv444OrRgb","ColorTransformRejectsPlanarRgba",
+        "PlanarRgbAndRgbaWithoutColorTransformInitialize","LosslessRejectsMsbAlignedInput",
+        "LosslessRejectsSlicePacketizationMode","LosslessRejectsRctAboveBitDepth12",
+        "LosslessAcceptsRctAtBitDepth12","LosslessAcceptsPlainConfiguration","LosslessRejectsZeroResolution"]
+    send=["PackedInputRejectsBufferShorterThanLastRow8Bit","PackedInputRejectsBufferShorterThanLastRow10Bit",
+          "StrideOverflowRejected","PackedStrideOverflowRejected","CpuProfileStrideAbove65535"]
+    for suite,names in [("EncoderInit",encoder_init),("EncoderSendPicture",send),
+                        ("DecoderInit",["InvalidProxyModeReturnsError"])]:
+        for name in names:
+            text.append(clone(source,suite,name,"Rust_"+name,bindings))
+    text.append('''
+static void rust_expect_init_rejected(const std::vector<uint8_t>& bitstream,const char* message) {
+    // Retain the independent C rejection and logger assertions verbatim.
+    // Rust has typed errors and no equivalent global C logging callback.
+    expect_init_rejected(bitstream,message);
+    ASSERT_FALSE(::testing::Test::HasFatalFailure());
+    svt_jpeg_xs_decoder_api_t dec{};dec.threads_num=1;
+    svt_jpeg_xs_image_config_t layout{};
+    const auto status=rust_decoder_init(SVT_JPEGXS_API_VER_MAJOR,SVT_JPEGXS_API_VER_MINOR,
+        &dec,bitstream.data(),bitstream.size(),&layout);
+    if (status==SvtJxsErrorNone) rust_decoder_close(&dec);
+    EXPECT_EQ(status,SvtJxsErrorDecoderInvalidBitstream);
+    EXPECT_EQ(dec.private_ptr,nullptr);
+    ::testing::Test::RecordProperty("c_only_assertion","logger diagnostic wording");
+}
+''')
+    for name in ["CoeffSizeOverflowReturnsError","ByteSizeOverflowReturnsError"]:
+        text.append(clone(source,"DecoderInit",name,"Rust_"+name,{
+            "expect_init_rejected":"rust_expect_init_rejected"}))
+    (output/"RustValidation.cc").write_text("\n\n".join(text)+"\n")
+
+
+if __name__=="__main__":generate(*map(Path,sys.argv[1:]))

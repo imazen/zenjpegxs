@@ -13,6 +13,18 @@
 extern "C" {
 #endif
 uint64_t xs_rust_calls(void);
+/* xs_rust_unpack permits uninitialized writable destination elements. Other
+ * in-place operations, including xs_rust_sign, require initialized elements. */
+int32_t xs_rust_sign(const uint8_t*,uint32_t,uint32_t*,uint32_t*,uint16_t*,uint32_t,uint8_t,int32_t*);
+uint64_t xs_rust_planes(const uint8_t*,uint32_t,uint32_t);
+uint32_t xs_rust_first_group(uint64_t);
+int8_t xs_rust_leading_run(uint32_t);
+uint64_t xs_rust_pack_word(const uint16_t*,uint8_t,uint8_t);
+uint64_t xs_rust_pack_nonempty(const uint8_t*,uint32_t,uint8_t);
+uint64_t xs_rust_pack_all_planes(const uint16_t*);
+uint64_t xs_rust_unpack_planes(uint64_t,uint8_t);
+uint32_t xs_rust_vpred_cost(uint32_t,uint8_t*,uint8_t*,uint8_t*,uint8_t,uint8_t);
+void xs_rust_vpred_both(uint32_t,uint32_t,uint8_t,uint32_t,uint8_t*,uint8_t*,uint8_t*,uint8_t*,uint8_t,uint8_t,uint32_t*,uint32_t*);
 uint32_t xs_rust_each_tier(void (*)(void*), void*);
 void xs_rust_quant(uint16_t*, uint32_t, uint8_t*, uint32_t, uint8_t, QUANT_TYPE);
 void xs_rust_dequant(uint16_t*, uint32_t, uint8_t*, uint32_t, uint8_t, QUANT_TYPE);
