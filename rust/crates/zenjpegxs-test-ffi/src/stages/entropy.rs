@@ -1,6 +1,24 @@
 use crate::writer::BitWriter;
 
 /// # Safety
+/// coeff contains four initialized samples.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn xs_rust_pack_all_planes(coeff: *const u16) -> u64 {
+    crate::called();
+    let mut bytes = [0; 8];
+    // The real group packer writes sign plus all fifteen magnitude planes.
+    // SAFETY: the fixture supplies four initialized coefficients.
+    crate::pack::test_access::data(
+        &mut BitWriter::new(&mut bytes),
+        unsafe { crate::input(coeff, 4) },
+        &[15],
+        0,
+        crate::SignHandling::Off,
+    );
+    u64::from_be_bytes(bytes)
+}
+
+/// # Safety
 /// top and gcli contain width initialized entries; out has width initialized
 /// writable entries. All buffers are disjoint; gtli and t are <=15.
 #[unsafe(no_mangle)]

@@ -1,5 +1,29 @@
 use crate::reader::BitReader;
 
+#[unsafe(no_mangle)]
+pub extern "C" fn xs_rust_unpack_planes(acc: u64, gtli: u8) -> u64 {
+    crate::called();
+    assert!(gtli <= 15);
+    let count = (16 - u32::from(gtli)).min(15);
+    assert_eq!(acc >> (count * 4), 0);
+    let bytes = (acc << (64 - count * 4)).to_be_bytes();
+    let mut reader = BitReader::new(&bytes);
+    let mut output = [0; 4];
+    crate::unpack::unpack_data(
+        &mut reader,
+        &mut output,
+        &[gtli + count as u8],
+        gtli,
+        true,
+        &mut 64,
+    )
+    .expect("bounded plane fixture");
+    u64::from(output[0])
+        | (u64::from(output[1]) << 16)
+        | (u64::from(output[2]) << 32)
+        | (u64::from(output[3]) << 48)
+}
+
 /// # Safety
 /// Input, initialized coefficients and cursor/budget obey rust-kernels.h and
 /// are disjoint. Coefficients are read and updated in place.
