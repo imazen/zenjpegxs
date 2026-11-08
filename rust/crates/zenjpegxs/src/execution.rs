@@ -15,6 +15,14 @@ impl Workers {
     ) -> Result<T> {
         #[cfg(all(feature = "std", not(target_arch = "wasm32")))]
         if threads > 1 {
+            // A host may put multiple codec stages in one bounded Rayon pool.
+            // Reuse it when it fits this operation's maximum worker budget.
+            if rayon_core::current_thread_index().is_some()
+                && rayon_core::current_num_threads() <= threads
+            {
+                return std::panic::catch_unwind(std::panic::AssertUnwindSafe(operation))
+                    .map_err(|_| failure)?;
+            }
             if self
                 .pool
                 .as_ref()
@@ -118,6 +126,54 @@ mod tests {
         fn contract<T: Send + Sync + core::panic::UnwindSafe + core::panic::RefUnwindSafe>() {}
         contract::<crate::Encoder>();
         contract::<crate::Decoder>();
+    }
+
+    #[cfg(all(feature = "std", not(target_arch = "wasm32")))]
+    #[test]
+    fn caller_pool_is_reused_only_within_the_requested_budget() {
+        let host = rayon_core::ThreadPoolBuilder::new()
+            .num_threads(2)
+            .build()
+            .unwrap();
+        host.install(|| {
+            let mut workers = super::Workers::default();
+            assert_eq!(
+                workers
+                    .run(4, super::Error::BadParameter, || Ok(
+                        rayon_core::current_num_threads()
+                    ))
+                    .unwrap(),
+                2
+            );
+            assert!(workers.pool.is_none());
+            let failure: core::result::Result<(), super::Error> =
+                workers.run(4, super::Error::BadParameter, || {
+                    panic!("host-pool job failure")
+                });
+            assert!(matches!(failure, Err(super::Error::BadParameter)));
+            assert_eq!(
+                workers
+                    .run(4, super::Error::BadParameter, || Ok(17))
+                    .unwrap(),
+                17
+            );
+        });
+        let host = rayon_core::ThreadPoolBuilder::new()
+            .num_threads(4)
+            .build()
+            .unwrap();
+        host.install(|| {
+            let mut workers = super::Workers::default();
+            assert_eq!(
+                workers
+                    .run(2, super::Error::BadParameter, || Ok(
+                        rayon_core::current_num_threads()
+                    ))
+                    .unwrap(),
+                2
+            );
+            assert!(workers.pool.is_some());
+        });
     }
 
     #[cfg(all(feature = "std", not(target_arch = "wasm32")))]

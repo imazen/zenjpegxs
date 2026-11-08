@@ -64,6 +64,9 @@ Whole-frame colour-transform paths retain frame coefficients and
 return empty row ranges until their final packet, then deliver the whole output.
 That mode distinction preserves the existing numerical paths. Single packet
 calls execute on the calling thread; batches use the configured workers.
+When invoked inside a Rayon pool whose size fits the configured maximum,
+parallel work reuses that pool. A larger caller pool does not override the
+codec worker limit. Outside a caller pool, sessions retain their own workers.
 Lossless/variable-size packet decoding is rejected,
 matching the C SDK packet interface. Use the frame API for those streams.
 
@@ -76,3 +79,12 @@ marker-like comment contents. Strip controls include 8/10/12/14-bit samples,
 valid full/half/quarter proxies, both MSB modes, and one/four workers.
 These are bounded correctness controls, not
 proof of exhaustive malformed-stream behavior or end-to-end video deadlines.
+
+The caller-pool change passes native x86 product/all-target checks, including
+worker-budget, panic-recovery and joined teardown controls. Strict workspace
+Clippy also passes. Resource receipts on Ryzen 9 5900XT:
+
+```text
+run-heavy: done rc=0 14s | peak-RSS 0.31GiB | min-avail 48366MiB | peak-load 1.91
+run-heavy: done rc=0 1s | peak-RSS 0.14GiB | min-avail 49010MiB | peak-load 1.06
+```

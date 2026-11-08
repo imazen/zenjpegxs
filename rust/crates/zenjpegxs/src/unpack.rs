@@ -197,52 +197,10 @@ impl<'a> VlcReader<'a> {
     fn at(&self, delta: usize) -> u8 {
         self.mem.get(self.pos + delta).copied().unwrap_or(0)
     }
+    #[inline(always)]
     fn next(&mut self) -> Result<u8> {
         if self.reg >> 32 == 0 {
-            if self.count <= 32 {
-                if self.limit >= self.used + self.count + 64 {
-                    let word = !u64::from_be_bytes(core::array::from_fn(|i| self.at(i)));
-                    let add = (64 - self.count) & !7;
-                    let keep = if add == 64 {
-                        word
-                    } else {
-                        (word >> (64 - add)) << (64 - add)
-                    };
-                    self.reg |= keep >> self.count;
-                    self.pos += (add / 8) as usize;
-                    self.count += add;
-                } else if self.limit >= self.used + 64 {
-                    let word = !u32::from_be_bytes(core::array::from_fn(|i| self.at(i)));
-                    self.reg |= (word as u64) << (32 - self.count);
-                    self.pos += 4;
-                    self.count += 32;
-                    while self.count <= 48 {
-                        let word = !u16::from_be_bytes([self.at(0), self.at(1)]);
-                        self.reg |= (word as u64) << (48 - self.count);
-                        self.pos += 2;
-                        self.count += 16;
-                    }
-                } else if self.limit > self.used + self.count {
-                    let mut left = self.limit - self.used - self.count;
-                    for _ in 0..4 {
-                        if left >= 8 {
-                            self.reg |= (!self.at(0) as u64) << (56 - self.count);
-                            self.pos += 1;
-                            left -= 8;
-                        } else if left != 0 {
-                            self.reg |=
-                                ((!self.at(0) >> (8 - left)) as u64) << (64 - self.count - left);
-                            left = 0;
-                        }
-                        self.count += 8;
-                    }
-                } else {
-                    self.count = 64;
-                }
-            }
-            if self.reg >> 32 == 0 {
-                return Err(Error::InvalidBitstream);
-            }
+            self.refill()?;
         }
         let n = (self.reg >> 32) as u32;
         let consumed = n.leading_zeros() + 1;
@@ -250,6 +208,63 @@ impl<'a> VlcReader<'a> {
         self.used += consumed;
         self.reg <<= consumed;
         Ok((consumed - 1) as u8)
+    }
+    // Keep the common unary-code step small enough to stay in the GCLI loop.
+    #[inline(never)]
+    fn refill(&mut self) -> Result<()> {
+        if self.count <= 32 {
+            if self.limit >= self.used + self.count + 64 {
+                let word = !u64::from_be_bytes(self.word::<8>());
+                let add = (64 - self.count) & !7;
+                let keep = if add == 64 {
+                    word
+                } else {
+                    (word >> (64 - add)) << (64 - add)
+                };
+                self.reg |= keep >> self.count;
+                self.pos += (add / 8) as usize;
+                self.count += add;
+            } else if self.limit >= self.used + 64 {
+                let word = !u32::from_be_bytes(self.word::<4>());
+                self.reg |= (word as u64) << (32 - self.count);
+                self.pos += 4;
+                self.count += 32;
+                while self.count <= 48 {
+                    let word = !u16::from_be_bytes(self.word::<2>());
+                    self.reg |= (word as u64) << (48 - self.count);
+                    self.pos += 2;
+                    self.count += 16;
+                }
+            } else if self.limit > self.used + self.count {
+                let mut left = self.limit - self.used - self.count;
+                for _ in 0..4 {
+                    if left >= 8 {
+                        self.reg |= (!self.at(0) as u64) << (56 - self.count);
+                        self.pos += 1;
+                        left -= 8;
+                    } else if left != 0 {
+                        self.reg |=
+                            ((!self.at(0) >> (8 - left)) as u64) << (64 - self.count - left);
+                        left = 0;
+                    }
+                    self.count += 8;
+                }
+            } else {
+                self.count = 64;
+            }
+        }
+        if self.reg >> 32 == 0 {
+            return Err(Error::InvalidBitstream);
+        }
+        Ok(())
+    }
+    #[inline(always)]
+    fn word<const N: usize>(&self) -> [u8; N] {
+        if let Some(bytes) = self.mem.get(self.pos..self.pos + N) {
+            bytes.try_into().expect("fixed-size VLC word")
+        } else {
+            core::array::from_fn(|i| self.at(i))
+        }
     }
     fn finish(self, r: &mut BitReader<'_>, left: &mut i32) -> Result<()> {
         spend(left, self.used)?;

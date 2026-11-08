@@ -22,6 +22,9 @@
 
 ### Changed
 
+- Keep unary VLC decoding inline, with checked full-word refills and the existing zero-padded boundary behavior.
+- Reuse a caller Rayon pool within the configured worker maximum; retain owned pools otherwise.
+
 - Decode bitplanes with 32-group active masks and direct full-group stores, retaining partial/corrupt-stream semantics (7b577b28).
 - Convert output pixels in sixteen-pixel i32 blocks with exact rounding bounds and retained wide/tail behavior (ad68c8b8).
 - Specialize horizontal inverse wavelets by coefficient type, with checked row blocks and vector carry between blocks (bebb7e3c).
