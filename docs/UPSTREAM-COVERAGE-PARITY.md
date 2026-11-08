@@ -30,7 +30,7 @@ This ledger accounts for fixture/assertion parity, not Rust line coverage.
 | Encoder/decoder integration, lossless, MSB, alpha and packets | Passing bindings through real Rust sessions; private packet input uses complete-frame reassembly |
 | C transport, logging, application-only assertions | 53 individually approved mandatory C controls, separately reported; new or changed cases fail closed |
 | Disabled timing/printing tests and existing skips | All 43 disabled cases have passing native x86 Rust bindings: 38 repeated IDWT pixel assertions, four dequantization diagnostics and one VLC print matrix; original repetition counts preserved |
-| Upstream test-update detection and sync procedure | Source lock detects drift in all 72 upstream test files; immutable candidate review and sync procedure documented |
+| Upstream test-update detection and sync procedure | Locks cover 72 test files and 26 build/workflow files; all 686 reference blobs verified offline before/after execution; immutable candidate review documented |
 | Clean public API review and cross-platform execution | Test FFI remains unpublished; output-reuse API reviewed separately; runtime coverage on Windows/macOS remains missing |
 
 Every missing row must become a verified Rust assertion path or an individually
@@ -182,3 +182,12 @@ return allocation errors. All 21 product unit tests and 33 selected original
 fixtures pass afterward. The sweep does not cover every runtime/threaded
 allocation. Resource receipt: `rc=0 17s | peak-RSS 0.03GiB | min-avail
 27394MiB | peak-load 8.28`.
+
+Source synchronization also tracks the original build and workflow matrices,
+so a new upstream test mode cannot disappear merely because its fixture body
+did not change. The complete source-only C tree is checked against its immutable
+Git blob lock before building and after executing. Missing, changed and extra
+files fail verification without requiring GitHub credentials. A staged source
+tree can generate a proposed lock without changing the active reference pin.
+All 22 evidence-gate regressions pass, including workflow drift, source changes,
+unlisted files and staged-candidate isolation.

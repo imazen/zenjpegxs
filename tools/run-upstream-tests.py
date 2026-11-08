@@ -47,7 +47,8 @@ def main():
         args.filter = parity_filter(args.filter, CONTROL_DISTINCTIONS)
     manifest = {}
     for pattern in ("rust/crates/zenjpegxs/src/**/*.rs", "rust/crates/zenjpegxs-test-ffi/**/*", "tools/upstream-tests/*",
-                    "reference/upstream-revision.txt", "rust/Cargo.toml", "rust/Cargo.lock", "rust/crates/zenjpegxs/Cargo.toml", "tools/run-upstream-tests.py"):
+                    "reference/upstream-revision.txt", "reference/upstream-tree.lock.json", "tools/verify-reference.py",
+                    "rust/Cargo.toml", "rust/Cargo.lock", "rust/crates/zenjpegxs/Cargo.toml", "tools/run-upstream-tests.py"):
         for p in sorted(root.glob(pattern)):
             if p.is_file():
                 manifest[str(p.relative_to(root))] = hashlib.sha256(p.read_bytes()).hexdigest()
@@ -79,6 +80,7 @@ def main():
     cargo = ["cargo", "build", "--locked", "--release", "-p", "zenjpegxs-test-ffi"]
     if args.features:
         cargo += ["--features", args.features]
+    run([sys.executable,str(root/"tools/verify-reference.py")],"reference-verify")
     run(cargo, "rust-build", root / "rust")
     for name, expected in manifest.items():
         if hashlib.sha256((root / name).read_bytes()).hexdigest() != expected:
@@ -140,6 +142,7 @@ def main():
         if any(receipt(c) != "mapped" for c in checked):
             fail("Memcheck has missing Rust execution receipts")
         meta["memcheck_rust_executed"] = len(checked)
+    run([sys.executable,str(root/"tools/verify-reference.py")],"reference-verify-after")
     for name,expected in manifest.items():
         if hashlib.sha256((root/name).read_bytes()).hexdigest()!=expected:
             fail(f"Source changed during C++ build/tests: {name}")

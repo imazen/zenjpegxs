@@ -242,6 +242,52 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(runner.parity_filter("*Rust*-*Repeated*",controls),
                          "*Rust*:SampleUT.Sample1-*Repeated*")
 
+    def test_upstream_workflow_matrix_changes_require_review(self):
+        ref=self.root/"reference";tests=ref/"tests";tests.mkdir(parents=True)
+        (tests/"TestExample.cc").write_text("ASSERT_EQ(actual,1);")
+        workflows=ref/".github/workflows";workflows.mkdir(parents=True)
+        matrix=workflows/"tests.yaml";matrix.write_text("matrix: {threads: [1, 4]}\n")
+        lock=self.root/"lock.json"
+        lock.write_text(json.dumps(snapshot(ref,(ROOT/"reference/upstream-revision.txt").read_text().strip())))
+        check(ref,lock)
+        matrix.write_text("matrix: {threads: [1, 8]}\n")
+        with self.assertRaisesRegex(ValueError,"tests.yaml"):
+            check(ref,lock)
+
+    def test_complete_reference_guard_rejects_changes_missing_and_extra_sources(self):
+        spec=importlib.util.spec_from_file_location("reference_verifier",ROOT/"tools/verify-reference.py")
+        verifier=importlib.util.module_from_spec(spec);spec.loader.exec_module(verifier)
+        ref=self.root/"reference";ref.mkdir();source=ref/"test.c";source.write_bytes(b"")
+        expected={"test.c":"e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"}
+        self.assertEqual(verifier.verify(ref,expected),[])
+        source.write_text("int changed;")
+        self.assertEqual(verifier.verify(ref,expected),["mismatch: test.c"])
+        source.unlink();(ref/"extra.c").write_text("int extra;")
+        self.assertEqual(set(verifier.verify(ref,expected)),{"missing: test.c","unexpected: extra.c"})
+
+    def test_offline_reference_lock_must_match_the_active_pin(self):
+        lock=self.root/"wrong-reference.json"
+        lock.write_text(json.dumps({"revision":"0"*40,"blob_sha1":{"test.c":"unused"}}))
+        result=subprocess.run([sys.executable,str(ROOT/"tools/verify-reference.py"),"--tree-json",str(lock)],
+                              capture_output=True,text=True)
+        self.assertNotEqual(result.returncode,0)
+        self.assertIn("revision differs",result.stderr)
+
+    def test_staged_reference_verification_never_changes_active_pin(self):
+        ref=self.root/"candidate";ref.mkdir();(ref/"test.c").write_bytes(b"")
+        pin=ROOT/"reference/upstream-revision.txt";original=pin.read_bytes();revision="a"*40
+        tree=self.root/"candidate-tree.json"
+        tree.write_text(json.dumps({"revision":revision,"blob_sha1":
+                                   {"test.c":"e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"}}))
+        output=self.root/"proposed-tree.json"
+        command=[sys.executable,str(ROOT/"tools/verify-reference.py"),"--reference",str(ref),
+                 "--revision",revision,"--tree-json",str(tree),"--write-lock-candidate",str(output)]
+        result=subprocess.run(command,capture_output=True,text=True)
+        self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+        self.assertEqual(json.loads(output.read_text())["revision"],revision)
+        self.assertEqual(pin.read_bytes(),original)
+        self.assertNotEqual(subprocess.run(command,capture_output=True).returncode,0)
+
     def test_changed_existing_golden_requires_review(self):
         ref=self.root / "reference"
         tests=ref / "tests"

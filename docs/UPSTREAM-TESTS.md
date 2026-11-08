@@ -93,16 +93,19 @@ the active reference and existing results intact while reviewing it:
 ```sh
 just upstream-test-review /absolute/path/to/candidate FULL_40_DIGIT_SHA "$HOME/tmp/xs-proposed-lock.json"
 diff -u tools/upstream-tests/upstream-tests.lock.json "$HOME/tmp/xs-proposed-lock.json"
+python3 tools/verify-reference.py --online --reference /absolute/path/to/candidate --revision FULL_40_DIGIT_SHA --write-lock-candidate "$HOME/tmp/xs-proposed-tree.lock.json"
 ```
 
-The proposed lock identifies added, removed and changed files without changing
+The proposed locks identify added, removed and changed files without changing
 the active revision. Review fixture setup, helper bodies, assertions, parameter
-grids and ISA conditions for each change. Generators read original upstream
+grids, ISA conditions, build definitions and workflow matrices for each change.
+The test/build lock covers 98 files; the complete reference blob lock covers 686.
+Generators read original upstream
 bodies, so assertion improvements flow into the next build rather than requiring
 a second transcription. New test names still need exact ledger bindings.
 
 After review, preserve the old reference directory, update
-`reference/upstream-revision.txt`, fetch and verify the new pristine tree, and
+`reference/upstream-revision.txt` and both reviewed locks, fetch and verify the new pristine tree, and
 review every explicit oracle patch against that revision. Replace the source
 lock with the reviewed candidate. Updating the lock alone never establishes
 coverage: regenerate the complete registered inventory, run the affected cases

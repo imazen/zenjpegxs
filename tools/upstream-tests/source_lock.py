@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Detect upstream test changes before reusing reviewed candidate bindings.
+"""Detect upstream test and build/workflow changes before reusing reviewed bindings.
 
 The lock inventories source, not coverage. Updating it does not approve a new
 binding or establish assertion parity: coverage.py owns execution accounting.
@@ -16,9 +16,14 @@ LOCK = Path(__file__).with_name("upstream-tests.lock.json")
 
 
 def snapshot(reference, revision):
+    paths=set()
+    for directory in ("tests", ".github"):
+        paths.update(p for p in (reference/directory).rglob("*") if p.is_file())
+    paths.update(reference/name for name in ("CMakeLists.txt","Build/linux/build.sh","Build/windows/build.bat")
+                 if (reference/name).is_file())
     return {"revision": revision, "files": {
         str(p.relative_to(reference)): hashlib.sha256(p.read_bytes()).hexdigest()
-        for p in sorted((reference / "tests").rglob("*")) if p.is_file()
+        for p in sorted(paths)
     }}
 
 
@@ -58,7 +63,8 @@ def main():
             output.write("\n")
     else:
         locked = check(args.reference)
-        print(f"{len(locked['files'])} upstream test files match {locked['revision']}")
+        tests=sum(name.startswith('tests/') for name in locked['files'])
+        print(f"{tests} test files and {len(locked['files'])-tests} build/workflow files match {locked['revision']}")
 
 
 if __name__ == "__main__":
