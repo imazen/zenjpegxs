@@ -34,7 +34,7 @@ pub struct InverseFrameConfig {
     pub ycrg: [u32; 4],
 }
 impl InverseFrameConfig {
-    fn headers(self) -> (HeaderConst, HeaderDynamic) {
+    pub(super) fn headers(self) -> (HeaderConst, HeaderDynamic) {
         let h = HeaderConst {
             width: self.width as i32,
             height: self.height as i32,

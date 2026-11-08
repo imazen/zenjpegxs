@@ -1,0 +1,455 @@
+//! Blocking fixture transport around the actual reusable Rust sessions. C++
+//! handles C queue-shaped test plumbing; this module owns every codec operation.
+use crate::{
+    ColourFormat, CpuProfile, Decoder, DecoderConfig, EncodedFrame, Encoder, EncoderConfig, Error,
+    ImageLayout, PlanesMut, PlanesRef, QuantType, RateControl, SignHandling, VerticalPrediction,
+};
+use core::ffi::c_void;
+
+fn format(code: u32) -> Result<ColourFormat, Error> {
+    Ok(match code {
+        1 | 6 => ColourFormat::Gray,
+        2 => ColourFormat::Yuv420,
+        3 => ColourFormat::Yuv422,
+        4 => ColourFormat::Yuv444,
+        5 => ColourFormat::FourComponents,
+        7 => ColourFormat::Yuv422Alpha,
+        8 => ColourFormat::Rgb,
+        9 => ColourFormat::Rgba,
+        21 => ColourFormat::PackedYuv444OrRgb,
+        _ => return Err(Error::BadParameter),
+    })
+}
+fn format_code(f: ColourFormat) -> u32 {
+    match f {
+        ColourFormat::Gray => 1,
+        ColourFormat::Yuv420 => 2,
+        ColourFormat::Yuv422 => 3,
+        ColourFormat::Yuv444 => 4,
+        ColourFormat::FourComponents => 5,
+        ColourFormat::Yuv422Alpha => 7,
+        ColourFormat::Rgb => 8,
+        ColourFormat::Rgba => 9,
+        ColourFormat::PackedYuv444OrRgb => 21,
+    }
+}
+fn config(p: &[u32]) -> Result<EncoderConfig, Error> {
+    for i in [12, 14, 15, 16, 17, 18, 21] {
+        if p[i] > 1 {
+            return Err(Error::BadParameter);
+        }
+    }
+    Ok(EncoderConfig {
+        width: p[0],
+        height: p[1],
+        bit_depth: p[2].try_into().map_err(|_| Error::BadParameter)?,
+        format: format(p[3])?,
+        bpp_numerator: p[4],
+        bpp_denominator: p[5],
+        decom_v: p[6].try_into().map_err(|_| Error::BadParameter)?,
+        decom_h: p[7].try_into().map_err(|_| Error::BadParameter)?,
+        slice_height: p[8],
+        quantization: match p[9] {
+            0 => QuantType::Deadzone,
+            1 => QuantType::Uniform,
+            _ => return Err(Error::BadParameter),
+        },
+        rate_control: match p[10] {
+            0 => RateControl::PerPrecinct,
+            1 => RateControl::PerPrecinctMovePadding,
+            2 => RateControl::PerSlice,
+            3 => RateControl::PerSliceMaxRate,
+            _ => return Err(Error::BadParameter),
+        },
+        signs: match p[11] {
+            0 => SignHandling::Off,
+            1 => SignHandling::Fast,
+            2 => SignHandling::Full,
+            _ => return Err(Error::BadParameter),
+        },
+        significance: p[12] != 0,
+        vertical_prediction: match p[13] {
+            0 => VerticalPrediction::Disabled,
+            1 => VerticalPrediction::ZeroResidual,
+            2 => VerticalPrediction::ZeroCoefficients,
+            _ => return Err(Error::BadParameter),
+        },
+        raw_mode_disabled: p[14] != 0,
+        cap_compat: p[15] != 0,
+        lossless: p[16] != 0,
+        msb_aligned: p[17] != 0,
+        color_transform: p[18] != 0,
+        cpu_profile: match p[19] {
+            0 => CpuProfile::LowLatency,
+            1 => CpuProfile::LowCpu,
+            _ => return Err(Error::BadParameter),
+        },
+        threads: p[20].max(1) as usize,
+        slice_packetization: p[21] != 0,
+        profile_override: p[22].try_into().map_err(|_| Error::BadParameter)?,
+        level_override: p[23].try_into().map_err(|_| Error::BadParameter)?,
+    })
+}
+fn status(error: Error) -> i32 {
+    match error {
+        Error::ImpossibleCompression => 0x80001001u32 as i32,
+        Error::EncodeFrame => 0x80002035u32 as i32,
+        e => crate::decoder_error(e),
+    }
+}
+fn layout_words(layout: ImageLayout) -> [u32; 13] {
+    let mut result = [0; 13];
+    result[..5].copy_from_slice(&[
+        layout.width,
+        layout.height,
+        layout.bit_depth as u32,
+        layout.plane_count as u32,
+        format_code(layout.format),
+    ]);
+    for (i, p) in layout.planes.iter().enumerate() {
+        result[5 + 2 * i] = p.width;
+        result[6 + 2 * i] = p.height;
+    }
+    result
+}
+struct EncodeSession {
+    encoder: Encoder,
+    frame: EncodedFrame,
+}
+
+/// # Safety
+/// params has 25 initialized words in oracle_config::c_config order; status
+/// and layout (13 words) are disjoint writable initialized outputs.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn xs_rust_encoder_new(
+    params: *const u32,
+    out_status: *mut i32,
+    layout: *mut u32,
+) -> *mut c_void {
+    crate::called();
+    // SAFETY: the fixture provides initialized descriptors and disjoint outputs.
+    unsafe {
+        match config(crate::input(params, 25)).and_then(Encoder::new) {
+            Ok(encoder) => {
+                crate::output(layout, 13).copy_from_slice(&layout_words(encoder.layout()));
+                *out_status = 0;
+                Box::into_raw(Box::new(EncodeSession {
+                    encoder,
+                    frame: EncodedFrame {
+                        data: Vec::new(),
+                        packets: Vec::new(),
+                    },
+                }))
+                .cast()
+            }
+            Err(e) => {
+                *out_status = status(e);
+                core::ptr::null_mut()
+            }
+        }
+    }
+}
+
+// Only initialized active input pixels are read. Padding in C allocations may
+// be uninitialized, so create initialized views retaining the caller's stride.
+unsafe fn gather<T: Copy + Default>(
+    sources: &[*const c_void],
+    strides: &[u32],
+    allocations: &[u32],
+    layout: ImageLayout,
+) -> Result<[Vec<T>; 4], Error> {
+    let mut buffers: [Vec<T>; 4] = core::array::from_fn(|_| Vec::new());
+    for c in 0..layout.plane_count as usize {
+        let p = layout.planes[c];
+        let width = p.width as usize
+            * if layout.format == ColourFormat::PackedYuv444OrRgb {
+                3
+            } else {
+                1
+            };
+        let stride = strides[c] as usize;
+        let count = (p.height as usize - 1) * stride + width;
+        if sources[c].is_null()
+            || stride < width
+            || count * core::mem::size_of::<T>() > allocations[c] as usize
+        {
+            return Err(Error::BadParameter);
+        }
+        buffers[c] = crate::unpack::zeros(count)?;
+        for y in 0..p.height as usize {
+            // SAFETY: bounds above establish each initialized active source row;
+            // padding is never borrowed or read.
+            let row = unsafe { crate::input(sources[c].cast::<T>().add(y * stride), width) };
+            buffers[c][y * stride..y * stride + width].copy_from_slice(row);
+        }
+    }
+    Ok(buffers)
+}
+
+/// # Safety
+/// session is exclusive and live; sources, strides and allocations have four
+/// initialized entries. Each active source pixel is initialized and aligned;
+/// padding need not be. allocations counts bytes. No descriptor aliases session.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn xs_rust_encoder_encode(
+    session: *mut c_void,
+    sources: *const *const c_void,
+    strides: *const u32,
+    allocations: *const u32,
+) -> i32 {
+    crate::called();
+    // SAFETY: caller owns the live session and described source allocations.
+    let result = unsafe {
+        (|| {
+            let session = &mut *session.cast::<EncodeSession>();
+            let layout = session.encoder.layout();
+            let sources = crate::input(sources, 4);
+            let strides = crate::input(strides, 4);
+            let allocations = crate::input(allocations, 4);
+            if layout.bit_depth <= 8 {
+                let buffers = gather::<u8>(sources, strides, allocations, layout)?;
+                let input = PlanesRef::U8(core::array::from_fn(|c| {
+                    (buffers[c].as_slice(), strides[c] as usize)
+                }));
+                session.encoder.encode_into(input, &mut session.frame)
+            } else {
+                let buffers = gather::<u16>(sources, strides, allocations, layout)?;
+                let input = PlanesRef::U16(core::array::from_fn(|c| {
+                    (buffers[c].as_slice(), strides[c] as usize)
+                }));
+                session.encoder.encode_into(input, &mut session.frame)
+            }
+        })()
+    };
+    result.map_or_else(status, |()| 0)
+}
+
+/// # Safety
+/// session is live and immutable; length is writable. Returned bytes are valid
+/// only until the next encode/free, and must never be mutated or freed by C.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn xs_rust_encoder_data(
+    session: *const c_void,
+    length: *mut usize,
+) -> *const u8 {
+    // SAFETY: caller retains the session and supplies the writable length.
+    unsafe {
+        let s = &*session.cast::<EncodeSession>();
+        *length = s.frame.data.len();
+        s.frame.data.as_ptr()
+    }
+}
+/// # Safety
+/// session is NULL or an exclusively owned encoder handle, released once.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn xs_rust_encoder_free(session: *mut c_void) {
+    if !session.is_null() {
+        // SAFETY: this pointer was transferred by Box::into_raw above.
+        unsafe {
+            drop(Box::from_raw(session.cast::<EncodeSession>()));
+        }
+    }
+}
+
+/// # Safety
+/// bytes has length initialized bytes; status and layout are initialized,
+/// writable and disjoint. Returned decoder is exclusively owned by the caller.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn xs_rust_decoder_new(
+    bytes: *const u8,
+    length: usize,
+    threads: u32,
+    proxy: u32,
+    msb: u32,
+    out_status: *mut i32,
+    layout: *mut u32,
+) -> *mut c_void {
+    crate::called();
+    // SAFETY: caller provides input and output allocations of the stated sizes.
+    unsafe {
+        let proxy = match proxy {
+            0 => crate::ProxyMode::Full,
+            1 => crate::ProxyMode::Half,
+            2 => crate::ProxyMode::Quarter,
+            _ => {
+                *out_status = status(Error::BadParameter);
+                return core::ptr::null_mut();
+            }
+        };
+        match Decoder::new(
+            crate::input(bytes, length),
+            DecoderConfig {
+                threads: threads.max(1) as usize,
+                proxy,
+                msb_aligned: msb != 0,
+            },
+        ) {
+            Ok(decoder) => {
+                crate::output(layout, 13).copy_from_slice(&layout_words(decoder.layout()));
+                *out_status = 0;
+                Box::into_raw(Box::new(decoder)).cast()
+            }
+            Err(e) => {
+                *out_status = status(e);
+                core::ptr::null_mut()
+            }
+        }
+    }
+}
+
+/// # Safety
+/// session is live/exclusive; bytes is initialized. outputs/strides/allocations
+/// have four initialized descriptors for disjoint writable allocations. Active
+/// output memory may be uninitialized; only reconstructed active pixels are
+/// copied back, preserving C padding. Strides count samples, allocations bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn xs_rust_decoder_decode(
+    session: *mut c_void,
+    bytes: *const u8,
+    length: usize,
+    outputs: *const *mut c_void,
+    strides: *const u32,
+    allocations: *const u32,
+) -> i32 {
+    crate::called();
+    // SAFETY: pointers and allocation sizes obey the boundary contract.
+    let result = unsafe {
+        (|| {
+            let decoder = &mut *session.cast::<Decoder>();
+            let layout = decoder.layout();
+            let input = crate::input(bytes, length);
+            let pointers = crate::input(outputs, 4);
+            let strides = crate::input(strides, 4);
+            let allocations = crate::input(allocations, 4);
+            macro_rules! decode {
+                ($ty:ty,$variant:ident) => {{
+                    let mut buffers: [Vec<$ty>; 4] = core::array::from_fn(|_| Vec::new());
+                    for c in 0..layout.plane_count as usize {
+                        let p = layout.planes[c];
+                        let stride = strides[c] as usize;
+                        let count = (p.height as usize - 1) * stride + p.width as usize;
+                        if pointers[c].is_null()
+                            || stride < p.width as usize
+                            || count * core::mem::size_of::<$ty>() > allocations[c] as usize
+                        {
+                            return Err(Error::BadParameter);
+                        }
+                        buffers[c] = crate::unpack::zeros(count)?;
+                    }
+                    let mut c = 0;
+                    let output = buffers.each_mut().map(|b| {
+                        let view = (b.as_mut_slice(), strides[c] as usize);
+                        c += 1;
+                        view
+                    });
+                    decoder.decode(input, PlanesMut::$variant(output))?;
+                    for c in 0..layout.plane_count as usize {
+                        let p = layout.planes[c];
+                        let stride = strides[c] as usize;
+                        for y in 0..p.height as usize {
+                            core::ptr::copy_nonoverlapping(
+                                buffers[c][y * stride..].as_ptr(),
+                                pointers[c].cast::<$ty>().add(y * stride),
+                                p.width as usize,
+                            );
+                        }
+                    }
+                }};
+            }
+            if layout.bit_depth <= 8 {
+                decode!(u8, U8);
+            } else {
+                decode!(u16, U16);
+            }
+            Ok(())
+        })()
+    };
+    result.map_or_else(status, |()| 0)
+}
+/// # Safety
+/// session is NULL or an exclusively owned decoder handle, released once.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn xs_rust_decoder_free(session: *mut c_void) {
+    if !session.is_null() {
+        // SAFETY: ownership was transferred by Box::into_raw above.
+        unsafe {
+            drop(Box::from_raw(session.cast::<Decoder>()));
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn xs_rust_profile(code: u32, depth: u8, lossless: u32, _verbose: u32) -> u16 {
+    crate::called();
+    crate::profile::profile(
+        format(code).expect("profile fixture format"),
+        depth,
+        lossless != 0,
+    )
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn xs_rust_level(w: u32, h: u32, num: u32, den: u32, lossless: u32) -> u16 {
+    crate::called();
+    crate::profile::level(w, h, num, den, lossless != 0)
+}
+
+/// # Safety
+/// sx and sy contain nc initialized values, with nc <=4.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn xs_rust_format(nc: u32, sx: *const u32, sy: *const u32) -> u32 {
+    crate::called();
+    if nc > 4 {
+        return 0;
+    }
+    // SAFETY: the active sampling entries are initialized for the call.
+    unsafe {
+        crate::header::format_from_params(
+            nc,
+            crate::input(sx, nc as usize),
+            crate::input(sy, nc as usize),
+        )
+        .map_or(0, format_code)
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn xs_rust_rgb_format(code: u32, cpih: u8) -> u32 {
+    crate::called();
+    crate::header::rgb_format(format(code).ok(), cpih).map_or(0, format_code)
+}
+
+/// # Safety
+/// bytes has length initialized bytes. frame_size is writable. layout is NULL
+/// or has 13 initialized writable words; all outputs are disjoint from input.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn xs_rust_probe(
+    bytes: *const u8,
+    length: usize,
+    fast: u32,
+    proxy: u32,
+    frame_size: *mut u32,
+    layout: *mut u32,
+) -> i32 {
+    crate::called();
+    let proxy = match proxy {
+        0 => crate::ProxyMode::Full,
+        1 => crate::ProxyMode::Half,
+        2 => crate::ProxyMode::Quarter,
+        _ => return status(Error::BadParameter),
+    };
+    // SAFETY: caller supplies the initialized input and writable output records.
+    unsafe {
+        match crate::probe_frame(crate::input(bytes, length), fast != 0, proxy) {
+            Ok(info) => {
+                *frame_size = info.frame_size;
+                if !layout.is_null()
+                    && let Some(info) = info.layout
+                {
+                    crate::output(layout, 13).copy_from_slice(&layout_words(info));
+                }
+                0
+            }
+            Err(e) => status(e),
+        }
+    }
+}
