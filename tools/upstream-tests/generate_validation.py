@@ -23,6 +23,31 @@ def generate(reference,output):
         CODEC_BINDINGS|{"check_decoder_image_rejected":"rust_check_decoder_image_rejected"}))
     text.append(clone(source,"DecoderFrameMode","StrideOverflowRejected","Rust_StrideOverflowRejected",
         {"check_decoder_image_rejected":"rust_check_decoder_image_rejected"}))
+    text.append('''
+// This fixture asks whether RGB and planar YUV have the same layout and
+// encoded length. Obtain both from actual Rust sessions and encoded frames;
+// no C configuration-size calculation stands in for Rust metadata.
+static SvtJxsErrorType_t rust_layout_by_encoding(uint64_t,uint64_t,
+    svt_jpeg_xs_encoder_api_t* config,svt_jpeg_xs_image_config_t* image,uint32_t* bytes) {
+    auto encoder=*config;encoder.private_ptr=nullptr;
+    auto status=rust_encoder_init(SVT_JPEGXS_API_VER_MAJOR,SVT_JPEGXS_API_VER_MINOR,&encoder);
+    if (status) return status;
+    auto* state=static_cast<RustBlockingSession*>(encoder.private_ptr);
+    rust_image_config(state->layout,image);
+    std::vector<uint8_t> planes[4];const void* sources[4]{};
+    uint32_t strides[4]{},allocations[4]{};
+    for (unsigned c=0;c<image->components_num;c++) {
+        planes[c].resize(image->components[c].byte_size);
+        sources[c]=planes[c].data();strides[c]=image->components[c].width;allocations[c]=planes[c].size();
+    }
+    status=static_cast<SvtJxsErrorType_t>(xs_rust_encoder_encode(state->codec,sources,strides,allocations));
+    if (!status) {size_t length=0;xs_rust_encoder_data(state->codec,&length);*bytes=length;}
+    rust_encoder_close(&encoder);return status;
+}
+''')
+    text.append(clone(source,"EncoderImageConfig","PlanarRgbMatchesPlanarYuv444Layout",
+        "Rust_PlanarRgbMatchesPlanarYuv444Layout",bindings|{
+            "svt_jpeg_xs_encoder_get_image_config":"rust_layout_by_encoding"}))
     encoder_init=["InvalidSlicePacketizationModeReturnsError","SingleComponentFormatsReturnError",
         "WidthAbove65535ReturnsError","HeightAbove65535ReturnsError","MaximumWidthAndHeightInitialize",
         "ColorTransformRequiresLowLatencyProfileReturnsError",

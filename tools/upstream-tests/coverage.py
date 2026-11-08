@@ -144,7 +144,8 @@ BINDINGS["TestApiValidation.cc"]={n:"Rust_"+n for n in [
     "LosslessAcceptsRctAtBitDepth12","LosslessAcceptsPlainConfiguration","LosslessRejectsZeroResolution",
     "PackedInputRejectsBufferShorterThanLastRow8Bit","PackedInputRejectsBufferShorterThanLastRow10Bit",
     "StrideOverflowRejected","PackedStrideOverflowRejected","CpuProfileStrideAbove65535",
-    "InvalidProxyModeReturnsError","CoeffSizeOverflowReturnsError","ByteSizeOverflowReturnsError"]}
+    "InvalidProxyModeReturnsError","CoeffSizeOverflowReturnsError","ByteSizeOverflowReturnsError",
+    "PlanarRgbMatchesPlanarYuv444Layout"]}
 # Only the encoder stride fixture is bound above; the decoder fixture with the
 # same name has its own transport and output-buffer contract.
 CLASS_BINDINGS[("TestApiValidation.cc","DecoderFrameMode","StrideOverflowRejected")]="Rust_StrideOverflowRejected"
