@@ -79,7 +79,7 @@ precomputes whole-frame component coefficients before packing.
 
 Initial implementation controls on 2026-11-08 validate two prerequisites, still
 test-only: a pull encoder computes one slice per request and matches independent
-C bytes across 96 configurations with changed/repeated input and abandoned-frame
+C bytes across 48 configurations with changed/repeated input and abandoned-frame
 recovery; a decoder reconstruction control retains only the current slice and
 two previous precincts of coefficients and matches C pixels across 36 RGB8
 V0/V1/V2, RCT and tail-height configurations. All 23 product unit tests pass on
