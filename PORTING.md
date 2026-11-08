@@ -111,17 +111,21 @@ these differential gates.
 
 ### Upstream test-suite reuse
 
-The upstream GoogleTest suite has not been run against Rust implementations.
-Its C/C++ native and Memcheck results in the validation records exercise C only.
-The test-oracle Cargo build explicitly sets `BUILD_TESTING=OFF`; Rust kernel
-tests call actual C scalar exports through `zenjpegxs-cref`, while the frame
-suites compare Rust encoder bytes and decoder pixels with C. These differential
-tests do not establish coverage of upstream's original test vectors, parameter
-grids or assertions. Adapting those cases to call Rust remains missing coverage.
-For example, `tests/UnitTests/TestQuant.cc` contains fixed expected-output arrays
-that are distinct from the generated-input C-kernel differential gate. Upstream
-CLI conformance scripts have likewise not been redirected to a Rust executable;
-the separately listed ISO edition 3 archive remains pending.
+The complete upstream GoogleTest suite has not been redirected to Rust. The
+test-only C ABI adapter now adds Rust candidates to 10 original fixture files,
+retaining their vectors, loop bounds and assertions. All 45 added cases pass on
+native x86/ARM and under x86 Memcheck. The full combined native executable has
+12,385 passes, of which 12,340 still exercise C only, with 2 C skips and 43
+disabled C tests unchanged. These include the fixed
+`TestQuant.cc` arrays, wavelet/scaling/unpack kernels, decoder corruption and
+reuse, binary search, and bit reading/updating. Every added case asserts that
+it reached Rust. See [coverage and commands](docs/UPSTREAM-TESTS.md) for the
+45-case inventory and the missing fixture families.
+
+Historical full C/C++ native and Memcheck runs exercise C only. The separate
+`zenjpegxs-cref` oracle still builds with `BUILD_TESTING=OFF`; its Rust kernel
+and frame differential gates remain distinct evidence. Upstream CLI conformance
+scripts have not been redirected, and the ISO edition 3 archive remains pending.
 
 ## Original identity suites (2026-11-06, pristine oracle)
 
@@ -162,7 +166,10 @@ rounding. The C-kernel gate includes i32 boundary values to distinguish those tw
 
 Additional ISA execution: Intel SDE 10.13.1, Sapphire Rapids emulation, passes 16 effective
 permutations of the actual C-kernel differential gate. This covers the generated AVX-512 tiers
-under emulation; the local CPU has AVX2 and no AVX-512, so native AVX-512 execution is unmeasured.
+under emulation; the original local CPU had AVX2 and no AVX-512. On 2026-11-08,
+r7900x additionally passes all 45 adapted upstream cases and 16 product unit tests
+with AVX-512 generation enabled on native hardware. This is not a full native
+AVX-512 frame/performance matrix refresh.
 SDE was obtained from [Intel's official download page](https://www.intel.com/content/www/us/en/download/684897/intel-software-development-emulator.html);
 archive SHA256 `94e97d623fec54385686e1e7ba65ebc9941748c05ee451423948334892bf2b50`.
 `just sde /path/to/sde64` reproduces the gate. `just wasm-simd` builds with

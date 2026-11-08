@@ -1,7 +1,9 @@
 # zenjpegxs project instructions
 
 Read README.md, PORTING.md and justfile before changing the port.
-The product is safe Rust (`forbid(unsafe_code)`). C reference use belongs only in the test oracle crate.
+The product is safe Rust (`forbid(unsafe_code)`). C reference use belongs only in the
+test oracle crate and upstream fixture harness. Raw-pointer Rust exports belong
+only in the unpublished test-only FFI crate.
 Keep `reference/SVT-JPEG-XS` read-only. The oracle is base
 01bc7cc7123d2e4a3e330632fabec873f3cee62b plus the explicit patches in reference/patches,
 built with CMake Release/NDEBUG in an isolated Cargo OUT_DIR copy. Never silently patch the pristine tree.
@@ -55,4 +57,7 @@ Upstream main 4d7e116c was checked on 2026-11-06 and still contains the faulty z
 Historical pristine-oracle evidence is retained; distinguish it from patched-oracle results.
 The optimized source also passes all six native ARM identity suites, all three corruption gates,
 864 row-boundary configurations, both 38-case WASI modes, and emulated matrix/knob/kernel gates.
-Native AVX-512 hardware and Windows/macOS execution remain unmeasured. See PORTING.md.
+Native AVX-512 now passes the 45 adapted upstream cases and 16 product unit tests
+on r7900x; ARM passes the 45 adapted cases. This does not extend native AVX-512
+coverage to every frame matrix or performance configuration. Windows/macOS
+execution remains unmeasured. See PORTING.md and docs/UPSTREAM-TESTS.md.

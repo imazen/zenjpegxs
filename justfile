@@ -7,7 +7,7 @@ check:
     cd rust && TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo check --workspace 2>&1 | tee "$HOME/tmp/zenjpegxs-check.log"
 
 fmt:
-    cd rust && cargo fmt -p zenjpegxs -p zenjpegxs-cref
+    cd rust && cargo fmt -p zenjpegxs -p zenjpegxs-cref -p zenjpegxs-test-ffi
     cd tools/wasm-gate && cargo fmt
 
 clippy:
@@ -22,6 +22,26 @@ reference:
 
 verify-reference:
     python3 tools/verify-reference.py
+
+# Run only on an idle eligible host. The filter makes Rust coverage explicit.
+upstream-rust output features="" filter="*Rust*":
+    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/run-upstream-tests.py '{{output}}' --features '{{features}}' --filter '{{filter}}' 2>&1 | tee '{{output}}.log'
+
+upstream-rust-checked output features="" filter="*Rust*":
+    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/run-upstream-tests.py '{{output}}' --features '{{features}}' --filter '{{filter}}' --memcheck 2>&1 | tee '{{output}}.log'
+
+upstream-rust-test binary output filter="*Rust*":
+    test ! -e '{{output}}.xml' && test ! -e '{{output}}.log'
+    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- '{{binary}}' '--gtest_filter={{filter}}' '--gtest_output=xml:{{output}}.xml' 2>&1 | tee '{{output}}.log'
+
+upstream-rust-memcheck binary output filter="*Rust*":
+    test ! -e '{{output}}.xml' && test ! -e '{{output}}.log' && test ! -e '{{output}}-memcheck.log'
+    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- valgrind --error-exitcode=99 --track-origins=yes --leak-check=full --show-leak-kinds=all --errors-for-leak-kinds=definite,indirect --error-limit=no '--log-file={{output}}-memcheck.log' '{{binary}}' '--gtest_filter={{filter}}' '--gtest_output=xml:{{output}}.xml' 2>&1 | tee '{{output}}.log'
+
+memcheck-pool-control output pools="256":
+    test ! -e '{{output}}.log' && test ! -e '{{output}}-memcheck.log'
+    cd rust && TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo build --release -p zenjpegxs --example runtime_pool_control
+    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- valgrind --error-exitcode=99 --leak-check=full --show-leak-kinds=all --errors-for-leak-kinds=definite,indirect '--log-file={{output}}-memcheck.log' rust/target/release/examples/runtime_pool_control '{{pools}}' 2>&1 | tee '{{output}}.log'
 
 oracle:
     df -h /home

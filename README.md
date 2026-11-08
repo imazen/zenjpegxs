@@ -12,6 +12,8 @@ This is an unpublished port in progress. See [PORTING.md](PORTING.md) for covera
 
 The product crate forbids unsafe code and uses archmage/magetypes 0.9.31-beta.2 with attune dispatch.
 The separate `zenjpegxs-cref` crate is reserved for the test-only C oracle.
+An unpublished [C ABI adapter](docs/UPSTREAM-TESTS.md) also runs selected original
+upstream C++ fixtures against Rust while preserving their assertions.
 
 Run `just check` or `just special` from the repository root. Builds require Rust 1.89 or newer.
 The C test oracle also requires CMake, Ninja, a C compiler, and `patch`.

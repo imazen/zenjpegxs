@@ -8,6 +8,7 @@
 
 ### Added
 
+- Test-only C ABI and external CMake overlay for original upstream kernel, decoder-corruption, binary-search and bitstream fixtures, with per-case Rust-call checks.
 - Reusable encoded frame buffers through `Encoder::encode_into`, sharing the existing strided encoder and clearing output lengths on errors.
 - Parity-gated isolated CPU/memory/heap profiling and optional Coz frame progress points, with attune/assembly attribution (caeab2c9).
 - Representative real-image input preparation and persistent C/Rust frame benchmarks (fca15b25, 3b9f2756, 5bf4a902).
@@ -28,6 +29,8 @@
 - Decode and inverse-quantize directly into disjoint frame coefficient rows (89a2227d).
 
 ### Fixed
+
+- Read four-bit values at every starting bit position, including byte crossings, matching the upstream bit-reader fixture (b19c5702).
 
 - Initialize every retained worker scheduler and join worker teardown, preventing late TLS registration and incomplete session cleanup (55da5464).
 
