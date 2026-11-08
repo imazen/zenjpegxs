@@ -11,7 +11,11 @@ use crate::{
     writer::BitWriter,
 };
 use alloc::vec::Vec;
+
+#[path = "encoder/packet.rs"]
+mod packet;
 use core::ops::Range;
+pub use packet::PacketEncoder;
 
 #[cfg(test)]
 #[path = "encoder/reuse_tests.rs"]
@@ -125,6 +129,7 @@ pub struct Encoder {
     layout: ImageLayout,
     scratch: Option<EncoderScratch>,
     frame_tag: u64,
+    packet_scratch: Vec<u8>,
 }
 struct EncodeWorker {
     dwt: Option<DwtContext>,
@@ -424,11 +429,20 @@ impl Encoder {
             layout,
             scratch: None,
             frame_tag: 0,
+            packet_scratch: Vec::new(),
         })
     }
     /// Required input geometry.
     pub fn layout(&self) -> ImageLayout {
         self.layout
+    }
+    /// Start ordered header/slice packet encoding from strided frame planes.
+    ///
+    /// [`PacketEncoder::next_packet`] computes bounded batches of at most one
+    /// slice per configured worker. Lossless framing is rejected, matching the C packet API.
+    /// The session borrows this encoder until it completes or is dropped.
+    pub fn packets<'a>(&'a mut self, input: PlanesRef<'a>) -> Result<PacketEncoder<'a>> {
+        PacketEncoder::new(self, input)
     }
     /// Encode a frame from strided input planes.
     pub fn encode(&mut self, input: PlanesRef<'_>) -> Result<EncodedFrame> {
