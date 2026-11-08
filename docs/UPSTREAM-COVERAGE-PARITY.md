@@ -1,0 +1,54 @@
+# Upstream coverage parity
+
+The target is every applicable upstream integration, sweep and unit assertion,
+using its original goldens, parameter grids, bounds and expected results. It is
+unfinished. Passing the combined executable is not evidence that C-only cases
+tested Rust. The existing 45 added cases are a starting point, not a parity gate.
+
+The source-included test ABI is unpublished and excluded from default workspace
+members. It reuses the product module graph and forbids unsafe inside each
+implementation module. Raw pointers belong only in the ABI boundary. New safe
+test access uses a private custom cfg, never publicly exported codec internals.
+The shipped encoder/decoder API remains independently reviewable.
+
+`tools/upstream-tests/coverage.py` inventories the actual registered C cases from
+the combined executable's XML, matches exact Rust counterparts and checks their
+parameter values and execution status. Unknown upstream templates fail closed.
+This ledger accounts for fixture/assertion parity, not Rust line coverage.
+
+| Work | State |
+|---|---|
+| Entire registered upstream inventory and missing-case gate | Implementation in progress |
+| Shared private module graph and internal stage access | Verified shared modules and private reconstruction access |
+| Forward whole-frame DWT grids and both scheduling paths | 700/700 ARM cases pass; full dispatch sweep running |
+| Inverse whole-frame DWT, NLT and colour-transform grids | Bound to actual reconstruction; full grid running |
+| Legacy 2D DWT/IDWT and independent C reference comparisons | 848/848 ARM cases pass across all 9 dispatch permutations |
+| All packing, VLC/GCLI, sign and conversion assertions | Partial/missing Rust bindings |
+| Topology, proxy, profile/level, validation and header assertions | Partial/missing Rust bindings |
+| Encoder/decoder integration, lossless, MSB, alpha and packets | Partial/missing Rust bindings |
+| C transport, logging, application-only assertions | Unclassified; no silent exclusion |
+| Disabled timing/printing tests and existing skips | Unclassified; preserve existing contracts |
+| Upstream test-update detection and sync procedure | Missing |
+| Clean public API review and cross-platform execution | Missing |
+
+Every missing row must become a verified Rust assertion path or an individually
+justified infrastructure distinction with equivalent observable API behavior
+tested. No global family exemption is completion. At least every upstream
+numerical/golden assertion must run against the actual Rust implementation;
+replacing a kernel underneath C orchestration does not cover Rust orchestration.
+
+The [initial transform binding measurements](../benchmarks/upstream_transform_bindings_2026-11-08.json)
+record source hashes, commands/filters, binary identities and resource limits.
+The focused ARM run passed 851/851 cases: 848 legacy transform cases plus three
+inverse grid points. Each focused case records nine dispatch permutations and a
+nonzero Rust call receipt. The earlier forward-only run passed 700/700 cases
+before dispatch-permutation instrumentation was added. Neither result completes
+the inverse grid or the remaining fixture families.
+
+The inverse goldens exposed a short-first-slice reconstruction error: nominal
+slice capacity exceeded two precincts while the actual first slice contained
+only one or two. Both Rust reconstruction schedules now use the actual count.
+A real-stream regression compares ordinary and enlarged-Hsl streams against C
+and Rust at thread budgets one/four; all 17 native ARM product unit tests pass.
+The C decoder had the same condition, corrected only in its explicitly patched
+oracle copy. The pristine 686 upstream blobs remain unchanged.

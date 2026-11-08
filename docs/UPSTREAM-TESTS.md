@@ -1,12 +1,12 @@
 # Running upstream fixtures against Rust
 
-This adapter adds Rust candidates for selected cases in **10 of 33 top-level
-upstream fixture files**, not the complete GoogleTest suite. Missing Rust bindings include picture topology/proxy grids,
-whole-frame forward/inverse DWT fixtures, encoder API/lossless/packetization
-fixtures, colour-transform frame fixtures, VLC/GCLI prediction, packing, format
-conversion, and C threading/logging infrastructure. The upstream CLI conformance
-scripts and ISO edition 3 archive are also outside this gate. Historical
-12,386/12,428-test C runs remain **C-only** evidence.
+Full assertion parity remains unfinished; the live work inventory is in
+[upstream coverage parity](UPSTREAM-COVERAGE-PARITY.md). New bindings exercise the
+original forward/inverse frame grids and legacy 2D transforms. The initial
+45-case baseline below covered selected cases in 10 of 33 top-level fixture
+files; it was never a complete-suite result. C-only passes do not establish
+Rust coverage. The upstream CLI conformance scripts and ISO edition 3 archive
+also remain outside this gate.
 
 The added Rust candidates use the original vectors, loop bounds and assertions:
 
@@ -72,9 +72,11 @@ the assertions. The original C scalar implementations stay available as oracles.
 ## Boundary and source reuse
 
 `zenjpegxs` still forbids unsafe code. The unpublished, non-default workspace
-member `zenjpegxs-test-ffi` owns all raw-pointer conversion. Kernel exports compile
-the actual private codec modules through `#[path]`; they do not transcribe the
-math. Frame exports depend on the actual `zenjpegxs` library. Three functions
+member `zenjpegxs-test-ffi` owns all raw-pointer conversion. Its build script reads
+the product's module graph and compiles those actual source files, with
+`forbid(unsafe_code)` on every implementation module. Kernel and frame exports
+share that implementation; no separately maintained module graph or transcribed
+math is used. Three functions
 were made `pub(crate)` for this source reuse; no public codec API was added.
 
 The adapter copies overlapping narrowing inputs before borrowing their output,
@@ -92,7 +94,7 @@ the general case. A Rust regression checks values and cursor state at all eight
 positions, including the reader's existing zero-padded EOF behavior. Original
 upstream expectations remain unchanged.
 
-## Validation, 2026-11-08
+## Initial baseline validation, 2026-11-08
 
 Product fix: `b19c5702`. Test ABI: `38a3acc6`. Fixture bindings: `177d5ac0`.
 Run manifests retain source-file SHA-256 values, binary/library hashes and commands.

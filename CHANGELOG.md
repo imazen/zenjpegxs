@@ -30,6 +30,8 @@
 
 ### Fixed
 
+- Reconstruct short first slices using their actual precinct count in both decoder schedules; retain a real-stream C/Rust regression and explicit C oracle correction (f48023c5).
+
 - Read four-bit values at every starting bit position, including byte crossings, matching the upstream bit-reader fixture (b19c5702).
 
 - Initialize every retained worker scheduler and join worker teardown, preventing late TLS registration and incomplete session cleanup (55da5464).
