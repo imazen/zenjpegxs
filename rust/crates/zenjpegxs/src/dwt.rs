@@ -4,6 +4,36 @@ use crate::{
     unpack::zeros,
 };
 use alloc::vec::Vec;
+
+#[cfg(zenjpegxs_internal_tests)]
+pub(crate) mod test_access {
+    use super::*;
+
+    pub(crate) fn packed_row(
+        input: PlanesRef<'_>,
+        width: u32,
+        depth: u8,
+        bw: u8,
+    ) -> Result<[Vec<i32>; 3]> {
+        let pi = Pi::compute(false, 3, 4, 8, width, 1, 0, 0, 0, &[1; 4], &[1; 4], 0, 1)?;
+        let cfg = EncoderConfig {
+            width,
+            height: 1,
+            bit_depth: depth,
+            msb_aligned: depth > 8,
+            format: ColourFormat::PackedYuv444OrRgb,
+            ..Default::default()
+        };
+        let mut dwt = DwtContext::new(&pi, false, false)?;
+        let mut result = core::array::from_fn(|_| Vec::new());
+        for (c, out) in result.iter_mut().enumerate() {
+            dwt.load(0, c, 0, &pi, &cfg, &input, bw);
+            *out = zeros(width as usize)?;
+            out.copy_from_slice(&dwt.mem[..width as usize]);
+        }
+        Ok(result)
+    }
+}
 #[derive(Clone, Copy, Default)]
 struct ComponentState {
     first: usize,

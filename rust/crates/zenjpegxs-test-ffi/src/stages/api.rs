@@ -267,6 +267,10 @@ pub unsafe extern "C" fn xs_rust_decoder_new(
     crate::called();
     // SAFETY: caller provides input and output allocations of the stated sizes.
     unsafe {
+        if msb > 1 {
+            *out_status = status(Error::BadParameter);
+            return core::ptr::null_mut();
+        }
         let proxy = match proxy {
             0 => crate::ProxyMode::Full,
             1 => crate::ProxyMode::Half,
@@ -391,6 +395,13 @@ pub extern "C" fn xs_rust_profile(code: u32, depth: u8, lossless: u32, _verbose:
 pub extern "C" fn xs_rust_level(w: u32, h: u32, num: u32, den: u32, lossless: u32) -> u16 {
     crate::called();
     crate::profile::level(w, h, num, den, lossless != 0)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn xs_rust_alignment_defaults() -> u32 {
+    crate::called();
+    u32::from(EncoderConfig::default().msb_aligned)
+        | (u32::from(DecoderConfig::default().msb_aligned) << 1)
 }
 
 /// # Safety
