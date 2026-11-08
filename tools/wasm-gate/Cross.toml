@@ -1,0 +1,3 @@
+[build.env]
+passthrough = ["TMPDIR", "CARGO_BUILD_JOBS", "RAYON_NUM_THREADS", "OMP_NUM_THREADS"]
+volumes = ["ZENJPEGXS_RUNTIME_FIXTURES", "TMPDIR"]

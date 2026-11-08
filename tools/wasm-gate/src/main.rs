@@ -1,4 +1,4 @@
-//! WASI runtime differential gate using externally generated real-C fixture files.
+//! Standalone runtime differential gate using externally generated real-C fixtures.
 use std::{fs, path::Path};
 use zenjpegxs::*;
 fn numbers(path: &Path) -> Vec<u32> {
@@ -167,7 +167,7 @@ fn main() {
             Err(e) => println!("FAIL {}: {e}", dir.display()),
         }
     }
-    println!("WASI identity {passed}/{total}");
+    println!("Frame identity {passed}/{total}");
     if passed != total {
         std::process::exit(1);
     }

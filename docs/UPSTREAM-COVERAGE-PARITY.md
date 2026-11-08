@@ -166,3 +166,19 @@ its eight-thread, 16000-message assertion remains intact. The
 [control review receipt](../benchmarks/upstream_control_review_2026-11-08.json)
 records source and binary identities. Resource receipt: `rc=0 64s | peak-RSS
 0.32GiB | min-avail 26269MiB | peak-load 8.17`.
+
+`just upstream-oomify <completed-app-build> <new-output>` runs the original
+seven encoder/decoder allocation-failure configurations on both backends using
+upstream's pinned OOMify revision. Only fixture cleanup is disabled; every
+allocation-index loop and failure assertion remains unchanged. Binaries and
+shared libraries are copied into the result directory to preserve their identity.
+`just upstream-oomify-trace` diagnoses an individual recorded index with GDB.
+
+The [allocation-failure receipt](../benchmarks/upstream_oomify_2026-11-08.json)
+records all 14 Rust configurations passing, with 1218 injected failures, and
+the independent C controls. It exposed infallible encoder weight/header/slice
+allocation sites and private adapter initialization failures. Those sites now
+return allocation errors. All 21 product unit tests and 33 selected original
+fixtures pass afterward. The sweep does not cover every runtime/threaded
+allocation. Resource receipt: `rc=0 17s | peak-RSS 0.03GiB | min-avail
+27394MiB | peak-load 8.28`.

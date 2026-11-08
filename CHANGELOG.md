@@ -8,6 +8,7 @@
 
 ### Added
 
+- Strict registered-unit accounting with 12332 Rust mappings and 53 separately reported mandatory C infrastructure controls (e2018b33).
 - Test-only C ABI and external CMake overlay for original upstream kernel, decoder-corruption, binary-search and bitstream fixtures, with per-case Rust-call checks.
 - Reusable encoded frame buffers through `Encoder::encode_into`, sharing the existing strided encoder and clearing output lengths on errors.
 - Parity-gated isolated CPU/memory/heap profiling and optional Coz frame progress points, with attune/assembly attribution (caeab2c9).
@@ -30,6 +31,7 @@
 
 ### Fixed
 
+- Return allocation errors for encoder weight/header/slice storage and private C-test session setup; retain the original OOMify assertions (31d5d422).
 - Reconstruct short first slices using their actual precinct count in both decoder schedules; retain a real-stream C/Rust regression and explicit C oracle correction (f48023c5).
 
 - Read four-bit values at every starting bit position, including byte crossings, matching the upstream bit-reader fixture (b19c5702).

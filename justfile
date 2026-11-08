@@ -48,6 +48,12 @@ upstream-coverage inventory results output:
 upstream-evidence-tests:
     python3 tools/upstream-tests/test_coverage.py
 
+upstream-oomify build output:
+    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/upstream-tests/run_oomify.py '{{build}}' '{{output}}' 2>&1 | tee '{{output}}.log'
+
+upstream-oomify-trace run backend index output kind="encoder":
+    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/upstream-tests/debug_oomify.py '{{run}}' '{{backend}}' '{{index}}' '{{output}}' --kind '{{kind}}' 2>&1 | tee '{{output}}.wrapper.log'
+
 upstream-test-source-check:
     python3 tools/upstream-tests/source_lock.py reference/SVT-JPEG-XS
 
@@ -109,6 +115,10 @@ wasm-gate:
     df -h /home
     cd tools/wasm-gate && TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo build --target wasm32-wasip1 2>&1 | tee "$HOME/tmp/zenjpegxs-wasm-build.log"
     TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- wasmtime --dir /mnt/v/output/zenjpegxs/wasm-gate tools/wasm-gate/target/wasm32-wasip1/debug/zenjpegxs-wasm-gate.wasm /mnt/v/output/zenjpegxs/wasm-gate 2>&1 | tee "$HOME/tmp/zenjpegxs-wasm-run.log"
+
+# Reuse the C byte/pixel fixtures in a capped target runtime container.
+cross-runtime target fixtures output:
+    ZENJPEGXS_RUNTIME_FIXTURES='{{fixtures}}' TMPDIR="$HOME/tmp" CROSS_CONTAINER_OPTS='--memory=12g --memory-swap=12g --cpus=4 --cpu-shares=256' flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cross run --locked --manifest-path tools/wasm-gate/Cargo.toml --target '{{target}}' -- '{{fixtures}}' 2>&1 | tee '{{output}}'
 
 wasm-simd:
     df -h /home
