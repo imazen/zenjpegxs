@@ -13,6 +13,15 @@ Do not weaken an existing gate to make the port pass. Enumerate missing coverage
 
 ## Known Bugs / incomplete translation
 
+The private upstream fixture transport copies C descriptors. Some original
+fixtures initialize only fields consumed by external C calls, leaving metadata
+uninitialized when copied by the inlined adapter. Generated private fixtures now
+initialize that metadata without changing active pixels or assertions. Native
+x86 passes all 47 selected repeated/boundary cases, and Valgrind reports zero
+errors in both original fuzz replays and 22 selected fixture cases. The current
+coverage ledger maps 12316/12385 registered cases; 69 remain unclassified or
+unbound. Partial packet input and external video-fixture coverage remain open.
+
 Adversarial public configuration exposed two arithmetic panics: usize row
 strides could overflow required-length arithmetic, and oversized encoder
 dimensions could overflow the rate-size product before dimension rejection.

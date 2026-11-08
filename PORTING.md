@@ -110,10 +110,11 @@ refreshes the full 468-cell timing grid with the same final decoder binary.
 ### Upstream test-suite reuse
 
 The complete upstream GoogleTest suite has not been redirected to Rust. The
-retained audit maps 12268 of the original 12385 registered C cases to passing
+retained audit maps 12316 of the original 12385 registered C cases to passing
 ARM Rust counterparts, with matching parameters and dispatch receipts. The
-117 remaining entries include 38 disabled repeated wavelet tests with pixel
-assertions, C transport/application contracts and remaining kernel helpers.
+69 remaining entries include C transport/application contracts and two SIMD
+representation/safety helpers. All 43 disabled cases now have passing native x86
+Rust bindings, including the 38 repeated wavelet pixel assertions.
 These cross-architecture bindings do not replace native x86 execution.
 The [coverage gate](docs/UPSTREAM-COVERAGE-PARITY.md) owns current scope and
 missing assertions; [the initial adapter record](docs/UPSTREAM-TESTS.md)

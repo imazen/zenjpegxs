@@ -27,7 +27,7 @@ This ledger accounts for fixture/assertion parity, not Rust line coverage.
 | Topology, proxy, profile/level, validation and header assertions | Topology/proxy tables and profile/level codec assertions pass; validation/header coverage partial |
 | Encoder/decoder integration, lossless, MSB, alpha and packets | Lossless, MSB and alpha assertions pass through real Rust sessions; packets incomplete |
 | C transport, logging, application-only assertions | Unclassified; no silent exclusion |
-| Disabled timing/printing tests and existing skips | 38 repeated IDWT cases contain pixel assertions; complete execution pending; preserve original repetition counts |
+| Disabled timing/printing tests and existing skips | All 43 disabled cases have passing native x86 Rust bindings: 38 repeated IDWT pixel assertions, four dequantization diagnostics and one VLC print matrix; original repetition counts preserved |
 | Upstream test-update detection and sync procedure | Source lock detects drift in all 72 upstream test files; sync documentation in progress |
 | Clean public API review and cross-platform execution | Missing |
 
@@ -82,11 +82,12 @@ finishes that row before rejecting without committing the cursor/budget. All
 18 product unit tests pass after the correction. The two invalid geometries
 skipped by the original alpha fixture additionally check real Rust rejection.
 
-Against the original x86 registry, the retained audit maps **12268 of
+Against the original x86 registry, the retained audit maps **12316 of
 12385 registered C cases** to passing ARM Rust counterparts with matching
-parameter values and dispatch receipts. **117 cases remain unmapped**, including
-43 disabled cases; 38 of those contain final pixel assertions, four print
-dequantization timings and one prints the VLC matrix. This is not complete coverage. These are fixture/assertion
+parameter values and dispatch receipts. **69 cases remain unmapped**: 22 API
+validation cases, 23 wait-policy cases, 13 CLI cases, three logging cases, two
+profile-name formatting cases, two framework samples, two slice-warning cases
+and two C SIMD representation/safety helpers. This is not complete coverage. These are fixture/assertion
 bindings across architectures, not native x86 execution evidence. The strict
 `just upstream-parity` command must remain failing until every required
 assertion and architectural distinction has a verified disposition.
@@ -105,3 +106,27 @@ controls. The application receipts count actual encode/decode calls and record
 the selected process-wide native, scalar or at-most-v3 dispatch. This Linux link
 adapter is test infrastructure; partial packet input is still unsupported, and
 its application latency output is not benchmark evidence.
+
+The [repeated-assertion and boundary receipts](../benchmarks/upstream_repeated_and_boundary_2026-11-08.json)
+record 47/47 selected native x86 cases passing across seven dispatch permutations,
+including all 38 disabled repeated wavelet assertions with their original repeat
+counts. The original dequantization timing and VLC printing grids also execute;
+their printed timings are not benchmark results. A separate ARM selection passes
+20/20 parser/validation cases across nine permutations.
+
+The application build also creates replay targets for the original C fuzz entry
+points. Their bounded native self-tests reach 39 Rust encodes and 1576 Rust
+decodes through the original configuration/proxy/alignment paths. The encoder
+fixture's intentionally uninitialized pixels are initialized before Rust borrows
+them; configuration bytes and limits remain unchanged. These are bounded replay
+results, not coverage-guided fuzzing duration, and partial packet input remains
+unsupported. Cloned C descriptors initialize unused metadata before the private
+transport copies them; no original expected pixel or assertion changes.
+
+Valgrind 3.26.0 reports zero errors and no definite/indirect loss for both fuzz
+replays and 22 selected fixture cases. Possible-loss totals are 6960 bytes for
+encoder replay, 4656 for decoder replay and 48 for the fixture selection; the
+encoder/decoder totals remain identical after four repeats. Stacks identify
+runtime thread initialization and Crossbeam epoch storage; no suppression is
+used. Resource receipt: `rc=0 54s | peak-RSS 0.31GiB | min-avail 47189MiB |
+peak-load 2.73`.
