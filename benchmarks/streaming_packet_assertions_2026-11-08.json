@@ -263,5 +263,222 @@
   ],
   "resource_receipt": "run-heavy: done rc=0 54s | peak-RSS 0.38GiB | min-avail 47423MiB | peak-load 2.27",
   "scope": "Private C descriptors retain completed pixels for get_frame; compressed input is bounded to the current header/slice. Error-frame Lcod consumption, incomplete EOS, close, null-plane and stride assertions retain upstream expectations. Later cfg(test)-only allocation-bound controls have separate source identity.",
-  "raw_run": "tower:/mnt/user/coefficient/output/zenjpegxs/streaming-20261108/upstream-packet-04"
+  "raw_run": "tower:/mnt/user/coefficient/output/zenjpegxs/streaming-20261108/upstream-packet-04",
+  "memcheck": {
+    "passed_cases": 35,
+    "required_cases": 35,
+    "results_sha256": "86f2d9fd8ab044d6e750630573b65d248b99906c55f58de2014f2850fcfb639c",
+    "process_summaries": [
+      {
+        "file": "memcheck.333167.log",
+        "sha256": "b1aea2cce557893230aec489359a2627918a9a454155734d3ff5984183de93e6",
+        "errors": [
+          0
+        ],
+        "definite_loss": [
+          0
+        ],
+        "indirect_loss": [
+          0
+        ],
+        "possible_loss": [
+          4656
+        ]
+      },
+      {
+        "file": "memcheck.388832.log",
+        "sha256": "f867cca55202c5f7eca9f81887eaff2b7125bad9560e75824dc926fe7d102e45",
+        "errors": [
+          0
+        ],
+        "definite_loss": [
+          0
+        ],
+        "indirect_loss": [
+          0
+        ],
+        "possible_loss": [
+          6960
+        ]
+      },
+      {
+        "file": "memcheck.388852.log",
+        "sha256": "b4120a763a515986bf8af198cb67d0eb3c3eeb539cb505de7cd89447f92075d6",
+        "errors": [
+          0
+        ],
+        "definite_loss": [
+          0
+        ],
+        "indirect_loss": [
+          0
+        ],
+        "possible_loss": [
+          6960
+        ]
+      },
+      {
+        "file": "memcheck.388860.log",
+        "sha256": "7af637be81bf2e49107f9e1f5bc8141f94dec745d26708df4ec562d6ab4fb43b",
+        "errors": [
+          0
+        ],
+        "definite_loss": [
+          0
+        ],
+        "indirect_loss": [
+          0
+        ],
+        "possible_loss": [
+          2352
+        ]
+      },
+      {
+        "file": "memcheck.388872.log",
+        "sha256": "0fcb59aba9df660c75de3d85f8fb4a973146ec4bd0810b0eb0c5c69ce2e72bbf",
+        "errors": [
+          0
+        ],
+        "definite_loss": [
+          0
+        ],
+        "indirect_loss": [
+          0
+        ],
+        "possible_loss": [
+          6960
+        ]
+      },
+      {
+        "file": "memcheck.388888.log",
+        "sha256": "7203575f303852e85ce4d0ab96579638e6980c3c008bb3a4ecae933bf562049d",
+        "errors": [
+          0
+        ],
+        "definite_loss": [
+          0
+        ],
+        "indirect_loss": [
+          0
+        ],
+        "possible_loss": [
+          6960
+        ]
+      },
+      {
+        "file": "memcheck.388905.log",
+        "sha256": "4db19328ef5a584336b941aa7c942017f64f1295537f28b7a71c7c3cd9a19b6d",
+        "errors": [
+          0
+        ],
+        "definite_loss": [
+          0
+        ],
+        "indirect_loss": [
+          0
+        ],
+        "possible_loss": [
+          6960
+        ]
+      },
+      {
+        "file": "memcheck.388913.log",
+        "sha256": "e74aad1c07cd3dc340fc74ae9b8d3f797f9f8402610437e1d66ab89ed08c1646",
+        "errors": [
+          0
+        ],
+        "definite_loss": [
+          0
+        ],
+        "indirect_loss": [
+          0
+        ],
+        "possible_loss": [
+          4656
+        ]
+      },
+      {
+        "file": "memcheck.388918.log",
+        "sha256": "22e5ceaa0ac8a22b8c34638d9f4488931b786ba42b254370c44296c33b610103",
+        "errors": [
+          0
+        ],
+        "definite_loss": [
+          0
+        ],
+        "indirect_loss": [
+          0
+        ],
+        "possible_loss": [
+          4656
+        ]
+      },
+      {
+        "file": "memcheck.388923.log",
+        "sha256": "62857141d7e4c993545fe8fea55ecc0f8d948dedc621b32a4ab21b17824cda7d",
+        "errors": [
+          0
+        ],
+        "definite_loss": [
+          0
+        ],
+        "indirect_loss": [
+          0
+        ],
+        "possible_loss": [
+          4656
+        ]
+      },
+      {
+        "file": "memcheck.388927.log",
+        "sha256": "34ddc3a25b7effb91860c2ad81f50ca61c576bd7ad41e6b72f096d153df71731",
+        "errors": [
+          0
+        ],
+        "definite_loss": [
+          0
+        ],
+        "indirect_loss": [
+          0
+        ],
+        "possible_loss": [
+          4656
+        ]
+      },
+      {
+        "file": "memcheck.388942.log",
+        "sha256": "426a58030caccfa540ca39e841c59bff3b2721cdb2deb34c8932ab30b852a976",
+        "errors": [
+          0
+        ],
+        "definite_loss": [
+          0
+        ],
+        "indirect_loss": [
+          0
+        ],
+        "possible_loss": [
+          4656
+        ]
+      },
+      {
+        "file": "memcheck.388952.log",
+        "sha256": "3cb4e5b7d88c8fbf88514ebc041ae20587dafa506dda20820b7aaae838f4a91a",
+        "errors": [
+          0
+        ],
+        "definite_loss": [
+          0
+        ],
+        "indirect_loss": [
+          0
+        ],
+        "possible_loss": [
+          4656
+        ]
+      }
+    ],
+    "resource_receipt": "run-heavy: done rc=0 324s | peak-RSS 0.22GiB | min-avail 48763MiB | peak-load 1.31",
+    "raw_run": "tower:/mnt/user/coefficient/output/zenjpegxs/streaming-20261108/packet-memcheck-02"
+  }
 }

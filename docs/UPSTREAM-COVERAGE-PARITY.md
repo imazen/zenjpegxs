@@ -22,6 +22,15 @@ unit ledger or establish video latency. Resource receipt:
 run-heavy: done rc=0 54s | peak-RSS 0.38GiB | min-avail 47423MiB | peak-load 2.27
 ```
 
+The same frozen 35-case executable also passes Valgrind: all 13 process
+summaries report zero errors and no definite/indirect loss. Possible-loss
+reports remain visible (2352, 4656 or 6960 bytes per process); they are not
+reported as zero leaks. The receipt retains each log hash. Resource receipt:
+
+```text
+run-heavy: done rc=0 324s | peak-RSS 0.22GiB | min-avail 48763MiB | peak-load 1.31
+```
+
 The target is every applicable upstream integration, sweep and unit assertion,
 using its original goldens, parameter grids, bounds and expected results. The
 registered unit ledger now accounts for all 12385 cases: 12332 passing Rust
