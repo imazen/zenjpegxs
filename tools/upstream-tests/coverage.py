@@ -149,7 +149,7 @@ BINDINGS["TestApiValidation.cc"]={n:"Rust_"+n for n in [
 # Only the encoder stride fixture is bound above; the decoder fixture with the
 # same name has its own transport and output-buffer contract.
 CLASS_BINDINGS[("TestApiValidation.cc","DecoderFrameMode","StrideOverflowRejected")]="Rust_StrideOverflowRejected"
-CLASS_BINDINGS[("TestApiValidation.cc","DecoderPacketMode","StrideOverflowRejected")]=None
+CLASS_BINDINGS[("TestApiValidation.cc","DecoderPacketMode","StrideOverflowRejected")]="Rust_StrideOverflowRejected"
 for n in ["planes_word_matches_reference","nonempty_mask_matches_reference",
           "groups_masked_matches_reference","data_groups_sse_matches_reference"]:
     BINDINGS["TestPack.cc"][n]="Rust_"+n
@@ -170,7 +170,18 @@ BINDINGS["TestUnPack.cc"]["AVX512_matches_AVX2"]=["RustScalarContract"]
 FIXED_BINDINGS={
     ("TestDecoderSliceSize.cc","FrameAndPacketMode/DecoderSliceSize","ValidStreamLogsNoSizeWarning/0"):
         ("DecoderSliceSize","RustFrameContract"),
+    ("TestDecoderSliceSize.cc","FrameAndPacketMode/DecoderSliceSize","ValidStreamLogsNoSizeWarning/1"):
+        ("DecoderSliceSize","RustPacketContract"),
 }
+PACKET_CASES={
+    "DecoderInit":["InvalidPacketizationModeReturnsError","LosslessRejectsPacketizationMode"],
+    "DecoderFrameMode":["SendPacketReturnsError","NullBitstreamBufferReturnsError"],
+    "DecoderPacketMode":["LcodSmallerThanHeaderDoesNotStall","NullBitstreamBufferReturnsError",
+        "CloseWithPartiallySentFrameDoesNotHang","CloseWithQueuedSlicesDoesNotHang",
+        "EocAfterPartiallySentFrameDeliversErrorFrame","StrideOverflowRejected","NullImagePlaneRejected"],
+}
+for fixture,names in PACKET_CASES.items():
+    for name in names:CLASS_BINDINGS[("TestApiValidation.cc",fixture,name)]="Rust_"+name
 
 
 def properties(case):
@@ -245,6 +256,19 @@ def audit(xml, supplements=()):
                     record["status"] = receipt(counterpart)
                     if fixed and properties(counterpart).get("xs_child_rust_decode_frames")!="3":
                         record["status"]="missing-child-decode-proof"
+                    if fixed and record["status"]=="mapped":
+                        expected="3" if parameter=="1" else "0"
+                        if properties(counterpart).get("xs_child_packet_decode_calls")!=expected:
+                            record["status"]="missing-child-packet-proof"
+                    if source=="TestApiValidation.cc" and name in PACKET_CASES.get(fixture,[]) and record["status"]=="mapped":
+                        proof=properties(counterpart)
+                        record["transport"]="private complete-frame reassembly; product incremental reconstruction not claimed"
+                        try:
+                            calls=int(proof.get("xs_packet_decode_calls","-1"))
+                        except ValueError:
+                            calls=-1
+                        if proof.get("xs_packet_transport")!="complete-frame-reassembly" or calls<0:
+                            record["status"]="missing-packet-transport-proof"
                 if record["status"] != "mapped":
                     break
             if source=="TestPack.cc" and name=="load_reversed_and_nibble":

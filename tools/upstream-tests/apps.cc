@@ -1,7 +1,7 @@
 /* Private link adapter for the unchanged upstream command-line applications.
  * C retains file/argument/pool handling; every frame uses the real Rust codec.
  * This transport is test infrastructure, not a shipped SVT-compatible API.
- * Packet-input mode is explicitly unsupported in this first adapter. */
+ * Packet input is reassembled in safe Rust before frame decoding. */
 #include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
@@ -21,9 +21,10 @@ static void write_receipt() {
     if (!path) return;
     auto* output=std::fopen(path,"wx");
     if (!output) std::abort();
-    std::fprintf(output,"{\"xs_backend\":\"rust\",\"xs_rust_calls\":%llu,\"xs_encode_frames\":%llu,\"xs_decode_frames\":%llu,\"dispatch\":\"%s\",\"packet_input\":false}\n",
+    std::fprintf(output,"{\"xs_backend\":\"rust\",\"xs_rust_calls\":%llu,\"xs_encode_frames\":%llu,\"xs_decode_frames\":%llu,\"xs_packet_decode_frames\":%llu,\"dispatch\":\"%s\",\"packet_input\":%s,\"packet_transport\":\"complete-frame-reassembly\"}\n",
         static_cast<unsigned long long>(xs_rust_calls()),static_cast<unsigned long long>(xs_rust_frame_calls(0)),
-        static_cast<unsigned long long>(xs_rust_frame_calls(1)),dispatch_name);
+        static_cast<unsigned long long>(xs_rust_frame_calls(1)),static_cast<unsigned long long>(xs_rust_packet_calls()),
+        dispatch_name,xs_rust_packet_calls() ? "true":"false");
     if (std::fclose(output)) std::abort();
 }
 struct ReceiptRegistration {ReceiptRegistration() {
@@ -102,7 +103,6 @@ SvtJxsErrorType_t __wrap_svt_jpeg_xs_encoder_get_packet(svt_jpeg_xs_encoder_api_
 }
 SvtJxsErrorType_t __wrap_svt_jpeg_xs_decoder_init(uint64_t major,uint64_t minor,svt_jpeg_xs_decoder_api_t* dec,
     const uint8_t* bytes,size_t size,svt_jpeg_xs_image_config_t* image) {
-    if (dec && dec->packetization_mode) return SvtJxsErrorBadParameter;
     auto status=rust_decoder_init(major,minor,dec,bytes,size,image);
     if (status) return status;
     auto* session=new AppSession;session->codec=static_cast<RustBlockingSession*>(dec->private_ptr);
@@ -132,16 +132,22 @@ SvtJxsErrorType_t __wrap_svt_jpeg_xs_decoder_get_frame(svt_jpeg_xs_decoder_api_t
     auto codec=*dec;codec.private_ptr=session->codec;
     return rust_decoder_get(&codec,frame,1);
 }
-SvtJxsErrorType_t __wrap_svt_jpeg_xs_decoder_send_packet(svt_jpeg_xs_decoder_api_t*,
-    svt_jpeg_xs_frame_t*,uint32_t* consumed) {
-    if (consumed) *consumed=0;
-    return SvtJxsErrorUndefined;
+SvtJxsErrorType_t __wrap_svt_jpeg_xs_decoder_send_packet(svt_jpeg_xs_decoder_api_t* dec,
+    svt_jpeg_xs_frame_t* frame,uint32_t* consumed) {
+    if (!dec || !dec->private_ptr) return SvtJxsErrorDecoderInvalidPointer;
+    auto* session=static_cast<AppSession*>(dec->private_ptr);
+    std::lock_guard<std::mutex> lock(session->mutex);
+    auto codec=*dec;codec.private_ptr=session->codec;
+    const auto status=rust_decoder_packet(&codec,frame,consumed);
+    session->available.notify_one();return status;
 }
 SvtJxsErrorType_t __wrap_svt_jpeg_xs_decoder_send_eoc(svt_jpeg_xs_decoder_api_t* dec) {
     if (!dec || !dec->private_ptr) return SvtJxsErrorDecoderInvalidPointer;
     auto* session=static_cast<AppSession*>(dec->private_ptr);
     std::lock_guard<std::mutex> lock(session->mutex);
-    session->eoc=true;session->available.notify_one();return SvtJxsErrorNone;
+    auto codec=*dec;codec.private_ptr=session->codec;
+    const auto status=rust_decoder_eoc(&codec);
+    session->eoc=true;session->available.notify_one();return status;
 }
 SvtJxsErrorType_t __wrap_svt_jpeg_xs_decoder_get_single_frame_size_with_proxy(const uint8_t* bytes,size_t size,
     svt_jpeg_xs_image_config_t* image,uint32_t* frame_size,uint32_t fast,proxy_mode_t proxy) {

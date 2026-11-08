@@ -8,6 +8,11 @@ use core::ffi::c_void;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static FRAME_CALLS: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
+static PACKET_CALLS: AtomicU64 = AtomicU64::new(0);
+#[unsafe(no_mangle)]
+pub extern "C" fn xs_rust_packet_calls() -> u64 {
+    PACKET_CALLS.load(Ordering::Relaxed)
+}
 #[unsafe(no_mangle)]
 pub extern "C" fn xs_rust_frame_calls(kind: u32) -> u64 {
     FRAME_CALLS[kind as usize].load(Ordering::Relaxed)
@@ -122,6 +127,10 @@ fn layout_words(layout: ImageLayout) -> [u32; 13] {
 struct EncodeSession {
     encoder: Encoder,
     frame: EncodedFrame,
+}
+struct DecodeSession {
+    decoder: Decoder,
+    packet: Option<super::packet::PacketInput>,
 }
 
 /// # Safety
@@ -298,10 +307,28 @@ pub unsafe extern "C" fn xs_rust_decoder_new(
     out_status: *mut i32,
     layout: *mut u32,
 ) -> *mut c_void {
+    // SAFETY: this forwards the same caller-owned allocations with frame mode.
+    unsafe { xs_rust_decoder_new_mode(bytes, length, threads, proxy, msb, 0, out_status, layout) }
+}
+
+/// # Safety
+/// Same buffer/ownership contract as xs_rust_decoder_new. mode selects the
+/// private C test transport (0 frame, 1 complete-frame packet reassembly).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn xs_rust_decoder_new_mode(
+    bytes: *const u8,
+    length: usize,
+    threads: u32,
+    proxy: u32,
+    msb: u32,
+    mode: u32,
+    out_status: *mut i32,
+    layout: *mut u32,
+) -> *mut c_void {
     crate::called();
     // SAFETY: caller provides input and output allocations of the stated sizes.
     unsafe {
-        if msb > 1 {
+        if msb > 1 || mode > 1 {
             *out_status = status(Error::BadParameter);
             return core::ptr::null_mut();
         }
@@ -314,18 +341,28 @@ pub unsafe extern "C" fn xs_rust_decoder_new(
                 return core::ptr::null_mut();
             }
         };
-        match Decoder::new(
-            crate::input(bytes, length),
-            DecoderConfig {
-                threads: threads.max(1) as usize,
-                proxy,
-                msb_aligned: msb != 0,
-            },
-        ) {
-            Ok(decoder) => {
-                crate::output(layout, 13).copy_from_slice(&layout_words(decoder.layout()));
+        let input = crate::input(bytes, length);
+        let create = || {
+            let packet = if mode == 1 {
+                Some(super::packet::PacketInput::new(input)?)
+            } else {
+                None
+            };
+            let decoder = Decoder::new(
+                input,
+                DecoderConfig {
+                    threads: threads.max(1) as usize,
+                    proxy,
+                    msb_aligned: msb != 0,
+                },
+            )?;
+            Ok::<_, Error>(DecodeSession { decoder, packet })
+        };
+        match create() {
+            Ok(session) => {
+                crate::output(layout, 13).copy_from_slice(&layout_words(session.decoder.layout()));
                 *out_status = 0;
-                Box::into_raw(Box::new(decoder)).cast()
+                Box::into_raw(Box::new(session)).cast()
             }
             Err(e) => {
                 *out_status = status(e);
@@ -352,28 +389,64 @@ pub unsafe extern "C" fn xs_rust_decoder_decode(
     crate::called();
     // SAFETY: pointers and allocation sizes obey the boundary contract.
     let result = unsafe {
+        let state = &mut *session.cast::<DecodeSession>();
+        decode_view(
+            &mut state.decoder,
+            crate::input(bytes, length),
+            outputs,
+            strides,
+            allocations,
+            false,
+        )
+    };
+    result.map_or_else(status, |()| 0)
+}
+
+fn check_output(
+    layout: ImageLayout,
+    pointers: &[*mut c_void],
+    strides: &[u32],
+    allocations: &[u32],
+) -> Result<(), Error> {
+    let pixel_size = if layout.bit_depth <= 8 { 1 } else { 2 };
+    for c in 0..layout.plane_count as usize {
+        if pointers[c].is_null() {
+            return Err(Error::BadParameter);
+        }
+        let p = layout.planes[c];
+        crate::types::check_rows(
+            allocations[c] as usize / pixel_size,
+            strides[c] as usize,
+            u64::from(p.width),
+            p.height,
+        )?;
+    }
+    Ok(())
+}
+
+unsafe fn decode_view(
+    decoder: &mut Decoder,
+    input: &[u8],
+    outputs: *const *mut c_void,
+    strides: *const u32,
+    allocations: *const u32,
+    packet: bool,
+) -> Result<(), Error> {
+    // SAFETY: all descriptors and exclusive output allocations obey the same
+    // contract as xs_rust_decoder_decode. Input is disjoint from those outputs.
+    unsafe {
         (|| {
-            let decoder = &mut *session.cast::<Decoder>();
             let layout = decoder.layout();
-            let input = crate::input(bytes, length);
             let pointers = crate::input(outputs, 4);
             let strides = crate::input(strides, 4);
             let allocations = crate::input(allocations, 4);
+            check_output(layout, pointers, strides, allocations)?;
             macro_rules! decode {
                 ($ty:ty,$variant:ident) => {{
                     let mut buffers: [Vec<$ty>; 4] = core::array::from_fn(|_| Vec::new());
                     for c in 0..layout.plane_count as usize {
                         let p = layout.planes[c];
                         let stride = strides[c] as usize;
-                        if pointers[c].is_null() {
-                            return Err(Error::BadParameter);
-                        }
-                        crate::types::check_rows(
-                            allocations[c] as usize / core::mem::size_of::<$ty>(),
-                            stride,
-                            u64::from(p.width),
-                            p.height,
-                        )?;
                         let count = (p.height as usize - 1) * stride + p.width as usize;
                         buffers[c] = crate::unpack::zeros(count)?;
                     }
@@ -384,6 +457,9 @@ pub unsafe extern "C" fn xs_rust_decoder_decode(
                         view
                     });
                     FRAME_CALLS[1].fetch_add(1, Ordering::Relaxed);
+                    if packet {
+                        PACKET_CALLS.fetch_add(1, Ordering::Relaxed);
+                    }
                     decoder.decode(input, PlanesMut::$variant(output))?;
                     for c in 0..layout.plane_count as usize {
                         let p = layout.planes[c];
@@ -405,6 +481,94 @@ pub unsafe extern "C" fn xs_rust_decoder_decode(
             }
             Ok(())
         })()
+    }
+}
+
+/// # Safety
+/// session is live; four descriptors are initialized and disjoint. This checks
+/// their metadata only and never borrows or dereferences output pixel storage.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn xs_rust_decoder_check_output(
+    session: *const c_void,
+    outputs: *const *mut c_void,
+    strides: *const u32,
+    allocations: *const u32,
+) -> i32 {
+    crate::called();
+    // SAFETY: the caller retains the session and provides four descriptors.
+    let result = unsafe {
+        check_output(
+            (&*session.cast::<DecodeSession>()).decoder.layout(),
+            crate::input(outputs, 4),
+            crate::input(strides, 4),
+            crate::input(allocations, 4),
+        )
+    };
+    result.map_or_else(status, |()| 0)
+}
+
+/// # Safety
+/// session is an exclusive live packet-mode handle. bytes is initialized and
+/// disjoint; consumed/ready are exclusive scalar outputs, disjoint from both.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn xs_rust_decoder_push(
+    session: *mut c_void,
+    bytes: *const u8,
+    length: usize,
+    consumed: *mut u32,
+    ready: *mut u8,
+) -> i32 {
+    crate::called();
+    // SAFETY: the caller owns the handle and supplies initialized input/output.
+    unsafe {
+        *consumed = 0;
+        *ready = 0;
+        let state = &mut *session.cast::<DecodeSession>();
+        let result = state
+            .packet
+            .as_mut()
+            .ok_or(Error::BadParameter)
+            .and_then(|p| p.push(crate::input(bytes, length)));
+        match result {
+            Ok((n, complete)) => {
+                *consumed = n.try_into().expect("C input length fits u32");
+                *ready = u8::from(complete);
+                0
+            }
+            Err(e) => status(e),
+        }
+    }
+}
+
+/// # Safety
+/// session and output descriptors obey xs_rust_decoder_decode. Packet input is
+/// owned by this handle; no C input pointer is retained between calls.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn xs_rust_decoder_finish_packet(
+    session: *mut c_void,
+    outputs: *const *mut c_void,
+    strides: *const u32,
+    allocations: *const u32,
+) -> i32 {
+    crate::called();
+    // SAFETY: the caller retains the session and exclusive output allocations.
+    let result = unsafe {
+        let state = &mut *session.cast::<DecodeSession>();
+        match state.packet.as_mut() {
+            Some(packet) => {
+                let result = decode_view(
+                    &mut state.decoder,
+                    &packet.bytes,
+                    outputs,
+                    strides,
+                    allocations,
+                    true,
+                );
+                packet.bytes.clear();
+                result
+            }
+            None => Err(Error::BadParameter),
+        }
     };
     result.map_or_else(status, |()| 0)
 }
@@ -415,7 +579,7 @@ pub unsafe extern "C" fn xs_rust_decoder_free(session: *mut c_void) {
     if !session.is_null() {
         // SAFETY: ownership was transferred by Box::into_raw above.
         unsafe {
-            drop(Box::from_raw(session.cast::<Decoder>()));
+            drop(Box::from_raw(session.cast::<DecodeSession>()));
         }
     }
 }

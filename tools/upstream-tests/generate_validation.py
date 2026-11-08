@@ -1,7 +1,8 @@
 """Original representable configuration and buffer validation contracts.
 
-C ABI versions/null-object guards, C allocators and packet transport have
-separate ledger entries; these bindings exercise actual Rust codec sessions.
+C ABI versions/null-object guards and C allocators have separate ledger
+entries. Packet bindings identify private complete-frame reassembly explicitly;
+these bindings exercise actual Rust codec sessions.
 """
 from pathlib import Path
 import re
@@ -14,7 +15,7 @@ from generate_integration import CODEC_BINDINGS, renamed_helper
 def generate(reference,output):
     source=(reference/"tests/UnitTests/TestApiValidation.cc").read_text(encoding="utf-8-sig")
     helpers=["init_encoder_with_size","check_packed_alloc_size","check_encoder_stride_overflow",
-             "encode_cpu_profile_with_stride","load_rct_test_encoder"]
+             "encode_cpu_profile_with_stride","load_rct_test_encoder","get_frame_with_timeout"]
     bindings=CODEC_BINDINGS | {name:"rust_"+name for name in helpers}
     text=[notice(source),'#include "TestApiValidation.cc"','#include "blocking-api.h"']
     for name in helpers:
@@ -63,6 +64,26 @@ static SvtJxsErrorType_t rust_layout_by_encoding(uint64_t,uint64_t,
                         ("DecoderInit",["InvalidProxyModeReturnsError"])]:
         for name in names:
             text.append(clone(source,suite,name,"Rust_"+name,bindings))
+    for suite,names in [
+        ("DecoderInit",["InvalidPacketizationModeReturnsError","LosslessRejectsPacketizationMode"]),
+        ("DecoderFrameMode",["SendPacketReturnsError","NullBitstreamBufferReturnsError"]),
+        ("DecoderPacketMode",["LcodSmallerThanHeaderDoesNotStall","NullBitstreamBufferReturnsError",
+            "CloseWithPartiallySentFrameDoesNotHang","CloseWithQueuedSlicesDoesNotHang",
+            "EocAfterPartiallySentFrameDeliversErrorFrame","StrideOverflowRejected","NullImagePlaneRejected"]),
+    ]:
+        for name in names:
+            body=clone(source,suite,name,"Rust_"+name,bindings|{
+                "check_decoder_image_rejected":"rust_check_decoder_image_rejected"})
+            body=body.replace("XS_RUST_CHECK(",'''XS_RUST_CHECK(
+                const auto before_packet_decode=xs_rust_packet_calls();
+                ::testing::Test::RecordProperty("xs_packet_transport","complete-frame-reassembly");''',1)
+            suffix='''
+                ::testing::Test::RecordProperty("xs_packet_decode_calls",
+                    std::to_string(xs_rust_packet_calls()-before_packet_decode));
+            );
+            }'''
+            if not body.endswith(");\n}"):raise ValueError("Clone callback boundary changed")
+            text.append(body[:-4]+suffix)
     text.append('''
 static void rust_expect_init_rejected(const std::vector<uint8_t>& bitstream,const char* message) {
     // Retain the independent C rejection and logger assertions verbatim.
@@ -97,18 +118,25 @@ static void rust_expect_init_rejected(const std::vector<uint8_t>& bitstream,cons
     ::testing::Test::RecordProperty("xs_original_parameter",::testing::PrintToString(packetization_mode));''',
         "result.frames_ok = rust_decode_with_warnings(bitstreams, packetization_mode);":'''
         const auto before_decode=xs_rust_frame_calls(1);
+        const auto before_packet=xs_rust_packet_calls();
         result.frames_ok = rust_decode_with_warnings(bitstreams, packetization_mode);
-        result.decode_frames=xs_rust_frame_calls(1)-before_decode;''',
+        result.decode_frames=xs_rust_frame_calls(1)-before_decode;
+        result.packet_frames=xs_rust_packet_calls()-before_packet;''',
         "EXPECT_EQ(result.size_warnings, 0);":'''EXPECT_EQ(result.size_warnings, 0);
     EXPECT_EQ(result.decode_frames,3u);
+    EXPECT_EQ(result.packet_frames,packetization_mode ? 3u:0u);
     ::testing::Test::RecordProperty("xs_child_rust_decode_frames",std::to_string(result.decode_frames));
+    ::testing::Test::RecordProperty("xs_child_packet_decode_calls",std::to_string(result.packet_frames));
+    ::testing::Test::RecordProperty("xs_packet_transport",packetization_mode ? "complete-frame-reassembly":"whole-frame");
     ::testing::Test::RecordProperty("c_only_assertion","global logger callback; Rust has typed errors");'''}
     for old,new in replacements.items():
         if old not in body:raise ValueError(f"Original slice fixture changed: {old}")
         body=body.replace(old,new,1)
     text=[notice(source),'#include "TestDecoderSliceSize.cc"','#include "blocking-api.h"',
         '#ifndef _WIN32',helper,
-        'struct RustChildResult {int frames_ok;int size_warnings;uint64_t decode_frames;};',body,'#endif']
+        'struct RustChildResult {int frames_ok;int size_warnings;uint64_t decode_frames;uint64_t packet_frames;};',body,
+        body.replace("RustFrameContract","RustPacketContract").replace("static_cast<uint8_t>(0)","static_cast<uint8_t>(1)"),
+        '#endif']
     (output/"RustSliceSize.cc").write_text("\n\n".join(text)+"\n")
 
 

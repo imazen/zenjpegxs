@@ -1,7 +1,8 @@
-/* Unpublished fixture transport, restricted to blocking codec assertions.
+/* Unpublished fixture transport around blocking codec operations.
  * Every encode/decode uses the real reusable Rust session. The C++ deque adapts
  * the fixture's send/get call shape; it is not evidence of a Rust async queue,
- * callbacks, OS waits, cancellation or backpressure implementation. */
+ * callbacks, OS waits, cancellation or backpressure implementation. Packet
+ * input is reassembled in safe Rust before the actual frame decoder runs. */
 #pragma once
 #include <cstring>
 #include <deque>
@@ -14,6 +15,8 @@ struct RustBlockingSession {
     uint32_t layout[13]{};
     struct Result {svt_jpeg_xs_frame_t frame;SvtJxsErrorType_t status;};
     std::deque<Result> ready;
+    bool packet_mode=false,packet_active=false,eoc=false;
+    svt_jpeg_xs_frame_t packet_frame{};
 };
 static inline SvtJxsErrorType_t rust_load_alignment_defaults(uint64_t major,uint64_t minor,
     svt_jpeg_xs_encoder_api_t* enc) {
@@ -103,12 +106,12 @@ static inline SvtJxsErrorType_t rust_decoder_init(uint64_t major,uint64_t minor,
     if (major>SVT_JPEGXS_API_VER_MAJOR || (major==SVT_JPEGXS_API_VER_MAJOR && minor>SVT_JPEGXS_API_VER_MINOR))
         return SvtJxsErrorInvalidApiVersion;
     if (!dec || !image || !bytes) return SvtJxsErrorDecoderInvalidPointer;
-    if (dec->packetization_mode) return SvtJxsErrorUndefined;
     auto* state=new RustBlockingSession;
     int32_t status=0;
-    state->codec=xs_rust_decoder_new(bytes,size,dec->threads_num,dec->proxy_mode,
-        dec->output_bit_depth_msb_aligned,&status,state->layout);
+    state->codec=xs_rust_decoder_new_mode(bytes,size,dec->threads_num,dec->proxy_mode,
+        dec->output_bit_depth_msb_aligned,dec->packetization_mode,&status,state->layout);
     if (status) {delete state;return static_cast<SvtJxsErrorType_t>(status);}
+    state->packet_mode=dec->packetization_mode==1;
     dec->private_ptr=state;rust_image_config(state->layout,image);return SvtJxsErrorNone;
 }
 static inline void rust_decoder_close(svt_jpeg_xs_decoder_api_t* dec) {
@@ -119,6 +122,7 @@ static inline void rust_decoder_close(svt_jpeg_xs_decoder_api_t* dec) {
 static inline SvtJxsErrorType_t rust_decoder_send(svt_jpeg_xs_decoder_api_t* dec,svt_jpeg_xs_frame_t* frame,uint8_t blocking) {
     if (!dec || !dec->private_ptr || !frame) return SvtJxsErrorDecoderInvalidPointer;
     if (blocking!=1 || dec->packetization_mode) return SvtJxsErrorUndefined;
+    if (!frame->bitstream.buffer && frame->bitstream.used_size) return SvtJxsErrorBadParameter;
     auto* state=static_cast<RustBlockingSession*>(dec->private_ptr);
     void* outputs[4]{};uint32_t strides[4]{},allocations[4]{};
     for (unsigned c=0;c<state->layout[3];c++) {
@@ -132,8 +136,56 @@ static inline SvtJxsErrorType_t rust_decoder_send(svt_jpeg_xs_decoder_api_t* dec
 }
 static inline SvtJxsErrorType_t rust_decoder_get(svt_jpeg_xs_decoder_api_t* dec,svt_jpeg_xs_frame_t* frame,uint8_t blocking) {
     if (!dec || !dec->private_ptr || !frame) return SvtJxsErrorDecoderInvalidPointer;
-    if (blocking!=1) return SvtJxsErrorUndefined;
+    if (blocking>1) return SvtJxsErrorUndefined;
     auto* state=static_cast<RustBlockingSession*>(dec->private_ptr);
-    if (state->ready.empty()) return SvtJxsErrorNoErrorEmptyQueue;
+    if (state->ready.empty()) return state->eoc ? SvtJxsDecoderEndOfCodestream:SvtJxsErrorNoErrorEmptyQueue;
     *frame=state->ready.front().frame;const auto status=state->ready.front().status;state->ready.pop_front();return status;
+}
+
+static inline SvtJxsErrorType_t rust_decoder_check_image(RustBlockingSession* state,const svt_jpeg_xs_frame_t* frame) {
+    void* outputs[4]{};uint32_t strides[4]{},allocations[4]{};
+    for (unsigned c=0;c<state->layout[3];c++) {
+        outputs[c]=frame->image.data_yuv[c];strides[c]=frame->image.stride[c];allocations[c]=frame->image.alloc_size[c];
+    }
+    return static_cast<SvtJxsErrorType_t>(xs_rust_decoder_check_output(state->codec,outputs,strides,allocations));
+}
+static inline void rust_decoder_finish_packet(RustBlockingSession* state) {
+    auto result=state->packet_frame;
+    void* outputs[4]{};uint32_t strides[4]{},allocations[4]{};
+    for (unsigned c=0;c<state->layout[3];c++) {
+        outputs[c]=result.image.data_yuv[c];strides[c]=result.image.stride[c];allocations[c]=result.image.alloc_size[c];
+    }
+    auto status=static_cast<SvtJxsErrorType_t>(xs_rust_decoder_finish_packet(state->codec,outputs,strides,allocations));
+    result.bitstream.ready_to_release=1;result.image.ready_to_release=1;
+    state->ready.push_back({result,status});state->packet_active=false;
+}
+static inline SvtJxsErrorType_t rust_decoder_packet(svt_jpeg_xs_decoder_api_t* dec,svt_jpeg_xs_frame_t* frame,uint32_t* consumed) {
+    if (!consumed) return SvtJxsErrorBadParameter;
+    *consumed=0;
+    if (!dec || !dec->private_ptr || !frame) return SvtJxsErrorBadParameter;
+    auto* state=static_cast<RustBlockingSession*>(dec->private_ptr);
+    if (!state->packet_mode) return SvtJxsErrorUndefined;
+    if (state->eoc) return SvtJxsDecoderEndOfCodestream;
+    if (!frame->bitstream.used_size) {
+        frame->bitstream.ready_to_release=1;return SvtJxsErrorDecoderBitstreamTooShort;
+    }
+    if (!frame->bitstream.buffer) return SvtJxsErrorBadParameter;
+    if (!state->packet_active) {
+        auto status=rust_decoder_check_image(state,frame);
+        if (status) return status;
+    }
+    uint8_t complete=0;
+    auto status=static_cast<SvtJxsErrorType_t>(xs_rust_decoder_push(state->codec,frame->bitstream.buffer,
+        frame->bitstream.used_size,consumed,&complete));
+    if (status) return status;
+    if (!state->packet_active && *consumed) {state->packet_frame=*frame;state->packet_active=true;}
+    frame->bitstream.ready_to_release=1;
+    if (!complete) return SvtJxsErrorDecoderBitstreamTooShort;
+    rust_decoder_finish_packet(state);return SvtJxsErrorNone;
+}
+static inline SvtJxsErrorType_t rust_decoder_eoc(svt_jpeg_xs_decoder_api_t* dec) {
+    if (!dec || !dec->private_ptr) return SvtJxsErrorDecoderInvalidPointer;
+    auto* state=static_cast<RustBlockingSession*>(dec->private_ptr);
+    if (state->packet_active) rust_decoder_finish_packet(state);
+    state->eoc=true;return SvtJxsErrorNone;
 }

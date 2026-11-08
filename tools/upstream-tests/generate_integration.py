@@ -14,6 +14,8 @@ CODEC_BINDINGS={
     "svt_jpeg_xs_decoder_close":"rust_decoder_close",
     "svt_jpeg_xs_decoder_send_frame":"rust_decoder_send",
     "svt_jpeg_xs_decoder_get_frame":"rust_decoder_get",
+    "svt_jpeg_xs_decoder_send_packet":"rust_decoder_packet",
+    "svt_jpeg_xs_decoder_send_eoc":"rust_decoder_eoc",
 }
 
 

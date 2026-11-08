@@ -109,10 +109,14 @@ class EvidenceTests(unittest.TestCase):
         ET.SubElement(props,"property",name="xs_original_parameter",value="'\\\\0'")
         self.assertEqual(self.status(self.rust),"missing-child-decode-proof")
         child=ET.SubElement(props,"property",name="xs_child_rust_decode_frames",value="3")
+        self.assertEqual(self.status(self.rust),"missing-child-packet-proof")
+        ET.SubElement(props,"property",name="xs_child_packet_decode_calls",value="0")
         self.assertEqual(self.status(self.rust),"mapped")
         child.set("value","0")
         self.assertEqual(self.status(self.rust),"missing-child-decode-proof")
         self.original.set("name","ValidStreamLogsNoSizeWarning/1")
+        self.assertEqual(self.status(self.rust),"missing-rust-case")
+        self.original.set("name","ValidStreamLogsNoSizeWarning/2")
         self.assertEqual(self.status(self.rust),"unmapped")
 
     def test_register_distinction_requires_actual_writer_and_explicit_scope(self):
@@ -131,6 +135,42 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(self.status(self.rust),"mapped")
         self.rust.find("./properties/property[@name='xs_rust_calls']").set("value","0")
         self.assertEqual(self.status(self.rust),"rust-empty-receipt")
+
+    def test_packet_transport_requires_scope_and_numeric_execution_receipt(self):
+        self.original.set("file","/upstream/TestApiValidation.cc")
+        self.original.set("classname","DecoderPacketMode")
+        self.original.set("name","CloseWithQueuedSlicesDoesNotHang")
+        self.original.attrib.pop("value_param")
+        self.rust.set("classname","DecoderPacketMode")
+        self.rust.set("name","Rust_CloseWithQueuedSlicesDoesNotHang")
+        self.rust.attrib.pop("value_param")
+        self.assertEqual(self.status(self.rust),"missing-packet-transport-proof")
+        props=self.rust.find("properties")
+        scope=ET.SubElement(props,"property",name="xs_packet_transport",value="complete-frame-reassembly")
+        count=ET.SubElement(props,"property",name="xs_packet_decode_calls",value="200")
+        self.assertEqual(self.status(self.rust),"mapped")
+        for invalid in ("", "unknown", "-1", "1.5"):
+            count.set("value",invalid)
+            self.assertEqual(self.status(self.rust),"missing-packet-transport-proof")
+        count.set("value","200")
+        scope.set("value","whole-frame")
+        self.assertEqual(self.status(self.rust),"missing-packet-transport-proof")
+
+    def test_packet_slice_binding_cannot_use_frame_only_receipts(self):
+        self.original.set("file","/upstream/TestDecoderSliceSize.cc")
+        self.original.set("classname","FrameAndPacketMode/DecoderSliceSize")
+        self.original.set("name","ValidStreamLogsNoSizeWarning/1")
+        self.original.set("value_param","packet-parameter")
+        self.rust.set("classname","DecoderSliceSize")
+        self.rust.set("name","RustPacketContract")
+        self.rust.attrib.pop("value_param")
+        props=self.rust.find("properties")
+        ET.SubElement(props,"property",name="xs_original_parameter",value="packet-parameter")
+        ET.SubElement(props,"property",name="xs_child_rust_decode_frames",value="3")
+        count=ET.SubElement(props,"property",name="xs_child_packet_decode_calls",value="0")
+        self.assertEqual(self.status(self.rust),"missing-child-packet-proof")
+        count.set("value","3")
+        self.assertEqual(self.status(self.rust),"mapped")
 
     def test_changed_existing_golden_requires_review(self):
         ref=self.root / "reference"

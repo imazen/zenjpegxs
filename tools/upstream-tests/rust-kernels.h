@@ -15,6 +15,7 @@ extern "C" {
 uint64_t xs_rust_calls(void);
 /* Counts actual encode_into/decode invocations, excluding probes and metadata. */
 uint64_t xs_rust_frame_calls(uint32_t);
+uint64_t xs_rust_packet_calls(void);
 uint8_t xs_rust_encoder_packet(const void*,size_t,size_t*,size_t*);
 /* xs_rust_unpack permits uninitialized writable destination elements. Other
  * in-place operations, including xs_rust_sign, require initialized elements. */
@@ -97,7 +98,11 @@ int32_t xs_rust_encoder_encode(void*,const void* const*,const uint32_t*,const ui
 const uint8_t* xs_rust_encoder_data(const void*,size_t*);
 void xs_rust_encoder_free(void*);
 void* xs_rust_decoder_new(const uint8_t*,size_t,uint32_t,uint32_t,uint32_t,int32_t*,uint32_t*);
+void* xs_rust_decoder_new_mode(const uint8_t*,size_t,uint32_t,uint32_t,uint32_t,uint32_t,int32_t*,uint32_t*);
 int32_t xs_rust_decoder_decode(void*,const uint8_t*,size_t,void* const*,const uint32_t*,const uint32_t*);
+int32_t xs_rust_decoder_check_output(const void*,void* const*,const uint32_t*,const uint32_t*);
+int32_t xs_rust_decoder_push(void*,const uint8_t*,size_t,uint32_t*,uint8_t*);
+int32_t xs_rust_decoder_finish_packet(void*,void* const*,const uint32_t*,const uint32_t*);
 void xs_rust_decoder_free(void*);
 uint16_t xs_rust_profile(uint32_t,uint8_t,uint32_t,uint32_t);
 uint16_t xs_rust_level(uint32_t,uint32_t,uint32_t,uint32_t,uint32_t);

@@ -104,8 +104,10 @@ this malformed input. Valid-stream pixel comparisons retain their exact contract
 decoder front ends around private Rust frame sessions, plus independent C codec
 controls. The application receipts count actual encode/decode calls and record
 the selected process-wide native, scalar or at-most-v3 dispatch. This Linux link
-adapter is test infrastructure; partial packet input is still unsupported, and
-its application latency output is not benchmark evidence.
+adapter is test infrastructure. Packet input is collected in a private safe
+Rust buffer before invoking the actual frame decoder. Its application latency
+output is not benchmark evidence, and this transport does not establish product
+incremental reconstruction or asynchronous scheduling.
 
 The [repeated-assertion and boundary receipts](../benchmarks/upstream_repeated_and_boundary_2026-11-08.json)
 record 47/47 selected native x86 cases passing across seven dispatch permutations,
@@ -119,9 +121,20 @@ points. Their bounded native self-tests reach 39 Rust encodes and 1576 Rust
 decodes through the original configuration/proxy/alignment paths. The encoder
 fixture's intentionally uninitialized pixels are initialized before Rust borrows
 them; configuration bytes and limits remain unchanged. These are bounded replay
-results, not coverage-guided fuzzing duration, and partial packet input remains
-unsupported. Cloned C descriptors initialize unused metadata before the private
+results, not coverage-guided fuzzing duration, and predate the packet-input
+transport. Cloned C descriptors initialize unused metadata before the private
 transport copies them; no original expected pixel or assertion changes.
+
+The packet-input transport passes all 47 selected native x86 API cases across
+seven dispatch permutations, including the original partial-input, end-of-stream,
+200-frame close and three-frame slice-warning assertions. Separate execution
+receipts identify calls to the actual Rust decoder after reassembly; the
+three-frame child process proves all three packet decodes through its result
+pipe. The ledger rejects a frame-only receipt for that packet parameter.
+All 47 also pass Valgrind with zero errors and no definite or indirect loss;
+runtime thread/epoch possible-loss reports remain visible without suppressions.
+Resource receipt: `rc=0 167s | peak-RSS 0.38GiB | min-avail 47245MiB |
+peak-load 2.82`. This extends the private test bridge and adds no product API.
 
 Valgrind 3.26.0 reports zero errors and no definite/indirect loss for both fuzz
 replays and 22 selected fixture cases. Possible-loss totals are 6960 bytes for
