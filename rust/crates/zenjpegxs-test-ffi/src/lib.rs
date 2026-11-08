@@ -77,6 +77,49 @@ pub unsafe extern "C" fn xs_rust_each_tier(
     report.permutations_run as u32
 }
 
+/// # Safety
+/// callback/context obey xs_rust_each_tier. Run once, with native (0) or
+/// maximally disabled/scalar (1), or at-most-v3 (2) dispatch, including all
+/// application threads. The v3 token is a stub on other architectures.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn xs_rust_with_dispatch(
+    mode: u32,
+    callback: unsafe extern "C" fn(*mut core::ffi::c_void),
+    context: *mut core::ffi::c_void,
+) -> u32 {
+    assert!(mode <= 2);
+    let v3 = <archmage::X64V3Token as archmage::SimdToken>::NAME;
+    let mut disabled = 0;
+    if mode != 0 {
+        let _ = archmage::testing::for_each_token_permutation(
+            archmage::testing::CompileTimePolicy::Fail,
+            |p| {
+                if mode != 2 || !p.disabled.contains(&v3) {
+                    disabled = disabled.max(p.disabled.len());
+                }
+            },
+        );
+    }
+    let mut calls = 0;
+    let _ = archmage::testing::for_each_token_permutation(
+        archmage::testing::CompileTimePolicy::Fail,
+        |p| {
+            if calls == 0
+                && p.disabled.len() == disabled
+                && (mode != 2 || !p.disabled.contains(&v3))
+            {
+                std::eprintln!("Rust test dispatch: {}", p.label);
+                // SAFETY: the C++ application supplies one live stack closure.
+                unsafe {
+                    callback(context);
+                }
+                calls += 1;
+            }
+        },
+    );
+    calls
+}
+
 macro_rules! quant_export {
     ($name:ident, $is_dequant:expr) => {
         /// # Safety

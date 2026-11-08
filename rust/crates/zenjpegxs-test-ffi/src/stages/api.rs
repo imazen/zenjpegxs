@@ -5,6 +5,13 @@ use crate::{
     ImageLayout, PlanesMut, PlanesRef, QuantType, RateControl, SignHandling, VerticalPrediction,
 };
 use core::ffi::c_void;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static FRAME_CALLS: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
+#[unsafe(no_mangle)]
+pub extern "C" fn xs_rust_frame_calls(kind: u32) -> u64 {
+    FRAME_CALLS[kind as usize].load(Ordering::Relaxed)
+}
 
 fn format(code: u32) -> Result<ColourFormat, Error> {
     Ok(match code {
@@ -214,12 +221,14 @@ pub unsafe extern "C" fn xs_rust_encoder_encode(
                 let input = PlanesRef::U8(core::array::from_fn(|c| {
                     (buffers[c].as_slice(), strides[c] as usize)
                 }));
+                FRAME_CALLS[0].fetch_add(1, Ordering::Relaxed);
                 session.encoder.encode_into(input, &mut session.frame)
             } else {
                 let buffers = gather::<u16>(sources, strides, allocations, layout)?;
                 let input = PlanesRef::U16(core::array::from_fn(|c| {
                     (buffers[c].as_slice(), strides[c] as usize)
                 }));
+                FRAME_CALLS[0].fetch_add(1, Ordering::Relaxed);
                 session.encoder.encode_into(input, &mut session.frame)
             }
         })()
@@ -240,6 +249,28 @@ pub unsafe extern "C" fn xs_rust_encoder_data(
         let s = &*session.cast::<EncodeSession>();
         *length = s.frame.data.len();
         s.frame.data.as_ptr()
+    }
+}
+
+/// # Safety
+/// session is live/immutable; start/end are disjoint writable usize outputs.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn xs_rust_encoder_packet(
+    session: *const c_void,
+    index: usize,
+    start: *mut usize,
+    end: *mut usize,
+) -> u8 {
+    // SAFETY: the caller retains the encoder and supplies valid scalar outputs.
+    unsafe {
+        let session = &*session.cast::<EncodeSession>();
+        if let Some(range) = session.frame.packets.get(index) {
+            *start = range.start;
+            *end = range.end;
+            1
+        } else {
+            0
+        }
     }
 }
 /// # Safety
@@ -352,6 +383,7 @@ pub unsafe extern "C" fn xs_rust_decoder_decode(
                         c += 1;
                         view
                     });
+                    FRAME_CALLS[1].fetch_add(1, Ordering::Relaxed);
                     decoder.decode(input, PlanesMut::$variant(output))?;
                     for c in 0..layout.plane_count as usize {
                         let p = layout.planes[c];

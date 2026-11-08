@@ -13,6 +13,9 @@
 extern "C" {
 #endif
 uint64_t xs_rust_calls(void);
+/* Counts actual encode_into/decode invocations, excluding probes and metadata. */
+uint64_t xs_rust_frame_calls(uint32_t);
+uint8_t xs_rust_encoder_packet(const void*,size_t,size_t*,size_t*);
 /* xs_rust_unpack permits uninitialized writable destination elements. Other
  * in-place operations, including xs_rust_sign, require initialized elements. */
 int32_t xs_rust_sign(const uint8_t*,uint32_t,uint32_t*,uint32_t*,uint16_t*,uint32_t,uint8_t,int32_t*);
@@ -26,6 +29,7 @@ uint64_t xs_rust_unpack_planes(uint64_t,uint8_t);
 uint32_t xs_rust_vpred_cost(uint32_t,uint8_t*,uint8_t*,uint8_t*,uint8_t,uint8_t);
 void xs_rust_vpred_both(uint32_t,uint32_t,uint8_t,uint32_t,uint8_t*,uint8_t*,uint8_t*,uint8_t*,uint8_t,uint8_t,uint32_t*,uint32_t*);
 uint32_t xs_rust_each_tier(void (*)(void*), void*);
+uint32_t xs_rust_with_dispatch(uint32_t,void (*)(void*),void*);
 void xs_rust_quant(uint16_t*, uint32_t, uint8_t*, uint32_t, uint8_t, QUANT_TYPE);
 void xs_rust_dequant(uint16_t*, uint32_t, uint8_t*, uint32_t, uint8_t, QUANT_TYPE);
 void xs_rust_dwt_h(int32_t*, int32_t*, const int32_t*, uint32_t);

@@ -26,6 +26,7 @@ def main():
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--source-revision", default="source-only; see source_files_sha256")
     parser.add_argument("--memcheck", action="store_true", help="Also run the selected tests under Valgrind")
+    parser.add_argument("--apps",action="store_true",help="Also build unchanged upstream applications with private Rust frame bindings")
     parser.add_argument("--require-parity", action="store_true",
                         help="Fail unless every registered upstream case has an accepted coverage disposition")
     args = parser.parse_args()
@@ -44,7 +45,7 @@ def main():
     meta = {"source_files_sha256": manifest, "source_revision": args.source_revision,
             "reference_revision": (root / "reference/upstream-revision.txt").read_text().strip(),
             "pid": os.getpid(), "started_utc": datetime.now(timezone.utc).isoformat(),
-            "features": args.features, "filter": args.filter,
+            "features": args.features, "filter": args.filter,"apps":args.apps,
             "host": os.uname().nodename, "commands": [], "stage": "build"}
 
     def save():
@@ -86,8 +87,10 @@ def main():
             snapshot.add(root/name,arcname=name,recursive=False)
     run(["cmake", "-S", str(root / "tools/upstream-tests"), "-B", str(output / "build"),
          "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", f"-DXS_REFERENCE={reference}",
-         f"-DXS_RUST_LIBRARY={saved_library}"], "configure")
-    run(["cmake", "--build", str(output / "build"), "--target", "SvtJpegxsUnitTests", "--parallel", str(args.jobs)], "cxx-build")
+         f"-DXS_RUST_LIBRARY={saved_library}",f"-DXS_RUST_APPS={'ON' if args.apps else 'OFF'}"], "configure")
+    targets=["SvtJpegxsUnitTests"]+(["SvtJpegxsEncApp","SvtJpegxsDecApp",
+        "SvtJpegxsEncAppCControl","SvtJpegxsDecAppCControl"] if args.apps else [])
+    run(["cmake", "--build", str(output / "build"), "--target", *targets,"--parallel", str(args.jobs)], "cxx-build")
     matches = list((output / "build").rglob("SvtJpegxsUnitTests"))
     binaries = [p for p in matches if p.is_file() and os.access(p, os.X_OK)]
     if len(binaries) != 1:
