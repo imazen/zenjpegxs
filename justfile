@@ -46,6 +46,9 @@ upstream-test-source-check:
 upstream-test-source-candidate output:
     python3 tools/upstream-tests/source_lock.py reference/SVT-JPEG-XS --write-candidate '{{output}}'
 
+upstream-test-review reference revision output:
+    python3 tools/upstream-tests/source_lock.py '{{reference}}' --revision '{{revision}}' --write-candidate '{{output}}'
+
 upstream-rust-test binary output filter="*Rust*":
     test ! -e '{{output}}.xml' && test ! -e '{{output}}.log'
     TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- '{{binary}}' '--gtest_filter={{filter}}' '--gtest_output=xml:{{output}}.xml' 2>&1 | tee '{{output}}.log'

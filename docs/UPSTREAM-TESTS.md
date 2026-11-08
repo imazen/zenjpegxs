@@ -85,6 +85,32 @@ Opaque binary-search handles have C++ RAII ownership. Contract/assertion failure
 fail the test process. Its copies, allocations and atomic coverage counter make
 this a correctness adapter; use the existing persistent benchmarks for speed.
 
+## Updating upstream tests
+
+Stage the new immutable upstream revision in a separate source directory. Keep
+the active reference and existing results intact while reviewing it:
+
+```sh
+just upstream-test-review /absolute/path/to/candidate FULL_40_DIGIT_SHA "$HOME/tmp/xs-proposed-lock.json"
+diff -u tools/upstream-tests/upstream-tests.lock.json "$HOME/tmp/xs-proposed-lock.json"
+```
+
+The proposed lock identifies added, removed and changed files without changing
+the active revision. Review fixture setup, helper bodies, assertions, parameter
+grids and ISA conditions for each change. Generators read original upstream
+bodies, so assertion improvements flow into the next build rather than requiring
+a second transcription. New test names still need exact ledger bindings.
+
+After review, preserve the old reference directory, update
+`reference/upstream-revision.txt`, fetch and verify the new pristine tree, and
+review every explicit oracle patch against that revision. Replace the source
+lock with the reviewed candidate. Updating the lock alone never establishes
+coverage: regenerate the complete registered inventory, run the affected cases
+and then `just upstream-parity` on eligible native hosts, followed by the memory
+check. Changed goldens require the same review as new assertions. Missing
+bindings, changed parameters, skipped candidates and absent Rust receipts fail
+the strict gate.
+
 ## Finding
 
 The original four-bit reader fixture caught an incomplete translation:

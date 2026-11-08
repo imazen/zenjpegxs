@@ -3,6 +3,8 @@ import copy
 import json
 from pathlib import Path
 import tempfile
+import subprocess
+import sys
 import unittest
 import xml.etree.ElementTree as ET
 
@@ -81,6 +83,20 @@ class EvidenceTests(unittest.TestCase):
         source.write_text("ASSERT_EQ(actual,2);")
         with self.assertRaisesRegex(ValueError,"TestExample.cc"):
             check(ref,lock)
+
+    def test_staged_candidate_does_not_relabel_the_active_revision(self):
+        pin=ROOT / "reference/upstream-revision.txt"
+        active=pin.read_bytes()
+        ref=self.root/"candidate";tests=ref/"tests";tests.mkdir(parents=True)
+        (tests/"TestNew.cc").write_text("ASSERT_EQ(actual,7);")
+        proposed=self.root/"proposed.json";revision="a"*40
+        command=[sys.executable,str(ROOT/"tools/upstream-tests/source_lock.py"),str(ref),
+                 "--write-candidate",str(proposed),"--revision",revision]
+        subprocess.run(command,check=True,capture_output=True)
+        self.assertEqual(json.loads(proposed.read_text())["revision"],revision)
+        self.assertEqual(pin.read_bytes(),active)
+        self.assertNotEqual(subprocess.run(command,capture_output=True).returncode,0)
+        self.assertNotEqual(subprocess.run(command[:-2]+["--revision","invalid"],capture_output=True).returncode,0)
 
     def test_both_colour_transform_directions_are_required(self):
         self.original.set("file","/upstream/TestMctEnc.cc")

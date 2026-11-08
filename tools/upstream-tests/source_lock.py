@@ -8,6 +8,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -45,12 +46,15 @@ def main():
     parser.add_argument("reference", type=Path)
     parser.add_argument("--write-candidate", type=Path,
                         help="Write a fresh proposed lock for explicit source/binding review")
+    parser.add_argument("--revision",help="Candidate's immutable 40-digit Git revision; requires --write-candidate")
     args = parser.parse_args()
+    if args.revision and (not args.write_candidate or not re.fullmatch(r"[0-9a-f]{40}",args.revision)):
+        parser.error("--revision requires --write-candidate and a full lowercase Git SHA")
     if args.write_candidate:
         # Exclusive create protects earlier inventories/results from overwrite.
         with args.write_candidate.open("x") as output:
             json.dump(snapshot(args.reference,
-                (ROOT / "reference/upstream-revision.txt").read_text().strip()),output,indent=2)
+                args.revision or (ROOT / "reference/upstream-revision.txt").read_text().strip()),output,indent=2)
             output.write("\n")
     else:
         locked = check(args.reference)
