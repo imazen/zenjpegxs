@@ -12,6 +12,20 @@ import json
 from pathlib import Path
 import xml.etree.ElementTree as ET
 from source_lock import ROOT, check as check_source_lock
+import hashlib
+
+
+ACCEPTED = frozenset(("mapped", "c-control-passed"))
+CONTROL_MANIFEST = json.loads((Path(__file__).parent / "c-control-distinctions.json").read_text())
+CONTROL_DISTINCTIONS = {(c["source"], c["case"]): c["reason"] for c in CONTROL_MANIFEST["cases"]}
+if len(CONTROL_DISTINCTIONS) != CONTROL_MANIFEST["approved_cases"]:
+    raise ValueError("C control distinctions need an explicit reviewed inventory")
+
+
+def check_control_sources(reference):
+    for name, expected in CONTROL_MANIFEST["source_files_sha256"].items():
+        if hashlib.sha256((reference / "tests/UnitTests" / name).read_bytes()).hexdigest() != expected:
+            raise ValueError(f"C control source changed; review its disposition: {name}")
 
 
 # source filename -> exact original test-name -> Rust test-name. ISA alternatives
@@ -218,6 +232,7 @@ def receipt(case):
 def audit(xml, supplements=()):
     cases = list(ET.parse(xml).getroot().iter("testcase"))
     rust = {}
+    controls = {}
     for path in (xml, *supplements):
         for c in ET.parse(path).getroot().iter("testcase"):
             if candidate(c):
@@ -226,6 +241,15 @@ def audit(xml, supplements=()):
                 if previous is not None and previous.get("value_param") != c.get("value_param"):
                     raise ValueError(f"Conflicting parameter receipts for {key}")
                 rust[key] = c
+            else:
+                identity=(Path(c.get("file", "")).name,c.get("classname")+"."+c.get("name"))
+                # Inventory entries are not execution proof. A later inventory
+                # must not replace an actual result supplied by the caller.
+                if c.get("status")=="run":
+                    previous=controls.get(identity)
+                    if previous is not None and previous.get("value_param")!=c.get("value_param"):
+                        raise ValueError(f"Conflicting C control parameters for {identity}")
+                    controls[identity]=c
     ledger = []
     for case in cases:
         if candidate(case):
@@ -237,6 +261,24 @@ def audit(xml, supplements=()):
         fixed=FIXED_BINDINGS.get((source,fixture,case.get("name")))
         if fixed:binding=fixed[1]
         record = {"source": source, "case": fixture + "." + case.get("name"), "status": "unmapped"}
+        distinction=CONTROL_DISTINCTIONS.get((source,record["case"]))
+        if distinction:
+            record["distinction"]=distinction
+            control=controls.get((source,record["case"]))
+            record["status"]="c-control-not-executed"
+            if control is not None:
+                if case.get("value_param")!=control.get("value_param"):
+                    record["status"]="c-control-parameter-mismatch"
+                elif control.find("failure") is not None:
+                    record["status"]="c-control-failed"
+                elif control.find("skipped") is not None:
+                    record["status"]="c-control-not-executed"
+                elif properties(control).get("xs_backend") not in (None,"c"):
+                    record["status"]="c-control-invalid-backend"
+                else:
+                    record["status"]="c-control-passed"
+            ledger.append(record)
+            continue
         if binding:
             bindings = [binding] if isinstance(binding,str) else binding
             keys = [(fixture, b + (slash + parameter if slash else "")) for b in bindings]
@@ -307,15 +349,16 @@ def main():
     parser.add_argument("--allow-incomplete", action="store_true", help="Report progress without declaring parity")
     args = parser.parse_args()
     check_source_lock(args.reference)
+    check_control_sources(args.reference)
     if args.output.exists():
         raise SystemExit("Choose a fresh ledger output; existing results are preserved")
     ledger = audit(args.xml, args.rust_xml)
     summary = dict(Counter(r["status"] for r in ledger))
     args.output.write_text(json.dumps({"summary": summary, "cases": ledger}, indent=2) + "\n")
     print(json.dumps(summary, sort_keys=True))
-    missing = Counter(r["source"] for r in ledger if r["status"] != "mapped")
+    missing = Counter(r["source"] for r in ledger if r["status"] not in ACCEPTED)
     for source, count in sorted(missing.items()):
-        print(f"{source}: {count} cases still require verified Rust coverage")
+        print(f"{source}: {count} cases still require passing assertions or execution proof")
     if missing and not args.allow_incomplete:
         raise SystemExit(1)
 

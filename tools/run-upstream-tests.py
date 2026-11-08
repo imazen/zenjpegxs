@@ -18,6 +18,12 @@ import tarfile
 import xml.etree.ElementTree as ET
 
 
+def parity_filter(selection, controls):
+    positive, separator, negative = selection.partition("-")
+    positive += ":" + ":".join(case for _,case in controls)
+    return positive + (separator + negative if separator else "")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
@@ -35,7 +41,10 @@ def main():
     output.mkdir(parents=True, exist_ok=False)
     reference = root / "reference/SVT-JPEG-XS"
     sys.path.insert(0, str(root / "tools/upstream-tests"))
-    from coverage import audit, candidate, receipt
+    from coverage import ACCEPTED, CONTROL_DISTINCTIONS, audit, candidate, receipt, check_control_sources
+    check_control_sources(reference)
+    if args.require_parity:
+        args.filter = parity_filter(args.filter, CONTROL_DISTINCTIONS)
     manifest = {}
     for pattern in ("rust/crates/zenjpegxs/src/**/*.rs", "rust/crates/zenjpegxs-test-ffi/**/*", "tools/upstream-tests/*",
                     "reference/upstream-revision.txt", "rust/Cargo.toml", "rust/Cargo.lock", "rust/crates/zenjpegxs/Cargo.toml", "tools/run-upstream-tests.py"):
@@ -114,7 +123,7 @@ def main():
     ledger = audit(output / "inventory.xml", [output / "results.xml"])
     coverage = dict(Counter(r["status"] for r in ledger))
     (output / "coverage.json").write_text(json.dumps({"summary": coverage, "cases": ledger}, indent=2) + "\n")
-    meta.update(coverage=coverage, coverage_complete=all(r["status"] == "mapped" for r in ledger))
+    meta.update(coverage=coverage, coverage_complete=all(r["status"] in ACCEPTED for r in ledger))
     save()
     if args.require_parity and not meta["coverage_complete"]:
         fail(f"Upstream parity incomplete: {coverage}; see {output / 'coverage.json'}")

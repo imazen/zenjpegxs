@@ -1,0 +1,99 @@
+{
+  "description": "Complete disposition of the pinned registered GoogleTest inventory. Separate Rust mappings from mandatory C infrastructure controls. External integration scripts and other platforms are not completed by this ledger.",
+  "upstream_revision": "01bc7cc7123d2e4a3e330632fabec873f3cee62b",
+  "summary": {
+    "c-control-passed": 53,
+    "mapped": 12332
+  },
+  "registered_cases": 12385,
+  "ledger_sha256": "2122632425c6bb3e5f12aa0e33350d3507b5720224858c9f4972a2fcf9352f06",
+  "inventory_sha256": "03335b3fa0a0621dcf986bb322a84271d18d2deaf22da177e938061e6edbdd83",
+  "gate_source_sha256": {
+    "tools/upstream-tests/coverage.py": "097653dbed8bcfd2a9f0b8ed2c3d85da504ce682712ae7c1ae4a5a8c28859bbc",
+    "tools/upstream-tests/c-control-distinctions.json": "36dd5ba267d67f8fb8182b319dd4be1a09610131ff23dcaccecd5d548ea6f4d7",
+    "tools/upstream-tests/test_coverage.py": "4554cf0e4678e67e1df176c59eecc6029992bab19f06803942f47e060547d39c",
+    "tools/run-upstream-tests.py": "9b54384a84dd07160bcc36f4c1bebab8c0f69bbb748c5a3d03845d0faadf0ef1"
+  },
+  "evidence": [
+    {
+      "cohort": "native-full-01",
+      "xml_sha256": "b6724011699c680ff9e81f2f5cbb8a4a97e8650c42706583c8e59f63ef4e9f10",
+      "started_utc": "2026-11-08T08:15:08.001928+00:00",
+      "features": "avx512",
+      "filter": "*-*Rust*Repeated*:*RustPrintMatrix*",
+      "binary_sha256": "a01905d78459a82478a99460f59f5b98d8494d000308daa1fafc347d61f48c3f",
+      "library_sha256": "0fd84d30ee025e7ca178f6213c11f4d74cf739ab16aca76d05d6dac7667c8447",
+      "rust_executed": 4811,
+      "rust_failures": 0,
+      "rust_skips": 0,
+      "progress_sha256": "f9ca398bf0a9e79cbd7baf3b08c69d31f706f2092a778d87f54cd9d457995e80",
+      "source_manifest_sha256": "aa6dbb81c61d88359bb134f456b02bad302e0558d4cb2bc7648c90a3b01b6caa"
+    },
+    {
+      "cohort": "native-current-02",
+      "xml_sha256": "e74df99fe43bd7b90d4bf2f850d8dc9e2d1b9e13fa177f13aeff508b7ecabd6f",
+      "started_utc": "2026-11-08T08:01:07.587408+00:00",
+      "features": "avx512",
+      "filter": "*Rust*Repeated*:*RustPrintMatrix*:unpack_n_groups.Rust*:unpack_data_test.RustOut*:unpack_data_test.RustCorrupt*:DecoderFrameMode.Rust*",
+      "binary_sha256": "a7f785b5be179d9f61ee368e8320eaf9d4a11aff79894f9d4b15ea13d248658d",
+      "library_sha256": "0fd84d30ee025e7ca178f6213c11f4d74cf739ab16aca76d05d6dac7667c8447",
+      "rust_executed": 47,
+      "rust_failures": 0,
+      "rust_skips": 0,
+      "progress_sha256": "99bf4fd25876ef2368fd0ff86f17bb31f99e0e809272459f009a1ec90613bccd",
+      "source_manifest_sha256": "f9fc1e6610a1c5adc4b0dc92bbc946c6dc89605a29d8802f519f3f817c0173f9"
+    },
+    {
+      "cohort": "sign-slice-01",
+      "xml_sha256": "bf27e2e9c7fee28e7c035a9594a2dd54b42828cf0ebcee8c0bff44697b91d357",
+      "started_utc": "2026-11-08T08:42:01.981769+00:00",
+      "features": "avx512",
+      "filter": "pack_group_helper.RustSignNibble:DecoderSliceSize.Rust*",
+      "binary_sha256": "ea3d14148ff3e62f6dc17e3a6d651583f416166a7a3dd8abdb813f7b1d24980e",
+      "library_sha256": "0fd84d30ee025e7ca178f6213c11f4d74cf739ab16aca76d05d6dac7667c8447",
+      "rust_executed": 2,
+      "rust_failures": 0,
+      "rust_skips": 0,
+      "progress_sha256": "2ee0e1fb466e6dc94030eead7ba04b9dd0b3c57d7849097cc3e89836759ae179",
+      "source_manifest_sha256": "c5f3d692254fbd5b638d454be981d6ce613364d47b97283ecdb29e921a1e7557"
+    },
+    {
+      "cohort": "packet-transport-02",
+      "xml_sha256": "7bf4482f2b31671c11e78119a8845037f50ed5c18dba53fcafb6720ef0181882",
+      "started_utc": "2026-11-08T09:32:12.591942+00:00",
+      "features": "avx512",
+      "filter": "DecoderInit.Rust*:DecoderFrameMode.Rust*:DecoderPacketMode.Rust*:DecoderSliceSize.Rust*:*Lossless*.Rust*:*MsbAligned.Rust*:*ColorTransform*.Rust*",
+      "binary_sha256": "89c2fa64bc1a448c16188bdd5af625574e1a6a0f0f3fcb0774501aec815f0a23",
+      "library_sha256": "33bf91e1df0f8c8fd0bba7bbb243fe4bda26ace04bed90de6f97ee14c5eab027",
+      "rust_executed": 47,
+      "rust_failures": 0,
+      "rust_skips": 0,
+      "progress_sha256": "d83dfbb31f454bb385b0d99f7fa21912f49f47aff2f395b2564e7ab1ef9a2379",
+      "source_manifest_sha256": "037a077ed48fa656cfff8667a6cab68942ec63d969fff4040da49a22818e2b8b"
+    },
+    {
+      "cohort": "packet-replay-01",
+      "xml_sha256": "40723ea60fde7614956e50b8748c678981d2f2e497392c6b87d5b265b9f241de"
+    },
+    {
+      "cohort": "controls-arm-01",
+      "xml_sha256": "b46d9f49ae37432d9ce847d160cc053b56ba65dfaf572d85bbf2f8a29808cb7a",
+      "started_utc": "2026-11-08T09:47:44.200760+00:00",
+      "features": "",
+      "filter": "SampleUT.Sample1:SampleUT.Sample2:StreamProfileLevelCli.*:ColourFormatCli.*:LogCallback.*:LogDefault.*:TimedWait*.*:ProfileLevelNames.*:ImageBufferAlloc.*:FramePoolAlloc.*:DecoderInit.InvalidApiVersionReturnsError:EncoderInit.InvalidApiVersionReturnsError:EncoderInit.NullEncoderReturnsError:DecoderInit.Rust_NullBitstreamReturnsError",
+      "binary_sha256": "93da28c492e7554baa8ee7b27b2c1a526ad4165a8fadd5e7754385fe61e9990a",
+      "library_sha256": "5d89e334612090b148b759081fbbe35f0ad877962d227089e8f4601ee971246c",
+      "rust_executed": 1,
+      "rust_failures": 0,
+      "rust_skips": 0,
+      "progress_sha256": "f0971ab33711055e08f2521037f10c0c58f0fbd003392488f13964110effba49",
+      "source_manifest_sha256": "55e334a99f1ff07c9d87805d41ec24984d0c27a0d779064d49adc16b7f4d623e"
+    },
+    {
+      "cohort": "empty-input-01",
+      "xml_sha256": "4104bd6d1dd35eedccdef91e948caabb6bb3e8d647ff8275e7cc11e13ebe5b90"
+    }
+  ],
+  "evidence_tests_passed": 18,
+  "source_test_files_locked": 72
+}

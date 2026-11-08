@@ -1,5 +1,5 @@
 {
-  "description": "Proposed C infrastructure distinctions. These entries remain unmapped in the strict Rust gate; none is a Rust execution or product coverage claim. All original assertions must continue to execute as C controls.",
+  "description": "Approved C infrastructure distinctions, 2026-11-08. Each original assertion remains a mandatory C control. These entries never count as Rust execution or product coverage.",
   "upstream_revision": "01bc7cc7123d2e4a3e330632fabec873f3cee62b",
   "source_files_sha256": {
     "TestSample.cc": "80f115bb71b6b9757e87e5abdb20cf408f41b719de9bf11ef3f152772878220e",
@@ -276,5 +276,6 @@
       "case": "EncoderInit.NullEncoderReturnsError",
       "reason": "Exercises C ABI version arguments or a null encoder object; Rust constructors have no ABI-version arguments and methods require a valid typed receiver."
     }
-  ]
+  ],
+  "approved_cases": 53
 }

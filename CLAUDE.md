@@ -19,8 +19,9 @@ uninitialized when copied by the inlined adapter. Generated private fixtures now
 initialize that metadata without changing active pixels or assertions. Native
 x86 passes all 47 selected repeated/boundary cases, and Valgrind reports zero
 errors in both original fuzz replays and 22 selected fixture cases. The current
-native x86 coverage ledger maps 12331/12385 registered cases; 54 remain
-unclassified or unbound. Private packet input now reassembles complete frames
+native x86 coverage ledger maps 12332/12385 registered cases to Rust; 53
+individually approved C infrastructure controls also pass, including on ARM
+under Valgrind. Keep their counts separate. Private packet input reassembles complete frames
 before invoking Rust, with separate execution receipts; product incremental
 reconstruction and external video-fixture coverage remain open.
 

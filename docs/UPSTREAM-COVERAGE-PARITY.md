@@ -1,9 +1,11 @@
 # Upstream coverage parity
 
 The target is every applicable upstream integration, sweep and unit assertion,
-using its original goldens, parameter grids, bounds and expected results. It is
-unfinished. Passing the combined executable is not evidence that C-only cases
-tested Rust. The existing 45 added cases are a starting point, not a parity gate.
+using its original goldens, parameter grids, bounds and expected results. The
+registered unit ledger now accounts for all 12385 cases: 12332 passing Rust
+mappings and 53 separately verified mandatory C controls. External integration
+fixtures and platform execution remain incomplete. C controls never count as
+Rust execution. The original 45-case adapter was only the starting point.
 
 The source-included test ABI is unpublished and excluded from default workspace
 members. It reuses the product module graph and forbids unsafe inside each
@@ -26,10 +28,10 @@ This ledger accounts for fixture/assertion parity, not Rust line coverage.
 | Packing, VLC/GCLI, sign and conversion assertions | Passing bindings, including the actual Rust writer's sign nibble and reader's bounded word guard; C register representation remains an explicit control |
 | Topology, proxy, profile/level, validation and header assertions | Topology/proxy tables and profile/level codec assertions pass; validation/header coverage partial |
 | Encoder/decoder integration, lossless, MSB, alpha and packets | Passing bindings through real Rust sessions; private packet input uses complete-frame reassembly |
-| C transport, logging, application-only assertions | Unclassified; no silent exclusion |
+| C transport, logging, application-only assertions | 53 individually approved mandatory C controls, separately reported; new or changed cases fail closed |
 | Disabled timing/printing tests and existing skips | All 43 disabled cases have passing native x86 Rust bindings: 38 repeated IDWT pixel assertions, four dequantization diagnostics and one VLC print matrix; original repetition counts preserved |
-| Upstream test-update detection and sync procedure | Source lock detects drift in all 72 upstream test files; sync documentation in progress |
-| Clean public API review and cross-platform execution | Missing |
+| Upstream test-update detection and sync procedure | Source lock detects drift in all 72 upstream test files; immutable candidate review and sync procedure documented |
+| Clean public API review and cross-platform execution | Test FFI remains unpublished; output-reuse API reviewed separately; runtime coverage on Windows/macOS remains missing |
 
 Every missing row must become a verified Rust assertion path or an individually
 justified infrastructure distinction with equivalent observable API behavior
@@ -82,16 +84,18 @@ finishes that row before rejecting without committing the cursor/budget. All
 18 product unit tests pass after the correction. The two invalid geometries
 skipped by the original alpha fixture additionally check real Rust rejection.
 
-Against the original x86 registry, the retained native x86 audit maps **12331 of
+Against the original x86 registry, the retained native x86 audit maps **12332 of
 12385 registered C cases** to passing Rust counterparts with matching
-parameter values and dispatch receipts. **54 cases remain unmapped**: 11 API
-validation cases, 23 wait-policy cases, 13 CLI cases, three logging cases, two
-profile-name formatting cases and two framework samples. This is not complete
-coverage. The baseline full run and focused supplements retain distinct source
+parameter values and dispatch receipts. **53 mandatory C controls** cover ten C
+API/allocator cases, 23 wait-policy cases, 13 CLI cases, three logging cases, two
+profile-name formatting cases and two framework samples. Their original
+assertions also pass on ARM under Valgrind. The baseline full run and focused supplements retain distinct source
 and binary identities; the audit is fixture/assertion evidence across those
-runs. The strict
-`just upstream-parity` command must remain failing until every required
-assertion and architectural distinction has a verified disposition.
+runs. The strict `just upstream-parity` command includes all 53 original C
+controls and accepts only passing Rust mappings or these exact approved controls.
+Missing, failed, skipped, changed-parameter and new unclassified cases fail it.
+This completes the registered unit disposition, not all external integration
+coverage or Rust line coverage.
 
 For malformed GCLI=20, GTLI=2 and all-ones input, scalar C and Rust return
 `[65532,65532,65532,65532]`; packed C returns
@@ -152,7 +156,7 @@ used. Resource receipt: `rc=0 54s | peak-RSS 0.31GiB | min-avail 47189MiB |
 peak-load 2.73`.
 
 The [individual C infrastructure distinctions](../tools/upstream-tests/c-control-distinctions.json)
-remain a proposal, not an exclusion from the strict gate. The 53 entries are
+were approved on 2026-11-08 as mandatory C controls. The 53 entries are
 23 wait-policy/private-FIFO cases, 13 application parser cases, seven C allocator
 cases, three ABI-version/null-object cases, three logger cases, two name-formatting
 cases and two framework examples. All 53 original C assertions pass on ARM,

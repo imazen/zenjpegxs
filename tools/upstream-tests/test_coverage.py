@@ -7,8 +7,9 @@ import subprocess
 import sys
 import unittest
 import xml.etree.ElementTree as ET
+import importlib.util
 
-from coverage import audit
+from coverage import ACCEPTED, audit, check_control_sources
 from source_lock import check, snapshot, ROOT
 
 
@@ -171,6 +172,75 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(self.status(self.rust),"missing-child-packet-proof")
         count.set("value","3")
         self.assertEqual(self.status(self.rust),"mapped")
+
+    def test_c_controls_require_the_exact_original_passing_assertions(self):
+        self.original.set("file","/upstream/TestApiValidation.cc")
+        self.original.set("classname","EncoderInit")
+        self.original.set("name","InvalidApiVersionReturnsError")
+        self.original.attrib.pop("value_param")
+        original=self.xml("inventory.xml",self.original)
+        self.assertEqual(audit(original)[0]["status"],"c-control-not-executed")
+        control=copy.deepcopy(self.original);control.set("status","run")
+        proof=self.xml("control.xml",control)
+        row=audit(original,[proof])[0]
+        self.assertEqual(row["status"],"c-control-passed")
+        self.assertIn(row["status"],ACCEPTED)
+        self.assertNotIn("rust_cases",row)
+        self.assertIn("C ABI version",row["distinction"])
+        for child,expected in [("failure","c-control-failed"),("skipped","c-control-not-executed")]:
+            bad=copy.deepcopy(control);ET.SubElement(bad,child)
+            self.assertEqual(audit(original,[self.xml(child+".xml",bad)])[0]["status"],expected)
+        control.set("value_param","unreviewed")
+        self.assertEqual(audit(original,[self.xml("changed.xml",control)])[0]["status"],"c-control-parameter-mismatch")
+        self.original.set("name","FutureVersionCase")
+        self.assertEqual(audit(self.xml("future.xml",self.original),[proof])[0]["status"],"unmapped")
+
+    def test_rust_named_receipt_cannot_substitute_for_an_original_c_control(self):
+        self.original.set("file","/upstream/TestSample.cc")
+        self.original.set("classname","SampleUT")
+        self.original.set("name","Sample1")
+        self.original.attrib.pop("value_param")
+        original=self.xml("inventory.xml",self.original)
+        control=copy.deepcopy(self.original);control.set("status","run")
+        props=ET.SubElement(control,"properties")
+        ET.SubElement(props,"property",name="xs_backend",value="rust")
+        self.assertEqual(audit(original,[self.xml("invalid.xml",control)])[0]["status"],"c-control-invalid-backend")
+
+    def test_control_distinctions_are_bound_to_reviewed_source_hashes(self):
+        ref=self.root/"reference";tests=ref/"tests/UnitTests";tests.mkdir(parents=True)
+        from coverage import CONTROL_MANIFEST
+        for name in CONTROL_MANIFEST["source_files_sha256"]:
+            (tests/name).write_bytes((ROOT/"reference/SVT-JPEG-XS/tests/UnitTests"/name).read_bytes())
+        check_control_sources(ref)
+        (tests/"TestSample.cc").write_text("TEST(SampleUT, Sample1) { ASSERT_EQ(actual, 2); }")
+        with self.assertRaisesRegex(ValueError,"TestSample.cc"):
+            check_control_sources(ref)
+
+    def test_strict_cli_requires_both_rust_and_original_c_execution(self):
+        control=ET.Element("testcase",file="/upstream/TestSample.cc",classname="SampleUT",name="Sample1",status="run")
+        inventory=self.xml("inventory.xml",self.original,control)
+        command=[sys.executable,str(ROOT/"tools/upstream-tests/coverage.py"),str(inventory)]
+        proof=self.xml("rust.xml",self.rust)
+        result=subprocess.run(command+[str(self.root/"accepted.json"),"--rust-xml",str(proof)],capture_output=True,text=True)
+        self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+        self.assertEqual(json.loads((self.root/"accepted.json").read_text())["summary"],
+                         {"mapped":1,"c-control-passed":1})
+        control.set("status","notrun")
+        inventory=self.xml("unexecuted.xml",self.original,control)
+        result=subprocess.run(command[:2]+[str(inventory),str(self.root/"missing.json"),"--rust-xml",str(proof)],capture_output=True)
+        self.assertEqual(result.returncode,1)
+        control.set("name","FutureCase");control.set("status","run")
+        inventory=self.xml("future.xml",self.original,control)
+        result=subprocess.run(command[:2]+[str(inventory),str(self.root/"future.json"),"--rust-xml",str(proof)],capture_output=True)
+        self.assertEqual(result.returncode,1)
+
+    def test_parity_runner_adds_c_controls_to_positive_filter(self):
+        spec=importlib.util.spec_from_file_location("upstream_runner",ROOT/"tools/run-upstream-tests.py")
+        runner=importlib.util.module_from_spec(spec);spec.loader.exec_module(runner)
+        controls=[("TestSample.cc","SampleUT.Sample1")]
+        self.assertEqual(runner.parity_filter("*Rust*",controls),"*Rust*:SampleUT.Sample1")
+        self.assertEqual(runner.parity_filter("*Rust*-*Repeated*",controls),
+                         "*Rust*:SampleUT.Sample1-*Repeated*")
 
     def test_changed_existing_golden_requires_review(self):
         ref=self.root / "reference"
