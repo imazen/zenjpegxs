@@ -61,7 +61,7 @@ static SvtJxsErrorType_t rust_layout_by_encoding(uint64_t,uint64_t,
     send=["PackedInputRejectsBufferShorterThanLastRow8Bit","PackedInputRejectsBufferShorterThanLastRow10Bit",
           "StrideOverflowRejected","PackedStrideOverflowRejected","CpuProfileStrideAbove65535"]
     for suite,names in [("EncoderInit",encoder_init),("EncoderSendPicture",send),
-                        ("DecoderInit",["InvalidProxyModeReturnsError"])]:
+                        ("DecoderInit",["InvalidProxyModeReturnsError","NullBitstreamReturnsError"])]:
         for name in names:
             text.append(clone(source,suite,name,"Rust_"+name,bindings))
     for suite,names in [

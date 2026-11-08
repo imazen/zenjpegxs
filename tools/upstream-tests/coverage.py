@@ -182,6 +182,7 @@ PACKET_CASES={
 }
 for fixture,names in PACKET_CASES.items():
     for name in names:CLASS_BINDINGS[("TestApiValidation.cc",fixture,name)]="Rust_"+name
+CLASS_BINDINGS[("TestApiValidation.cc","DecoderInit","NullBitstreamReturnsError")]="Rust_NullBitstreamReturnsError"
 
 
 def properties(case):

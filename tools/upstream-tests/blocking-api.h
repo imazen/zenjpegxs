@@ -105,7 +105,7 @@ static inline SvtJxsErrorType_t rust_decoder_init(uint64_t major,uint64_t minor,
     const uint8_t* bytes,size_t size,svt_jpeg_xs_image_config_t* image) {
     if (major>SVT_JPEGXS_API_VER_MAJOR || (major==SVT_JPEGXS_API_VER_MAJOR && minor>SVT_JPEGXS_API_VER_MINOR))
         return SvtJxsErrorInvalidApiVersion;
-    if (!dec || !image || !bytes) return SvtJxsErrorDecoderInvalidPointer;
+    if (!dec || !image || (!bytes && size)) return SvtJxsErrorDecoderInvalidPointer;
     auto* state=new RustBlockingSession;
     int32_t status=0;
     state->codec=xs_rust_decoder_new_mode(bytes,size,dec->threads_num,dec->proxy_mode,
