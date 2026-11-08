@@ -48,10 +48,15 @@ execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/gen
 execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/generate_validation.py"
     "${XS_REFERENCE}" "${CMAKE_CURRENT_BINARY_DIR}"
     COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/generate_controls.py"
+    "${XS_REFERENCE}" "${CMAKE_CURRENT_BINARY_DIR}"
+    COMMAND_ERROR_IS_FATAL ANY)
 get_target_property(xs_sources SvtJpegxsUnitTests SOURCES)
 foreach(pair Decoder ReateControl BitstreamReadWrite DwtFrame InvDwtFrame DwtIdwt IDWT53 MctEnc GcStageProcess Pi Pack Lossless ProfileLevel FourComponentAlpha MsbAligned ColorTransform VariableLengthCoding SliceSync ApiValidation DecoderSliceSize)
     list(REMOVE_ITEM xs_sources "${XS_REFERENCE}/tests/UnitTests/Test${pair}.cc")
 endforeach()
+list(REMOVE_ITEM xs_sources "${XS_REFERENCE}/tests/UnitTests/TestSvtLog.cc")
+list(APPEND xs_sources "${CMAKE_CURRENT_BINARY_DIR}/CLogControl.cc")
 list(APPEND xs_sources "${CMAKE_CURRENT_BINARY_DIR}/RustDecoder.cc"
     "${CMAKE_CURRENT_SOURCE_DIR}/main.cc"
     "${CMAKE_CURRENT_BINARY_DIR}/RustSearch.cc" "${CMAKE_CURRENT_BINARY_DIR}/RustBitstream.cc"

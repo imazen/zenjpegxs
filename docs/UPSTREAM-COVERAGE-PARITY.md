@@ -150,3 +150,15 @@ encoder/decoder totals remain identical after four repeats. Stacks identify
 runtime thread initialization and Crossbeam epoch storage; no suppression is
 used. Resource receipt: `rc=0 54s | peak-RSS 0.31GiB | min-avail 47189MiB |
 peak-load 2.73`.
+
+The [individual C infrastructure distinctions](../tools/upstream-tests/c-control-distinctions.json)
+remain a proposal, not an exclusion from the strict gate. The 53 entries are
+23 wait-policy/private-FIFO cases, 13 application parser cases, seven C allocator
+cases, three ABI-version/null-object cases, three logger cases, two name-formatting
+cases and two framework examples. All 53 original C assertions pass on ARM,
+alongside the Rust empty-input constructor assertion, both ordinarily and under
+Valgrind. The logger overlay changes only its scratch-path setup to use `TMPDIR`;
+its eight-thread, 16000-message assertion remains intact. The
+[control review receipt](../benchmarks/upstream_control_review_2026-11-08.json)
+records source and binary identities. Resource receipt: `rc=0 64s | peak-RSS
+0.32GiB | min-avail 26269MiB | peak-load 8.17`.

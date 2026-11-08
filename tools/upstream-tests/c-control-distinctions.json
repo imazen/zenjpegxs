@@ -1,0 +1,280 @@
+{
+  "description": "Proposed C infrastructure distinctions. These entries remain unmapped in the strict Rust gate; none is a Rust execution or product coverage claim. All original assertions must continue to execute as C controls.",
+  "upstream_revision": "01bc7cc7123d2e4a3e330632fabec873f3cee62b",
+  "source_files_sha256": {
+    "TestSample.cc": "80f115bb71b6b9757e87e5abdb20cf408f41b719de9bf11ef3f152772878220e",
+    "TestStreamProfileLevelCli.cc": "91630c6be85b07cba1de0ceacc1e404f96f676a647faa71d0a61870a583f2972",
+    "TestSvtLog.cc": "a77a23f2d9b799723feb22bb2637d60ec00f598bba0a04f5fc06d0b47e10fa4f",
+    "TestTimedWait.cc": "e45a653404a7cf3bf5bf385874b936e66db99f99a696c4be0e5113dc22afc3b4",
+    "TestTimedWaitEncoder.cc": "d91a710373dc9a8bb9b8dbe7ca849fc04938db6f0d651e0343058287a03d10b0",
+    "TestProfileLevel.cc": "0b290287de0509f3a08e819098fc8380b18d802874177f592dd596503be8b001",
+    "TestApiValidation.cc": "ee0f9a467f5940d8d9f8a9fa02e05a93a13d885f367b1fd7a36c5ab49ac7a698"
+  },
+  "cases": [
+    {
+      "source": "TestSample.cc",
+      "case": "SampleUT.Sample1",
+      "reason": "GoogleTest framework sample asserts literal 1==1 and 1!=0; it calls no codec implementation."
+    },
+    {
+      "source": "TestSample.cc",
+      "case": "SampleUT.Sample2",
+      "reason": "GoogleTest framework sample asserts literal 1==1 and 1!=0; it calls no codec implementation."
+    },
+    {
+      "source": "TestStreamProfileLevelCli.cc",
+      "case": "StreamProfileLevelCli.DefaultsToAutoWhenFlagsNotProvided",
+      "reason": "Exercises the retained C application argument parser and verifier; the Rust library takes typed configuration, and encoded profile/level fields and rejected configurations have separate Rust bindings."
+    },
+    {
+      "source": "TestStreamProfileLevelCli.cc",
+      "case": "StreamProfileLevelCli.ProfileNameIsParsedToPpihValue",
+      "reason": "Exercises the retained C application argument parser and verifier; the Rust library takes typed configuration, and encoded profile/level fields and rejected configurations have separate Rust bindings."
+    },
+    {
+      "source": "TestStreamProfileLevelCli.cc",
+      "case": "StreamProfileLevelCli.ProfileNameHigh4444",
+      "reason": "Exercises the retained C application argument parser and verifier; the Rust library takes typed configuration, and encoded profile/level fields and rejected configurations have separate Rust bindings."
+    },
+    {
+      "source": "TestStreamProfileLevelCli.cc",
+      "case": "StreamProfileLevelCli.ProfileAutoKeywordExplicitlySelectsAuto",
+      "reason": "Exercises the retained C application argument parser and verifier; the Rust library takes typed configuration, and encoded profile/level fields and rejected configurations have separate Rust bindings."
+    },
+    {
+      "source": "TestStreamProfileLevelCli.cc",
+      "case": "StreamProfileLevelCli.ProfileRawHexValueIsAccepted",
+      "reason": "Exercises the retained C application argument parser and verifier; the Rust library takes typed configuration, and encoded profile/level fields and rejected configurations have separate Rust bindings."
+    },
+    {
+      "source": "TestStreamProfileLevelCli.cc",
+      "case": "StreamProfileLevelCli.UnrecognizedProfileNameFailsVerification",
+      "reason": "Exercises the retained C application argument parser and verifier; the Rust library takes typed configuration, and encoded profile/level fields and rejected configurations have separate Rust bindings."
+    },
+    {
+      "source": "TestStreamProfileLevelCli.cc",
+      "case": "StreamProfileLevelCli.LevelNameIsParsedToPlevValue",
+      "reason": "Exercises the retained C application argument parser and verifier; the Rust library takes typed configuration, and encoded profile/level fields and rejected configurations have separate Rust bindings."
+    },
+    {
+      "source": "TestStreamProfileLevelCli.cc",
+      "case": "StreamProfileLevelCli.LevelAutoKeywordExplicitlySelectsAuto",
+      "reason": "Exercises the retained C application argument parser and verifier; the Rust library takes typed configuration, and encoded profile/level fields and rejected configurations have separate Rust bindings."
+    },
+    {
+      "source": "TestStreamProfileLevelCli.cc",
+      "case": "StreamProfileLevelCli.LevelUnrestrictedNameIsDistinctFromAutoSentinel",
+      "reason": "Exercises the retained C application argument parser and verifier; the Rust library takes typed configuration, and encoded profile/level fields and rejected configurations have separate Rust bindings."
+    },
+    {
+      "source": "TestStreamProfileLevelCli.cc",
+      "case": "StreamProfileLevelCli.LevelRawHexValueWithSublevelIsAccepted",
+      "reason": "Exercises the retained C application argument parser and verifier; the Rust library takes typed configuration, and encoded profile/level fields and rejected configurations have separate Rust bindings."
+    },
+    {
+      "source": "TestStreamProfileLevelCli.cc",
+      "case": "StreamProfileLevelCli.UnrecognizedLevelNameFailsVerification",
+      "reason": "Exercises the retained C application argument parser and verifier; the Rust library takes typed configuration, and encoded profile/level fields and rejected configurations have separate Rust bindings."
+    },
+    {
+      "source": "TestStreamProfileLevelCli.cc",
+      "case": "StreamProfileLevelCli.ProfileAndLevelCanBeOverriddenTogether",
+      "reason": "Exercises the retained C application argument parser and verifier; the Rust library takes typed configuration, and encoded profile/level fields and rejected configurations have separate Rust bindings."
+    },
+    {
+      "source": "TestStreamProfileLevelCli.cc",
+      "case": "ColourFormatCli.Yuv400IsRejected",
+      "reason": "Exercises the retained C application argument parser and verifier; the Rust library takes typed configuration, and encoded profile/level fields and rejected configurations have separate Rust bindings."
+    },
+    {
+      "source": "TestSvtLog.cc",
+      "case": "LogCallback.CustomCallbackInterceptsMessages",
+      "reason": "Exercises the process-global C varargs logger, callback registration or stdio serialization; the Rust library returns typed errors and has no global C logging callback."
+    },
+    {
+      "source": "TestSvtLog.cc",
+      "case": "LogCallback.DefaultLoggerStillWorksWithoutCallback",
+      "reason": "Exercises the process-global C varargs logger, callback registration or stdio serialization; the Rust library returns typed errors and has no global C logging callback."
+    },
+    {
+      "source": "TestSvtLog.cc",
+      "case": "LogDefault.ConcurrentMessagesStayWholeLines",
+      "reason": "Exercises the process-global C varargs logger, callback registration or stdio serialization; the Rust library returns typed errors and has no global C logging callback."
+    },
+    {
+      "source": "TestTimedWait.cc",
+      "case": "TimedWaitSemaphore.AlreadyAvailable",
+      "reason": "Asserts C semaphore counts and timed-slice/fallback statistics; Rust retained Rayon workers have no such objects or wait policy."
+    },
+    {
+      "source": "TestTimedWait.cc",
+      "case": "TimedWaitSemaphore.PostedWithinBudget",
+      "reason": "Asserts C semaphore counts and timed-slice/fallback statistics; Rust retained Rayon workers have no such objects or wait policy."
+    },
+    {
+      "source": "TestTimedWait.cc",
+      "case": "TimedWaitSemaphore.PostedAfterBudget",
+      "reason": "Asserts C semaphore counts and timed-slice/fallback statistics; Rust retained Rayon workers have no such objects or wait policy."
+    },
+    {
+      "source": "TestTimedWait.cc",
+      "case": "TimedWaitSemaphore.LastSliceCutToBudget",
+      "reason": "Asserts C semaphore counts and timed-slice/fallback statistics; Rust retained Rayon workers have no such objects or wait policy."
+    },
+    {
+      "source": "TestTimedWait.cc",
+      "case": "TimedWaitSemaphore.DisabledBlocksAtOnce",
+      "reason": "Asserts C semaphore counts and timed-slice/fallback statistics; Rust retained Rayon workers have no such objects or wait policy."
+    },
+    {
+      "source": "TestTimedWait.cc",
+      "case": "TimedWaitSemaphore.ManyHandOffs",
+      "reason": "Asserts C semaphore counts and timed-slice/fallback statistics; Rust retained Rayon workers have no such objects or wait policy."
+    },
+    {
+      "source": "TestTimedWait.cc",
+      "case": "TimedWaitCondVar.CreateLeavesTimedWaitOff",
+      "reason": "Asserts the C CondVar value/timed_wait fields and wait statistics; Rust exposes synchronous frame calls and retained Rayon workers."
+    },
+    {
+      "source": "TestTimedWait.cc",
+      "case": "TimedWaitCondVar.AlreadyChanged",
+      "reason": "Asserts the C CondVar value/timed_wait fields and wait statistics; Rust exposes synchronous frame calls and retained Rayon workers."
+    },
+    {
+      "source": "TestTimedWait.cc",
+      "case": "TimedWaitCondVar.SetWithinBudget",
+      "reason": "Asserts the C CondVar value/timed_wait fields and wait statistics; Rust exposes synchronous frame calls and retained Rayon workers."
+    },
+    {
+      "source": "TestTimedWait.cc",
+      "case": "TimedWaitCondVar.SetAfterBudget",
+      "reason": "Asserts the C CondVar value/timed_wait fields and wait statistics; Rust exposes synchronous frame calls and retained Rayon workers."
+    },
+    {
+      "source": "TestTimedWait.cc",
+      "case": "TimedWaitCondVar.NotMarkedSetAfterDelay",
+      "reason": "Asserts the C CondVar value/timed_wait fields and wait statistics; Rust exposes synchronous frame calls and retained Rayon workers."
+    },
+    {
+      "source": "TestTimedWait.cc",
+      "case": "TimedWaitCondVar.LastSliceCutToBudget",
+      "reason": "Asserts the C CondVar value/timed_wait fields and wait statistics; Rust exposes synchronous frame calls and retained Rayon workers."
+    },
+    {
+      "source": "TestTimedWait.cc",
+      "case": "TimedWaitCondVar.DisabledBlocksAtOnce",
+      "reason": "Asserts the C CondVar value/timed_wait fields and wait statistics; Rust exposes synchronous frame calls and retained Rayon workers."
+    },
+    {
+      "source": "TestTimedWait.cc",
+      "case": "TimedWaitConfig.Defaults",
+      "reason": "Parses SVT_JXS_TW_* environment strings into C nanosecond budget/slack fields; the Rust configuration has no C wait-budget parameters."
+    },
+    {
+      "source": "TestTimedWait.cc",
+      "case": "TimedWaitConfig.ValidValues",
+      "reason": "Parses SVT_JXS_TW_* environment strings into C nanosecond budget/slack fields; the Rust configuration has no C wait-budget parameters."
+    },
+    {
+      "source": "TestTimedWait.cc",
+      "case": "TimedWaitConfig.BudgetDisabled",
+      "reason": "Parses SVT_JXS_TW_* environment strings into C nanosecond budget/slack fields; the Rust configuration has no C wait-budget parameters."
+    },
+    {
+      "source": "TestTimedWait.cc",
+      "case": "TimedWaitConfig.SliceInvalidKeepsDefault",
+      "reason": "Parses SVT_JXS_TW_* environment strings into C nanosecond budget/slack fields; the Rust configuration has no C wait-budget parameters."
+    },
+    {
+      "source": "TestTimedWait.cc",
+      "case": "TimedWaitConfig.SlackZeroMeansOne",
+      "reason": "Parses SVT_JXS_TW_* environment strings into C nanosecond budget/slack fields; the Rust configuration has no C wait-budget parameters."
+    },
+    {
+      "source": "TestTimedWait.cc",
+      "case": "TimedWaitConfig.SlackInvalidKeepsDefault",
+      "reason": "Parses SVT_JXS_TW_* environment strings into C nanosecond budget/slack fields; the Rust configuration has no C wait-budget parameters."
+    },
+    {
+      "source": "TestTimedWait.cc",
+      "case": "TimedWaitConfig.LargeValuesClamped",
+      "reason": "Parses SVT_JXS_TW_* environment strings into C nanosecond budget/slack fields; the Rust configuration has no C wait-budget parameters."
+    },
+    {
+      "source": "TestTimedWait.cc",
+      "case": "TimedWaitConfig.ValuesBeyond32BitsClamped",
+      "reason": "Parses SVT_JXS_TW_* environment strings into C nanosecond budget/slack fields; the Rust configuration has no C wait-budget parameters."
+    },
+    {
+      "source": "TestTimedWait.cc",
+      "case": "TimedWaitScope.DecoderMarksItsObjects",
+      "reason": "Inspects C private FIFO/resource/ringbuffer timed_wait flags; these C pipeline objects are absent from Rust."
+    },
+    {
+      "source": "TestTimedWaitEncoder.cc",
+      "case": "TimedWaitScope.EncoderDoesNotMarkItsObjects",
+      "reason": "Inspects C private FIFO/resource/ringbuffer timed_wait flags; these C pipeline objects are absent from Rust."
+    },
+    {
+      "source": "TestProfileLevel.cc",
+      "case": "ProfileLevelNames.KnownCodewordsAreNamed",
+      "reason": "Formats C human-readable profile/level names; the Rust codec stores and tests numeric codewords and has no corresponding name formatter."
+    },
+    {
+      "source": "TestProfileLevel.cc",
+      "case": "ProfileLevelNames.FormattedStringKeepsHexAndAddsNamesOnlyWhenKnown",
+      "reason": "Formats C human-readable profile/level names; the Rust codec stores and tests numeric codewords and has no corresponding name formatter."
+    },
+    {
+      "source": "TestApiValidation.cc",
+      "case": "ImageBufferAlloc.NullConfigReturnsNull",
+      "reason": "Exercises the C image/frame-pool allocation helper; Rust callers own their plane slices and encoded output buffers. Rust stride, length and allocation-bound contracts are tested separately."
+    },
+    {
+      "source": "TestApiValidation.cc",
+      "case": "ImageBufferAlloc.ComponentsNumExceedsMaxReturnsNull",
+      "reason": "Exercises the C image/frame-pool allocation helper; Rust callers own their plane slices and encoded output buffers. Rust stride, length and allocation-bound contracts are tested separately."
+    },
+    {
+      "source": "TestApiValidation.cc",
+      "case": "ImageBufferAlloc.ComponentsNumMaxReturnsNonNull",
+      "reason": "Exercises the C image/frame-pool allocation helper; Rust callers own their plane slices and encoded output buffers. Rust stride, length and allocation-bound contracts are tested separately."
+    },
+    {
+      "source": "TestApiValidation.cc",
+      "case": "ImageBufferAlloc.ZeroComponentsReturnsEmptyBuffer",
+      "reason": "Exercises the C image/frame-pool allocation helper; Rust callers own their plane slices and encoded output buffers. Rust stride, length and allocation-bound contracts are tested separately."
+    },
+    {
+      "source": "TestApiValidation.cc",
+      "case": "FramePoolAlloc.ComponentsNumExceedsMaxReturnsNull",
+      "reason": "Exercises the C image/frame-pool allocation helper; Rust callers own their plane slices and encoded output buffers. Rust stride, length and allocation-bound contracts are tested separately."
+    },
+    {
+      "source": "TestApiValidation.cc",
+      "case": "FramePoolAlloc.NullConfigWithBitstreamSucceeds",
+      "reason": "Exercises the C image/frame-pool allocation helper; Rust callers own their plane slices and encoded output buffers. Rust stride, length and allocation-bound contracts are tested separately."
+    },
+    {
+      "source": "TestApiValidation.cc",
+      "case": "FramePoolAlloc.NullConfigZeroBitstreamReturnsNull",
+      "reason": "Exercises the C image/frame-pool allocation helper; Rust callers own their plane slices and encoded output buffers. Rust stride, length and allocation-bound contracts are tested separately."
+    },
+    {
+      "source": "TestApiValidation.cc",
+      "case": "DecoderInit.InvalidApiVersionReturnsError",
+      "reason": "Exercises C ABI version arguments or a null encoder object; Rust constructors have no ABI-version arguments and methods require a valid typed receiver."
+    },
+    {
+      "source": "TestApiValidation.cc",
+      "case": "EncoderInit.InvalidApiVersionReturnsError",
+      "reason": "Exercises C ABI version arguments or a null encoder object; Rust constructors have no ABI-version arguments and methods require a valid typed receiver."
+    },
+    {
+      "source": "TestApiValidation.cc",
+      "case": "EncoderInit.NullEncoderReturnsError",
+      "reason": "Exercises C ABI version arguments or a null encoder object; Rust constructors have no ABI-version arguments and methods require a valid typed receiver."
+    }
+  ]
+}
