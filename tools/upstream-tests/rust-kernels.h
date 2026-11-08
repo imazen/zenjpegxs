@@ -83,9 +83,18 @@ int32_t xs_rust_decoder_decode(void*,const uint8_t*,size_t,void* const*,const ui
 void xs_rust_decoder_free(void*);
 uint16_t xs_rust_profile(uint32_t,uint8_t,uint32_t,uint32_t);
 uint16_t xs_rust_level(uint32_t,uint32_t,uint32_t,uint32_t,uint32_t);
+uint32_t xs_rust_alignment_defaults(void);
+void xs_rust_rgb8(const void*,void*,void*,void*,uint32_t);
+void xs_rust_rgb16(const void*,void*,void*,void*,uint32_t);
 uint32_t xs_rust_format(uint32_t,const uint32_t*,const uint32_t*);
 uint32_t xs_rust_rgb_format(uint32_t,uint8_t);
 int32_t xs_rust_probe(const uint8_t*,size_t,uint32_t,uint32_t,uint32_t*,uint32_t*);
+uint8_t xs_rust_vlc_bits(int32_t,int32_t,int32_t);
+void xs_rust_vlc_write(uint8_t*,uint32_t,uint32_t*,uint32_t*,uint8_t);
+int32_t xs_rust_unary(const uint8_t*,uint32_t,uint32_t*,uint32_t*,uint32_t);
+int32_t xs_rust_prediction_delta(int32_t,int32_t,int32_t);
+int32_t xs_rust_gcli_decode(const uint8_t*,uint32_t,uint32_t*,uint32_t*,uint8_t*,uint32_t,uint32_t,
+    const uint8_t*,uint8_t,const uint8_t*,uint8_t,uint32_t,uint32_t,uint8_t,uint8_t,int32_t*,uint8_t);
 int32_t xs_rust_inverse_validate(const XsRustInverseConfig*);
 int32_t xs_rust_inverse_frame(const XsRustInverseConfig*, const uint16_t* const*, const uint32_t*,
                               void* const*, const uint32_t*, const uint32_t*);

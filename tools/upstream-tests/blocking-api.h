@@ -15,6 +15,12 @@ struct RustBlockingSession {
     struct Result {svt_jpeg_xs_frame_t frame;SvtJxsErrorType_t status;};
     std::deque<Result> ready;
 };
+static inline SvtJxsErrorType_t rust_load_alignment_defaults(uint64_t major,uint64_t minor,
+    svt_jpeg_xs_encoder_api_t* enc) {
+    auto status=svt_jpeg_xs_encoder_load_default_parameters(major,minor,enc);
+    if (!status) enc->input_bit_depth_msb_aligned=xs_rust_alignment_defaults()&1;
+    return status;
+}
 static inline SvtJxsErrorType_t rust_encoder_init(uint64_t major,uint64_t minor,svt_jpeg_xs_encoder_api_t* enc) {
     if (major>SVT_JPEGXS_API_VER_MAJOR || (major==SVT_JPEGXS_API_VER_MAJOR && minor>SVT_JPEGXS_API_VER_MINOR))
         return SvtJxsErrorInvalidApiVersion;

@@ -81,9 +81,13 @@ def bitstream(reference, output):
         }
         static void rust_update_bits(bitstream_writer_t* w, uint32_t offset, uint32_t value, uint8_t n) {
             xs_rust_update_bits(w->mem, w->size, offset, value, n);
+        }
+        static int8_t rust_first_negative(bitstream_reader_t* r,uint32_t n) {
+            return static_cast<int8_t>(xs_rust_unary(r->mem,r->size,&r->offset,&r->bits_used,n));
         }''']
     for name, bindings in (("read_4_bits", {"read_4_bits": "rust_read4"}),
-                           ("update_N_bits", {"update_N_bits": "rust_update_bits"})):
+                           ("update_N_bits", {"update_N_bits": "rust_update_bits"}),
+                           ("read_to_first_negative_bit", {"read_to_first_negative_bit_old":"rust_first_negative"})):
         text.append(test(source, "BitstreamReadWrite", name, bindings))
     text.append('#include "RustAccumulators.inc"')
     output.write_text("\n\n".join(text) + "\n")

@@ -14,7 +14,7 @@ add_subdirectory("${XS_REFERENCE}" reference)
 # Include original fixture bodies verbatim in an overlay translation unit. Only
 # candidate function pointers change; C expected values/reference calls stay C.
 get_target_property(xs_sources SvtJpegxsUnitTests SOURCES)
-foreach(family Quant Dequant DwtLine DwtVerticalLine IdwtLine Nlt UnPack)
+foreach(family Quant Dequant DwtLine DwtVerticalLine IdwtLine Nlt UnPack FormatConvert)
     list(REMOVE_ITEM xs_sources "${XS_REFERENCE}/tests/UnitTests/Test${family}.cc")
     list(APPEND xs_sources "${CMAKE_CURRENT_SOURCE_DIR}/${family}.cc")
 endforeach()
@@ -38,8 +38,11 @@ execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/gen
 execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/generate_integration.py"
     "${XS_REFERENCE}" "${CMAKE_CURRENT_BINARY_DIR}"
     COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/generate_vlc.py"
+    "${XS_REFERENCE}" "${CMAKE_CURRENT_BINARY_DIR}"
+    COMMAND_ERROR_IS_FATAL ANY)
 get_target_property(xs_sources SvtJpegxsUnitTests SOURCES)
-foreach(pair Decoder ReateControl BitstreamReadWrite DwtFrame InvDwtFrame DwtIdwt IDWT53 MctEnc GcStageProcess Pi Pack Lossless ProfileLevel)
+foreach(pair Decoder ReateControl BitstreamReadWrite DwtFrame InvDwtFrame DwtIdwt IDWT53 MctEnc GcStageProcess Pi Pack Lossless ProfileLevel FourComponentAlpha MsbAligned ColorTransform VariableLengthCoding)
     list(REMOVE_ITEM xs_sources "${XS_REFERENCE}/tests/UnitTests/Test${pair}.cc")
 endforeach()
 list(APPEND xs_sources "${CMAKE_CURRENT_BINARY_DIR}/RustDecoder.cc"
@@ -49,7 +52,9 @@ list(APPEND xs_sources "${CMAKE_CURRENT_BINARY_DIR}/RustDecoder.cc"
     "${CMAKE_CURRENT_BINARY_DIR}/RustDwtIdwt.cc" "${CMAKE_CURRENT_BINARY_DIR}/RustIdwt53.cc"
     "${CMAKE_CURRENT_BINARY_DIR}/RustMctEnc.cc" "${CMAKE_CURRENT_BINARY_DIR}/RustCounts.cc"
     "${CMAKE_CURRENT_BINARY_DIR}/RustTopology.cc" "${CMAKE_CURRENT_BINARY_DIR}/RustPack.cc"
-    "${CMAKE_CURRENT_BINARY_DIR}/RustLossless.cc" "${CMAKE_CURRENT_BINARY_DIR}/RustProfile.cc")
+    "${CMAKE_CURRENT_BINARY_DIR}/RustLossless.cc" "${CMAKE_CURRENT_BINARY_DIR}/RustProfile.cc"
+    "${CMAKE_CURRENT_BINARY_DIR}/RustAlpha.cc" "${CMAKE_CURRENT_BINARY_DIR}/RustMsb.cc"
+    "${CMAKE_CURRENT_BINARY_DIR}/RustColour.cc" "${CMAKE_CURRENT_BINARY_DIR}/RustVlc.cc")
 set_property(TARGET SvtJpegxsUnitTests PROPERTY SOURCES "${xs_sources}")
 target_include_directories(SvtJpegxsUnitTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}")
 target_link_libraries(SvtJpegxsUnitTests PRIVATE "${XS_RUST_LIBRARY}" ${CMAKE_DL_LIBS} pthread m)

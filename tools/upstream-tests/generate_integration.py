@@ -79,7 +79,66 @@ static void rust_simple_free(RustSimple* d) {
     (output/"RustProfile.cc").write_text("\n\n".join(text)+"\n")
 
 
+def alpha(reference,output):
+    source=(reference/"tests/UnitTests/TestFourComponentAlpha.cc").read_text(encoding="utf-8-sig")
+    bindings=CODEC_BINDINGS | {"encode_single_frame":"rust_encode_single_frame",
+        "svt_jpeg_xs_get_format_from_params":"rust_format",
+        "svt_jpeg_xs_decoder_get_single_frame_size":"rust_probe"}
+    text=[notice(source),'#include "TestFourComponentAlpha.cc"','#include "blocking-api.h"',
+        renamed_helper(source,r"^std::vector<uint8_t> encode_single_frame\(",bindings)]
+    for macro,suite,name in re.findall(r"^(TEST(?:_P)?)\((\w+),\s*(\w+)\)",source,re.M):
+        body=clone(source,suite,name,"Rust_"+name,bindings,macro=="TEST_P")
+        if suite=="FourComponentEncodeParam":
+            old='GTEST_SKIP() << "vertical decomposition must not exceed horizontal (pre-existing, unrelated rule)";'
+            if old not in body:raise ValueError("Original invalid-decomposition exclusion changed")
+            body=body.replace(old,'''SvtJxsErrorType_t invalid_result=SvtJxsErrorNone;
+                rust_encode_single_frame(64,64,8,format,decomp_h,decomp_v,4,&invalid_result);
+                EXPECT_EQ(invalid_result,SvtJxsErrorBadParameter);
+                ::testing::Test::RecordProperty("original_geometry_excluded","true");
+                return;''')
+        text.append(body)
+    (output/"RustAlpha.cc").write_text("\n\n".join(text)+"\n")
+
+
+def msb(reference,output):
+    source=(reference/"tests/UnitTests/TestMsbAligned.cc").read_text(encoding="utf-8-sig")
+    bindings=CODEC_BINDINGS | {"encode_single_frame":"rust_encode_single_frame",
+        "decode_single_frame":"rust_decode_single_frame"}
+    text=[notice(source),'#include "TestMsbAligned.cc"','#include "blocking-api.h"',
+        renamed_helper(source,r"^std::vector<uint8_t> encode_single_frame\(",bindings),
+        renamed_helper(source,r"^svt_jpeg_xs_image_buffer_t \*decode_single_frame\(",bindings)]
+    for name in re.findall(r"^TEST\(MsbAligned,\s*(\w+)\)",source,re.M):
+        b=bindings.copy()
+        if name=="DefaultIsZeroAndUnchanged":
+            b["svt_jpeg_xs_encoder_load_default_parameters"]="rust_load_alignment_defaults"
+        body=clone(source,"MsbAligned",name,"Rust_"+name,b)
+        if name=="DefaultIsZeroAndUnchanged":
+            old="memset(&dec, 0, sizeof(dec));"
+            if old not in body:raise ValueError("MSB default assertion fixture changed")
+            body=body.replace(old,old+"\n dec.output_bit_depth_msb_aligned=(xs_rust_alignment_defaults()>>1)&1;")
+        text.append(body)
+    (output/"RustMsb.cc").write_text("\n\n".join(text)+"\n")
+
+
+def colour(reference,output):
+    source=(reference/"tests/UnitTests/TestColorTransform.cc").read_text(encoding="utf-8-sig")
+    bindings=CODEC_BINDINGS | {"encode_444_frame":"rust_encode_444_frame",
+        "decoder_init_format":"rust_decoder_init_format",
+        "svt_jpeg_xs_get_rgb_format":"rust_rgb_format",
+        "svt_jpeg_xs_decoder_get_single_frame_size_with_proxy":"rust_probe_proxy",
+        "svt_jpeg_xs_decoder_get_single_frame_size":"rust_probe"}
+    text=[notice(source),'#include "TestColorTransform.cc"','#include "blocking-api.h"',
+        renamed_helper(source,r"^std::vector<uint8_t> encode_444_frame\(",bindings),
+        renamed_helper(source,r"^ColourFormat_t decoder_init_format\(",bindings)]
+    for macro,suite,name in re.findall(r"^(TEST(?:_P)?)\((\w+),\s*(\w+)\)",source,re.M):
+        text.append(clone(source,suite,name,"Rust_"+name,bindings,macro=="TEST_P"))
+    (output/"RustColour.cc").write_text("\n\n".join(text)+"\n")
+
+
 if __name__ == "__main__":
     reference,output=map(Path,sys.argv[1:])
     lossless(reference,output)
     profile(reference,output)
+    alpha(reference,output)
+    msb(reference,output)
+    colour(reference,output)
