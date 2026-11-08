@@ -19,6 +19,10 @@ def generate(reference,output):
     text=[notice(source),'#include "TestApiValidation.cc"','#include "blocking-api.h"']
     for name in helpers:
         text.append(renamed_helper(source,r"^static (?:void|SvtJxsErrorType_t) "+name+r"\(",bindings))
+    text.append(renamed_helper(source,r"^static void check_decoder_image_rejected\(",
+        CODEC_BINDINGS|{"check_decoder_image_rejected":"rust_check_decoder_image_rejected"}))
+    text.append(clone(source,"DecoderFrameMode","StrideOverflowRejected","Rust_StrideOverflowRejected",
+        {"check_decoder_image_rejected":"rust_check_decoder_image_rejected"}))
     encoder_init=["InvalidSlicePacketizationModeReturnsError","SingleComponentFormatsReturnError",
         "WidthAbove65535ReturnsError","HeightAbove65535ReturnsError","MaximumWidthAndHeightInitialize",
         "ColorTransformRequiresLowLatencyProfileReturnsError",

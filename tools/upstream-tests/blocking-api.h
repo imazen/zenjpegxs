@@ -126,6 +126,7 @@ static inline SvtJxsErrorType_t rust_decoder_send(svt_jpeg_xs_decoder_api_t* dec
     }
     auto status=static_cast<SvtJxsErrorType_t>(xs_rust_decoder_decode(state->codec,
         frame->bitstream.buffer,frame->bitstream.used_size,outputs,strides,allocations));
+    if (status==SvtJxsErrorBadParameter) return status;
     auto result=*frame;result.bitstream.ready_to_release=1;result.image.ready_to_release=1;
     state->ready.push_back({result,status});return SvtJxsErrorNone;
 }
