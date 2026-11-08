@@ -104,11 +104,6 @@ x86/ARM, WASI and emulated AVX-512 refresh. Its timing scope is four photo cells
 The later [current C/Rust comparison](benchmarks/current_vs_c_2026-11-07.md)
 refreshes the full 468-cell timing grid with the same final decoder binary.
 
-Pending conformance testing: the user supplied the
-[ISO/IEC 21122-5 edition 3 test archive](https://standards.iso.org/iso-iec/21122/-5/ed-3/en/ISO_IEC_21122-5_ED-3.zip)
-on 2026-11-07 for later testing. It has not been downloaded or exercised by
-these differential gates.
-
 `just check`, `just fmt`, `just clippy`. `just identity smoke`, `just identity matrix`, `just identity knobs`, `just verify-reference`.
 `cargo check --workspace` and the identity gates below pass; counts cover enumerated inputs.
 
@@ -127,7 +122,7 @@ preserves the earlier 45-case native x86/ARM and Memcheck result.
 Historical full C/C++ native and Memcheck runs exercise C only. The separate
 `zenjpegxs-cref` oracle still builds with `BUILD_TESTING=OFF`; its Rust kernel
 and frame differential gates remain distinct evidence. Upstream CLI conformance
-scripts have not been redirected, and the ISO edition 3 archive remains pending.
+scripts still have incomplete packet-input and external video-fixture coverage.
 
 ## Original identity suites (2026-11-06, pristine oracle)
 
