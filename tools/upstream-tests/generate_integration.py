@@ -2,7 +2,7 @@
 from pathlib import Path
 import re
 import sys
-from generate import extract,notice
+from generate import extract,notice,initialized_descriptors
 from generate_colour import clone
 
 CODEC_BINDINGS={
@@ -18,7 +18,7 @@ CODEC_BINDINGS={
 
 
 def renamed_helper(source,pattern,bindings):
-    body=extract(source,pattern)
+    body=initialized_descriptors(extract(source,pattern))
     for old,new in bindings.items():
         body=re.sub(r"\b"+re.escape(old)+r"\b",new,body)
     return body

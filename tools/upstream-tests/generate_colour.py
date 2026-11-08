@@ -3,7 +3,7 @@ from pathlib import Path
 import re
 import sys
 
-from generate import extract, notice
+from generate import extract, notice, initialized_descriptors
 
 
 def clone(source, suite, name, candidate, bindings, parameterized=False):
@@ -11,7 +11,7 @@ def clone(source, suite, name, candidate, bindings, parameterized=False):
     body = extract(source, rf"^{macro}\({re.escape(suite)},\s*{re.escape(name)}\)")
     body = re.sub(rf"^{macro}\([^)]*\)", f"{macro}({suite}, {candidate})", body, count=1)
     start = body.index("{")+1
-    content = body[start:-1]
+    content = initialized_descriptors(body[start:-1])
     for old, new in bindings.items():
         content = re.sub(r"\b"+re.escape(old)+r"\b",new,content)
     return body[:start]+"\nXS_RUST_CHECK(\n"+content+"\n);\n}"

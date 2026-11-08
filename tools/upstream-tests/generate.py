@@ -14,6 +14,13 @@ def notice(source):
     return source[:source.index("*/") + 2] + "\n/* Generated with Rust candidate bindings; original assertions retained. */"
 
 
+def initialized_descriptors(body):
+    # C fixtures populate only fields read by the external C ABI. Our inlined
+    # private transport copies descriptors, so initialize the otherwise unused
+    # metadata too. Active pixels, fixture values and assertions stay untouched.
+    return re.sub(r"\b(svt_jpeg_xs_(?:frame|bitstream_buffer)_t\s+\w+)\s*;",r"\1{};",body)
+
+
 def extract(source, pattern):
     # Ignore braces in comments/literals while retaining source offsets.
     lexical = re.sub(r'//[^\n]*|/\*[\s\S]*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'',
@@ -250,8 +257,17 @@ def legacy_transforms(reference, output, source_name, fixture, methods):
     for name, method, bindings in methods:
         body = extract(source, r"^    void " + re.escape(method) + r"\(")
         body = body[body.index("{") + 1:-1]
+        if method == "run_test_horizontal_speed":
+            helper=extract(source,r"^    double horizontal_speed_case\(")
+            helper=helper[helper.index("{")+1:-1]
+            body="auto horizontal_speed_case = [&](int low_info) -> double {\n"+helper+"\n};\n"+body
         for old,new in bindings.items():
             body = re.sub(r"\b" + old + r"\b", new, body)
+        if "Repeated" in name:
+            # These are the original repeated correctness assertions, including
+            # the original repeat counts. Adapter timings are not benchmarks.
+            body=body.replace('"idwt_vertical_avx2(', '"test_adapter_idwt_vertical_rust(')
+            body=body.replace('"idwt53_v_avx2(', '"test_adapter_idwt_horizontal_rust(')
         text.append(f"TEST_P({fixture}, {name}) {{ XS_RUST_CHECK(\n" + body + "\n);\n}")
     output.write_text("\n\n".join(text) + "\n")
 
@@ -268,6 +284,8 @@ def legacy(reference, output):
     legacy_transforms(reference, output / "RustIdwt53.cc", "TestIDWT53.cc", "TransformIDWT53", [
         ("RustVertical", "run_test_vertical", {"idwt_deprecated_vertical_avx2": "xs_rust_legacy_idwt_v"}),
         ("RustHorizontal", "run_test_horizontal", {"idwt_deprecated_horizontal_avx2": "xs_rust_legacy_idwt_h"}),
+        ("RustRepeatedVertical", "run_test_vertical_speed", {"idwt_deprecated_vertical_avx2": "xs_rust_legacy_idwt_v"}),
+        ("RustRepeatedHorizontal", "run_test_horizontal_speed", {"idwt_deprecated_horizontal_avx2": "xs_rust_legacy_idwt_h"}),
     ])
 
 
