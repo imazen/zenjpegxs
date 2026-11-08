@@ -2,7 +2,8 @@
 
 use crate::error::{Error, Result};
 
-/// Sample layout of an image. Values match `ColourFormat_t` in the C API.
+/// Sample layout of an image. This Rust enum has no C ABI representation;
+/// the test-only adapters translate the corresponding `ColourFormat_t` names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ColourFormat {
@@ -139,7 +140,12 @@ pub struct ImageLayout {
     pub planes: [PlaneLayout; 4],
 }
 
-/// Borrowed input planes. Samples above 8 bits are 16-bit words.
+/// Borrowed input planes. Samples above 8 bits are native-endian 16-bit words.
+///
+/// Strides count samples, including for `U16`. Each active plane needs
+/// `(height - 1) * stride + row_samples` elements; padding after the last row
+/// is optional. Unused planes may be empty. Packed input uses plane zero with
+/// three samples per pixel; planar row widths come from [`crate::ImageLayout`].
 #[derive(Clone, Copy, Debug)]
 pub enum PlanesRef<'a> {
     /// 8-bit samples: `(data, stride in samples)` per plane.
@@ -148,7 +154,11 @@ pub enum PlanesRef<'a> {
     U16([(&'a [u16], usize); 4]),
 }
 
-/// Borrowed output planes. Samples above 8 bits are 16-bit words.
+/// Borrowed output planes. Samples above 8 bits are native-endian 16-bit words.
+///
+/// Strides count samples. Each active plane needs `(height - 1) * stride + width`
+/// elements; unused planes may be empty. Decoding writes active pixels and
+/// preserves row padding. Sizes come from [`crate::Decoder::layout`].
 #[derive(Debug)]
 pub enum PlanesMut<'a> {
     /// 8-bit samples: `(data, stride in samples)` per plane.
