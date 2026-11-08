@@ -10,7 +10,9 @@ mod stages;
 include!(concat!(env!("OUT_DIR"), "/codec_modules.rs"));
 
 #[allow(unused_imports)]
-pub(crate) use decoder::{DecodedInfo, Decoder, DecoderConfig};
+pub(crate) use decoder::{
+    DecodedInfo, Decoder, DecoderConfig, PacketDecoder, PacketFramer, PacketKind,
+};
 #[allow(unused_imports)]
 pub(crate) use encoder::{EncodedFrame, Encoder, EncoderConfig};
 #[allow(unused_imports)]

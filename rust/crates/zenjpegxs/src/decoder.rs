@@ -10,6 +10,13 @@ use crate::{
 };
 use alloc::vec::Vec;
 
+#[path = "decoder/framer.rs"]
+mod framer;
+pub use framer::{PacketFramer, PacketKind};
+#[path = "decoder/packet.rs"]
+mod packet;
+pub use packet::PacketDecoder;
+
 #[cfg(test)]
 #[path = "decoder/reuse_tests.rs"]
 mod reuse_tests;
@@ -788,7 +795,6 @@ impl Decoder {
     }
     // V1 emits one delayed row; V2 emits three. Split at the first row
     // actually emitted by the next slice, rather than its coefficient boundary.
-    #[cfg(feature = "std")]
     fn slice_output_start(&self, c: usize, slice: usize) -> usize {
         let comp = &self.pi.components[c];
         let lag = (1usize << comp.decom_v) - 1;

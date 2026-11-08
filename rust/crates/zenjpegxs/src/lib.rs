@@ -33,8 +33,8 @@ mod decoder;
 mod encoder;
 mod header;
 
-pub use decoder::{DecodedInfo, Decoder, DecoderConfig};
-pub use encoder::{EncodedFrame, Encoder, EncoderConfig};
+pub use decoder::{DecodedInfo, Decoder, DecoderConfig, PacketDecoder, PacketFramer, PacketKind};
+pub use encoder::{EncodedFrame, Encoder, EncoderConfig, PacketEncoder};
 pub use error::Error;
 pub use header::{FrameInfo, probe_frame};
 pub use types::{
