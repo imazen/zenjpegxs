@@ -275,6 +275,45 @@ fn vlc(delta: i32, r: i32, t: i32) -> u8 {
     }
 }
 
+pub(crate) fn vpred_cost(pred: &[u8], gcli: &[u8], predicted: &mut [u8], gtli: u8, t: u8) -> u32 {
+    let mut cost = 0;
+    for i in 0..gcli.len() {
+        let r = pred[i].max(t);
+        let cur = gcli[i].max(gtli);
+        predicted[i] = vlc(cur as i32 - r as i32, r as i32, gtli as i32);
+        cost += predicted[i] as u32;
+    }
+    cost
+}
+
+pub(crate) fn vpred_reduction(
+    pred: &[u8],
+    gcli: &[u8],
+    predicted: &[u8],
+    predicted_sig: &mut [u8],
+    gtli: u8,
+    t: u8,
+    zero_coefficients: bool,
+) -> u32 {
+    let mut reduction = 0;
+    for (s, sig) in predicted_sig.iter_mut().enumerate() {
+        let begin = s * 8;
+        let end = (begin + 8).min(gcli.len());
+        let insignificant = (begin..end).all(|i| {
+            if zero_coefficients {
+                gcli[i] <= gtli
+            } else {
+                pred[i].max(t) == gcli[i].max(gtli)
+            }
+        });
+        *sig = insignificant as u8;
+        if insignificant {
+            reduction += (begin..end).map(|i| predicted[i] as u32 + 1).sum::<u32>();
+        }
+    }
+    reduction
+}
+
 #[cfg(zenjpegxs_internal_tests)]
 pub(crate) mod test_access {
     pub(crate) fn vlc(delta: i32, prediction: i32, gtli: i32) -> u8 {
@@ -384,29 +423,16 @@ fn band_methods(
                     let entry = &mut cache.lines[y];
                     let predicted = &mut p.vp[entry.vp.clone()];
                     let predicted_sig = &mut p.vp_sig[entry.vp_sig.clone()];
-                    let mut cost = gw as u32;
-                    for i in 0..gw {
-                        let r = pred[i].max(t);
-                        let cur = line.gcli[i].max(gtli);
-                        predicted[i] = vlc(cur as i32 - r as i32, r as i32, gtli as i32);
-                        cost += predicted[i] as u32;
-                    }
-                    let mut reduction = 0;
-                    for s in 0..sw {
-                        let begin = s * 8;
-                        let end = (begin + 8).min(gw);
-                        let insignificant = (begin..end).all(|i| {
-                            if cfg.vertical_prediction == VerticalPrediction::ZeroCoefficients {
-                                line.gcli[i] <= gtli
-                            } else {
-                                pred[i].max(t) == line.gcli[i].max(gtli)
-                            }
-                        });
-                        predicted_sig[s] = insignificant as u8;
-                        if insignificant {
-                            reduction += (begin..end).map(|i| predicted[i] as u32 + 1).sum::<u32>();
-                        }
-                    }
+                    let cost = gw as u32 + vpred_cost(pred, line.gcli, predicted, gtli, t);
+                    let reduction = vpred_reduction(
+                        pred,
+                        line.gcli,
+                        predicted,
+                        predicted_sig,
+                        gtli,
+                        t,
+                        cfg.vertical_prediction == VerticalPrediction::ZeroCoefficients,
+                    );
                     vp_cost[y] = cost;
                     vp_sig_cost[y] = cost - reduction;
                     normal += cost;
