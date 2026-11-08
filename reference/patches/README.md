@@ -69,4 +69,7 @@ output. It covers V1/V2, 8/10 bits, RCT off/on, and Rust worker budgets 1/4.
 Both Rust and the previous C oracle failed the V1, height-2, 8-bit non-RCT case
 before correction. All 17 product unit tests pass after correcting both sides.
 The upstream whole-frame IDWT fixtures independently exposed 80 numerical
-short-frame failures before this correction; their complete rerun is in progress.
+short-frame failures before this correction. The complete native ARM transform
+selection subsequently passed 4548/4548, including all 3000 inverse grid points,
+with nine Rust dispatch permutations per case. See the
+[coverage record](../../docs/UPSTREAM-COVERAGE-PARITY.md) for scope and receipts.

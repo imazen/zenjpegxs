@@ -27,7 +27,7 @@ This ledger accounts for fixture/assertion parity, not Rust line coverage.
 | Topology, proxy, profile/level, validation and header assertions | Topology/proxy tables and profile/level codec assertions pass; validation/header coverage partial |
 | Encoder/decoder integration, lossless, MSB, alpha and packets | Lossless, MSB and alpha assertions pass through real Rust sessions; packets incomplete |
 | C transport, logging, application-only assertions | Unclassified; no silent exclusion |
-| Disabled timing/printing tests and existing skips | Unclassified; preserve existing contracts |
+| Disabled timing/printing tests and existing skips | 38 repeated IDWT cases contain pixel assertions; complete execution pending; preserve original repetition counts |
 | Upstream test-update detection and sync procedure | Source lock detects drift in all 72 upstream test files; sync documentation in progress |
 | Clean public API review and cross-platform execution | Missing |
 
@@ -82,10 +82,26 @@ finishes that row before rejecting without committing the cursor/budget. All
 18 product unit tests pass after the correction. The two invalid geometries
 skipped by the original alpha fixture additionally check real Rust rejection.
 
-Against the original x86 registry, the current audited bindings map **12201 of
+Against the original x86 registry, the retained audit maps **12268 of
 12385 registered C cases** to passing ARM Rust counterparts with matching
-parameter values and dispatch receipts. **184 cases remain unmapped**, including
-43 disabled diagnostics; this is not complete coverage. These are fixture/assertion
+parameter values and dispatch receipts. **117 cases remain unmapped**, including
+43 disabled cases; 38 of those contain final pixel assertions, four print
+dequantization timings and one prints the VLC matrix. This is not complete coverage. These are fixture/assertion
 bindings across architectures, not native x86 execution evidence. The strict
 `just upstream-parity` command must remain failing until every required
 assertion and architectural distinction has a verified disposition.
+
+For malformed GCLI=20, GTLI=2 and all-ones input, scalar C and Rust return
+`[65532,65532,65532,65532]`; packed C returns
+`[65532,65533,65533,65533]`. The reviewed contract preserves scalar-C parity.
+The coverage gate requires both the original corruption grid against scalar C
+and a separate witness of the exact scalar/vector difference, with an explicit
+contract annotation in the ledger. It does not claim equality with packed C on
+this malformed input. Valid-stream pixel comparisons retain their exact contract.
+
+`just upstream-rust-apps <output>` builds the unchanged upstream encoder and
+decoder front ends around private Rust frame sessions, plus independent C codec
+controls. The application receipts count actual encode/decode calls and record
+the selected process-wide native, scalar or at-most-v3 dispatch. This Linux link
+adapter is test infrastructure; partial packet input is still unsupported, and
+its application latency output is not benchmark evidence.

@@ -87,7 +87,10 @@ Packet windows drop writes beyond their end while advancing the writer position.
 uses the non-synchronized slice path and separate overlap state, including its recalculation functions.
 Whole-frame colour transforms retain the explicitly corrected Sd tail extent. Non-Cpih Sd output
 also reconstructs every row through the explicit second C patch and the matching Rust correction.
-Both patches restore unwritten rows; they do not substitute zero-valued samples.
+Those two patches restore unwritten rows; they do not substitute zero-valued samples.
+Explicit patch 0003 separately corrects reconstruction when the first slice's
+actual precinct count is smaller than its nominal capacity; both Rust schedules
+use the same actual-count check.
 
 The [patched-oracle validation record](docs/VALIDATION-SD-TAIL-2026-11-06.md) records current results.
 The [original validation record](docs/VALIDATION-2026-11-06.md) preserves historical pristine-oracle
@@ -112,15 +115,14 @@ these differential gates.
 ### Upstream test-suite reuse
 
 The complete upstream GoogleTest suite has not been redirected to Rust. The
-test-only C ABI adapter now adds Rust candidates to 10 original fixture files,
-retaining their vectors, loop bounds and assertions. All 45 added cases pass on
-native x86/ARM and under x86 Memcheck. The full combined native executable has
-12,385 passes, of which 12,340 still exercise C only, with 2 C skips and 43
-disabled C tests unchanged. These include the fixed
-`TestQuant.cc` arrays, wavelet/scaling/unpack kernels, decoder corruption and
-reuse, binary search, and bit reading/updating. Every added case asserts that
-it reached Rust. See [coverage and commands](docs/UPSTREAM-TESTS.md) for the
-45-case inventory and the missing fixture families.
+retained audit maps 12268 of the original 12385 registered C cases to passing
+ARM Rust counterparts, with matching parameters and dispatch receipts. The
+117 remaining entries include 38 disabled repeated wavelet tests with pixel
+assertions, C transport/application contracts and remaining kernel helpers.
+These cross-architecture bindings do not replace native x86 execution.
+The [coverage gate](docs/UPSTREAM-COVERAGE-PARITY.md) owns current scope and
+missing assertions; [the initial adapter record](docs/UPSTREAM-TESTS.md)
+preserves the earlier 45-case native x86/ARM and Memcheck result.
 
 Historical full C/C++ native and Memcheck runs exercise C only. The separate
 `zenjpegxs-cref` oracle still builds with `BUILD_TESTING=OFF`; its Rust kernel
