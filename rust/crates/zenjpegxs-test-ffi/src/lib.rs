@@ -5,30 +5,20 @@
 
 extern crate alloc;
 
-#[path = "../../zenjpegxs/src/binary_search.rs"]
-mod binary_search;
-#[path = "../../zenjpegxs/src/error.rs"]
-mod error;
-#[path = "../../zenjpegxs/src/header.rs"]
-mod header;
-#[path = "../../zenjpegxs/src/idwt.rs"]
-mod idwt;
-#[path = "../../zenjpegxs/src/kernels.rs"]
-mod kernels;
-#[path = "../../zenjpegxs/src/pi.rs"]
-mod pi;
-#[path = "../../zenjpegxs/src/quant.rs"]
-mod quant;
-#[path = "../../zenjpegxs/src/reader.rs"]
-mod reader;
-// Preserve the product public enum names in this private source inclusion.
-#[allow(clippy::enum_variant_names)]
-#[path = "../../zenjpegxs/src/types.rs"]
-mod types;
-#[path = "../../zenjpegxs/src/unpack.rs"]
-mod unpack;
-#[path = "../../zenjpegxs/src/writer.rs"]
-mod writer;
+
+include!(concat!(env!("OUT_DIR"), "/codec_modules.rs"));
+
+#[allow(unused_imports)]
+pub(crate) use decoder::{DecodedInfo, Decoder, DecoderConfig};
+#[allow(unused_imports)]
+pub(crate) use encoder::{EncodedFrame, Encoder, EncoderConfig};
+#[allow(unused_imports)]
+pub(crate) use error::Error;
+#[allow(unused_imports)]
+pub(crate) use header::{FrameInfo, probe_frame};
+#[allow(unused_imports)]
+pub(crate) use types::{ColourFormat, CpuProfile, ImageLayout, PlaneLayout, PlanesMut, PlanesRef,
+    ProxyMode, QuantType, RateControl, SignHandling, VerticalPrediction};
 
 use core::slice;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -534,17 +524,17 @@ pub unsafe extern "C" fn xs_rust_unpack(
     }
 }
 
-fn decoder_error(error: zenjpegxs::Error) -> i32 {
+fn decoder_error(error: crate::Error) -> i32 {
     (match error {
-        zenjpegxs::Error::BitstreamTooShort => 0x80003003u32,
-        zenjpegxs::Error::ConfigChange => 0x80003004,
-        zenjpegxs::Error::OutOfMemory => 0x80001000,
-        zenjpegxs::Error::BadParameter => 0x80001005,
+        crate::Error::BitstreamTooShort => 0x80003003u32,
+        crate::Error::ConfigChange => 0x80003004,
+        crate::Error::OutOfMemory => 0x80001000,
+        crate::Error::BadParameter => 0x80001005,
         _ => 0x80003001,
     }) as i32
 }
 
-fn decode_owned(decoder: &mut zenjpegxs::Decoder, bytes: &[u8]) -> Result<(), zenjpegxs::Error> {
+fn decode_owned(decoder: &mut crate::Decoder, bytes: &[u8]) -> Result<(), crate::Error> {
     let layout = decoder.layout();
     let sizes = layout
         .planes
@@ -553,7 +543,7 @@ fn decode_owned(decoder: &mut zenjpegxs::Decoder, bytes: &[u8]) -> Result<(), ze
         let mut buffers: [Vec<u8>; 4] = core::array::from_fn(|_| Vec::new());
         for (b, n) in buffers.iter_mut().zip(sizes) {
             b.try_reserve_exact(n)
-                .map_err(|_| zenjpegxs::Error::OutOfMemory)?;
+                .map_err(|_| crate::Error::OutOfMemory)?;
             b.resize(n, 0);
         }
         let mut i = 0;
@@ -562,12 +552,12 @@ fn decode_owned(decoder: &mut zenjpegxs::Decoder, bytes: &[u8]) -> Result<(), ze
             i += 1;
             (b.as_mut_slice(), stride)
         });
-        decoder.decode(bytes, zenjpegxs::PlanesMut::U8(planes))?;
+        decoder.decode(bytes, crate::PlanesMut::U8(planes))?;
     } else {
         let mut buffers: [Vec<u16>; 4] = core::array::from_fn(|_| Vec::new());
         for (b, n) in buffers.iter_mut().zip(sizes) {
             b.try_reserve_exact(n)
-                .map_err(|_| zenjpegxs::Error::OutOfMemory)?;
+                .map_err(|_| crate::Error::OutOfMemory)?;
             b.resize(n, 0);
         }
         let mut i = 0;
@@ -576,7 +566,7 @@ fn decode_owned(decoder: &mut zenjpegxs::Decoder, bytes: &[u8]) -> Result<(), ze
             i += 1;
             (b.as_mut_slice(), stride)
         });
-        decoder.decode(bytes, zenjpegxs::PlanesMut::U16(planes))?;
+        decoder.decode(bytes, crate::PlanesMut::U16(planes))?;
     }
     Ok(())
 }
@@ -600,9 +590,9 @@ pub unsafe extern "C" fn xs_rust_decode_pair(
     let result = unsafe {
         (|| {
             let a = input(a, an);
-            let mut decoder = zenjpegxs::Decoder::new(
+            let mut decoder = crate::Decoder::new(
                 a,
-                zenjpegxs::DecoderConfig {
+                crate::DecoderConfig {
                     threads: threads as usize,
                     ..Default::default()
                 },
@@ -610,7 +600,7 @@ pub unsafe extern "C" fn xs_rust_decode_pair(
             decode_owned(&mut decoder, a)?;
             if !b.is_null() {
                 if bn == 0 {
-                    return Err(zenjpegxs::Error::BitstreamTooShort);
+                    return Err(crate::Error::BitstreamTooShort);
                 }
                 decode_owned(&mut decoder, input(b, bn))?;
             }

@@ -8,6 +8,9 @@ license.workspace = true
 repository.workspace = true
 publish = false
 
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(zenjpegxs_internal_tests)"] }
+
 [features]
 default = ["std"]
 std = ["archmage/std", "magetypes/std", "dep:rayon-core"]

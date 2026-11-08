@@ -14,13 +14,13 @@ doctest = false
 
 [features]
 default = ["std"]
-std = ["archmage/std", "magetypes/std", "zenjpegxs/std"]
-avx512 = ["archmage/avx512", "magetypes/avx512", "zenjpegxs/avx512"]
+std = ["archmage/std", "magetypes/std", "dep:rayon-core"]
+avx512 = ["archmage/avx512", "magetypes/avx512"]
 
 [dependencies]
 archmage = { version = "=0.9.31-beta.2", default-features = false, features = ["macros"] }
 magetypes = { version = "=0.9.31-beta.2", default-features = false }
-zenjpegxs = { path = "../zenjpegxs", default-features = false }
+rayon-core = { version = "=1.13.0", optional = true }
 
 # `clippy --all-targets` also compiles the source-included modules' cfg(test)
 # blocks even though this staticlib has test=false. Keep their real C oracle.
