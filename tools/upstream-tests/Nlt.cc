@@ -6,3 +6,4 @@ TEST(Nlt_Linear_Input_8bit, Rust) { XS_RUST_CHECK(test_linear_input_scaling_line
 TEST(Nlt_Linear_Input_16bit, Rust) { XS_RUST_CHECK(test_linear_input_scaling_line_16bit(xs_rust_scale16)); }
 TEST(Nlt_Linear_Input_16bit_MSB, Rust) { XS_RUST_CHECK(test_linear_input_scaling_line_16bit_msb(xs_rust_scale16_msb)); }
 TEST(Nlt_Linear_Output_16bit_MSB, Rust) { XS_RUST_CHECK(test_linear_output_scaling_16bit_line_msb(xs_rust_scale_out16_msb)); }
+#include "RustNltExtra.inc"

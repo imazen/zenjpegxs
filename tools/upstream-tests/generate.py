@@ -69,6 +69,7 @@ def search(reference, output):
     for name in ("EqualSimple", "NotEqualBiggerSimple", "NotEqualBiggerInvalidSimple", "NotEqualSmallerSimple",
                  "NotEqualSmallerInvalidSimple", "EqualFull", "NotEqualSmallerFull", "NotEqualBiggerFull"):
         text.append(test(source, "RateControl", name, bindings))
+    text.append('TEST(gc_histogram_16, Rust) { XS_RUST_CHECK(gc_histogram_16_test(xs_rust_histogram)); }')
     output.write_text("\n\n".join(text) + "\n")
 
 
@@ -84,6 +85,7 @@ def bitstream(reference, output):
     for name, bindings in (("read_4_bits", {"read_4_bits": "rust_read4"}),
                            ("update_N_bits", {"update_N_bits": "rust_update_bits"})):
         text.append(test(source, "BitstreamReadWrite", name, bindings))
+    text.append('#include "RustAccumulators.inc"')
     output.write_text("\n\n".join(text) + "\n")
 
 

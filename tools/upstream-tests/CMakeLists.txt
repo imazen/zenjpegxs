@@ -23,14 +23,33 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter)
 execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/generate.py"
     "${XS_REFERENCE}" "${CMAKE_CURRENT_BINARY_DIR}"
     COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/generate_colour.py"
+    "${XS_REFERENCE}" "${CMAKE_CURRENT_BINARY_DIR}"
+    COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/generate_counts.py"
+    "${XS_REFERENCE}" "${CMAKE_CURRENT_BINARY_DIR}"
+    COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/generate_topology.py"
+    "${XS_REFERENCE}" "${CMAKE_CURRENT_BINARY_DIR}"
+    COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/generate_entropy.py"
+    "${XS_REFERENCE}" "${CMAKE_CURRENT_BINARY_DIR}"
+    COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/generate_integration.py"
+    "${XS_REFERENCE}" "${CMAKE_CURRENT_BINARY_DIR}"
+    COMMAND_ERROR_IS_FATAL ANY)
 get_target_property(xs_sources SvtJpegxsUnitTests SOURCES)
-foreach(pair Decoder ReateControl BitstreamReadWrite DwtFrame InvDwtFrame DwtIdwt IDWT53)
+foreach(pair Decoder ReateControl BitstreamReadWrite DwtFrame InvDwtFrame DwtIdwt IDWT53 MctEnc GcStageProcess Pi Pack Lossless ProfileLevel)
     list(REMOVE_ITEM xs_sources "${XS_REFERENCE}/tests/UnitTests/Test${pair}.cc")
 endforeach()
 list(APPEND xs_sources "${CMAKE_CURRENT_BINARY_DIR}/RustDecoder.cc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/main.cc"
     "${CMAKE_CURRENT_BINARY_DIR}/RustSearch.cc" "${CMAKE_CURRENT_BINARY_DIR}/RustBitstream.cc"
     "${CMAKE_CURRENT_BINARY_DIR}/RustDwtFrame.cc" "${CMAKE_CURRENT_BINARY_DIR}/RustInvDwtFrame.cc"
-    "${CMAKE_CURRENT_BINARY_DIR}/RustDwtIdwt.cc" "${CMAKE_CURRENT_BINARY_DIR}/RustIdwt53.cc")
+    "${CMAKE_CURRENT_BINARY_DIR}/RustDwtIdwt.cc" "${CMAKE_CURRENT_BINARY_DIR}/RustIdwt53.cc"
+    "${CMAKE_CURRENT_BINARY_DIR}/RustMctEnc.cc" "${CMAKE_CURRENT_BINARY_DIR}/RustCounts.cc"
+    "${CMAKE_CURRENT_BINARY_DIR}/RustTopology.cc" "${CMAKE_CURRENT_BINARY_DIR}/RustPack.cc"
+    "${CMAKE_CURRENT_BINARY_DIR}/RustLossless.cc" "${CMAKE_CURRENT_BINARY_DIR}/RustProfile.cc")
 set_property(TARGET SvtJpegxsUnitTests PROPERTY SOURCES "${xs_sources}")
-target_include_directories(SvtJpegxsUnitTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_include_directories(SvtJpegxsUnitTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}")
 target_link_libraries(SvtJpegxsUnitTests PRIVATE "${XS_RUST_LIBRARY}" ${CMAKE_DL_LIBS} pthread m)
