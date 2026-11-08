@@ -241,3 +241,14 @@ peak-RSS 0.34GiB | min-avail 48218MiB | peak-load 2.87`.
 The i686 runtime also passes all 38 C byte/pixel fixture sets through `cross`.
 Its wrapper RSS excludes the container workload; the report makes no container
 peak-memory claim. Windows and macOS execution remain outside these results.
+
+## Streaming codec refresh (2026-11-08)
+
+The [complete strict native rerun](../benchmarks/upstream_streaming_native_2026-11-08.json)
+after ordered packet APIs, parallel strip decode, VLC refills and caller-pool
+reuse passes 4923/4923 selected tests: 4870 Rust cases and all 53 C controls,
+with no failures or skips. The registered mapping remains 12332 Rust + 53 C
+controls. This receipt covers the codec and upstream adapter, separately from
+subsequent framework/container integration work. It preserves source/library/
+executable identities, source-snapshot and XML hashes. Resource receipt:
+`rc=0 1012s | peak-RSS 0.41GiB | min-avail 47759MiB | peak-load 2.22`.

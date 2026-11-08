@@ -33,8 +33,9 @@ native x86 coverage ledger maps 12332/12385 registered cases to Rust; 53
 individually approved C infrastructure controls also pass, including on ARM
 under Valgrind. Keep their counts separate. The packet adapter now invokes incremental Rust
 slice reconstruction, with separate execution receipts. All 35 selected original
-packet/decoder controls pass, including under Valgrind; this does not refresh
-the older full native ledger. External video-fixture coverage remains open.
+packet/decoder controls pass, including under Valgrind. The later complete
+streaming native refresh passes 4870 Rust cases plus all 53 C controls, with
+zero failures/skips; see benchmarks/upstream_streaming_native_2026-11-08.json. External video-fixture coverage remains open.
 
 Adversarial public configuration exposed two arithmetic panics: usize row
 strides could overflow required-length arithmetic, and oversized encoder

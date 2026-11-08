@@ -98,8 +98,10 @@ run-heavy: done rc=0 3329s | peak-RSS 0.92GiB | min-avail 47545MiB | peak-load 2
 
 - Reduce the measured combined pipeline gap; isolated codec throughput alone
   does not establish pipeline parity.
-- Refresh full upstream, corruption, portability and memory gates after the
-  final streaming changes. Preserve all existing assertions and restrictions.
+- The current codec passes the refreshed complete native upstream gate: 4,870
+  Rust cases and 53 C controls, zero failures/skips. See the [receipt](../benchmarks/upstream_streaming_native_2026-11-08.json).
+  Native ARM passes 29 product units, the C special-stream target and four worker
+  controls. Corruption replay and final memory/other portability refreshes remain.
 - Measure paced changing video at its actual format and size, first rows,
   final completion, queue occupancy and deadline misses against C.
 - Add the C project's container/framework integrations after core streaming:
@@ -111,3 +113,15 @@ run-heavy: done rc=0 3329s | peak-RSS 0.92GiB | min-avail 47545MiB | peak-load 2
   borrowed-plane submission model. Whole-frame colour transforms still retain
   frame storage and release rows at completion. Lossless packet framing works;
   packet decoding retains C's lossless/variable-size restriction.
+
+The refreshed full native gate records:
+
+```text
+run-heavy: done rc=0 1012s | peak-RSS 0.41GiB | min-avail 47759MiB | peak-load 2.22
+```
+
+Native ARM product/all-target controls record:
+
+```text
+run-heavy: done rc=0 56s | peak-RSS 0.39GiB | min-avail 27157MiB | peak-load 8.19
+```
