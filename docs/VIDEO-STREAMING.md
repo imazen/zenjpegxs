@@ -77,6 +77,20 @@ precomputes whole-frame component coefficients before packing.
 
 ## Completion criteria
 
+Initial implementation controls on 2026-11-08 validate two prerequisites, still
+test-only: a pull encoder computes one slice per request and matches independent
+C bytes across 96 configurations with changed/repeated input and abandoned-frame
+recovery; a decoder reconstruction control retains only the current slice and
+two previous precincts of coefficients and matches C pixels across 36 RGB8
+V0/V1/V2, RCT and tail-height configurations. All 23 product unit tests pass on
+native x86 after these controls. This is not yet a public incremental API or a
+latency result. The bounded coefficient window is a storage-shape control, not
+a measured peak-memory claim. Native wrapper receipt:
+
+```text
+run-heavy: done rc=0 8s | peak-RSS 0.35GiB | min-avail 48682MiB | peak-load 1.12
+```
+
 The next implementation step is to connect the existing slice/precinct work
 to incremental input and ordered output, preserving bit-exact boundaries and
 explicit mode restrictions. This needs an API review; the current assessment

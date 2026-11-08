@@ -14,6 +14,10 @@ use alloc::vec::Vec;
 #[path = "decoder/reuse_tests.rs"]
 mod reuse_tests;
 
+#[cfg(test)]
+#[path = "decoder/stream_tests.rs"]
+mod stream_tests;
+
 #[cfg(zenjpegxs_internal_tests)]
 #[path = "decoder/test_access.rs"]
 pub(crate) mod test_access;
@@ -64,6 +68,7 @@ impl<'a> Output<'a> {
 }
 
 struct Coefficients {
+    first_precinct: usize,
     data: Vec<u16>,
     stride: usize,
     offsets: [[usize; 10]; 4],
@@ -91,6 +96,7 @@ impl Coefficients {
             return Err(Error::InvalidBitstream);
         }
         Ok(Self {
+            first_precinct: 0,
             data: Vec::new(),
             stride,
             offsets,
@@ -101,7 +107,7 @@ impl Coefficients {
             if b >= pi.components[c].bands_num as usize {
                 return &[][..];
             }
-            let at = idx * self.stride + self.offsets[c][b];
+            let at = (idx - self.first_precinct) * self.stride + self.offsets[c][b];
             let len = pi.components[c].bands[b].width as usize
                 * pi.components[c].bands[b].height_lines_num as usize;
             &self.data[at..at + len]

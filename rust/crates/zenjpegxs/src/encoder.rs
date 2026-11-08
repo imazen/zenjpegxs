@@ -16,6 +16,10 @@ use core::ops::Range;
 #[cfg(test)]
 #[path = "encoder/reuse_tests.rs"]
 mod reuse_tests;
+
+#[cfg(test)]
+#[path = "encoder/stream_tests.rs"]
+mod stream_tests;
 /// JPEG XS encoder configuration, corresponding to the SVT public parameters.
 #[derive(Clone, Debug)]
 pub struct EncoderConfig {
