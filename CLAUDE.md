@@ -13,6 +13,13 @@ Do not weaken an existing gate to make the port pass. Enumerate missing coverage
 
 ## Known Bugs / incomplete translation
 
+Upstream's coefficient/output-size cases check rejection during decoder
+construction, before frame storage is allocated. Rust previously deferred its
+coefficient bound until decoding and omitted the construction-time output-byte
+bound. Both exact upstream cases failed before the early validation change and
+passed afterward. All 19 product unit tests and 255 selected upstream Rust
+cases then passed on ARM; each upstream case records nine dispatch permutations.
+
 The upstream VLC corruption assertion catches an early return in Rust's GCLI
 reader: C finishes the row (including error-code-derived and significance-skipped
 values) before rejecting, while preserving the original cursor and budget.

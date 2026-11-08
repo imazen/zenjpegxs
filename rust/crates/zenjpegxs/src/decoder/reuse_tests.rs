@@ -3,6 +3,54 @@ use crate::{Encoder, EncoderConfig};
 use alloc::vec;
 
 #[test]
+fn construction_rejects_upstream_coefficient_and_output_size_overflows() {
+    for (format, depth, width, height) in [
+        (ColourFormat::Yuv444, 8, 65535u16, 65535u16),
+        (ColourFormat::Yuv420, 10, 65535u16, 36000u16),
+    ] {
+        let mut encoder = Encoder::new(EncoderConfig {
+            width: 64,
+            height: 64,
+            format,
+            bit_depth: depth,
+            bpp_numerator: 3,
+            threads: 1,
+            ..Default::default()
+        })
+        .unwrap();
+        let mut stream = encode(&mut encoder, 17);
+        assert!(
+            Decoder::new(
+                &stream,
+                DecoderConfig {
+                    threads: 1,
+                    ..Default::default()
+                }
+            )
+            .is_ok()
+        );
+        // These are the exact dimensions and PIH offsets from upstream's
+        // CoeffSizeOverflowReturnsError and ByteSizeOverflowReturnsError.
+        let pih = stream
+            .windows(2)
+            .position(|v| v == header::PIH.to_be_bytes())
+            .unwrap();
+        stream[pih + 12..pih + 14].copy_from_slice(&width.to_be_bytes());
+        stream[pih + 14..pih + 16].copy_from_slice(&height.to_be_bytes());
+        assert!(matches!(
+            Decoder::new(
+                &stream,
+                DecoderConfig {
+                    threads: 1,
+                    ..Default::default()
+                }
+            ),
+            Err(Error::InvalidBitstream)
+        ));
+    }
+}
+
+#[test]
 fn short_first_slice_uses_actual_precinct_count() {
     for vertical in [1u8, 2] {
         let precinct_height = 1u32 << vertical;
@@ -10,27 +58,56 @@ fn short_first_slice_uses_actual_precinct_count() {
             for depth in [8, 10] {
                 for rct in [false, true] {
                     let mut encoder = Encoder::new(EncoderConfig {
-                        width: 32, height, bit_depth: depth,
-                        format: if rct { ColourFormat::Rgb } else { ColourFormat::Yuv444 },
-                        decom_h: 2, decom_v: vertical, slice_height: 16,
-                        lossless: true, color_transform: rct, threads: 1,
+                        width: 32,
+                        height,
+                        bit_depth: depth,
+                        format: if rct {
+                            ColourFormat::Rgb
+                        } else {
+                            ColourFormat::Yuv444
+                        },
+                        decom_h: 2,
+                        decom_v: vertical,
+                        slice_height: 16,
+                        lossless: true,
+                        color_transform: rct,
+                        threads: 1,
                         ..Default::default()
-                    }).unwrap();
+                    })
+                    .unwrap();
                     let original = encode(&mut encoder, 17);
-                    let expected = zenjpegxs_cref::decode(&original, 1, false, 0, false, 7).unwrap().planes;
+                    let expected = zenjpegxs_cref::decode(&original, 1, false, 0, false, 7)
+                        .unwrap()
+                        .planes;
                     // With one slice, increasing its advertised maximum changes
                     // neither its precincts nor the represented pixels.
                     let mut larger_capacity = original.clone();
-                    let pih = original.windows(2).position(|v| v == header::PIH.to_be_bytes()).unwrap();
-                    larger_capacity[pih+18..pih+20].copy_from_slice(&16u16.to_be_bytes());
-                    assert_eq!(zenjpegxs_cref::decode(&larger_capacity, 1, false, 0, false, 7).unwrap().planes,
-                        expected, "C short-slice control V={vertical} height={height} depth={depth} RCT={rct}");
+                    let pih = original
+                        .windows(2)
+                        .position(|v| v == header::PIH.to_be_bytes())
+                        .unwrap();
+                    larger_capacity[pih + 18..pih + 20].copy_from_slice(&16u16.to_be_bytes());
+                    assert_eq!(
+                        zenjpegxs_cref::decode(&larger_capacity, 1, false, 0, false, 7)
+                            .unwrap()
+                            .planes,
+                        expected,
+                        "C short-slice control V={vertical} height={height} depth={depth} RCT={rct}"
+                    );
                     for threads in [1, 4] {
-                        let mut decoder = Decoder::new(&larger_capacity, DecoderConfig {
-                            threads, ..Default::default()
-                        }).unwrap();
-                        assert_eq!(decode(&mut decoder, &larger_capacity).unwrap(), expected,
-                            "V={vertical} height={height} depth={depth} RCT={rct} threads={threads}");
+                        let mut decoder = Decoder::new(
+                            &larger_capacity,
+                            DecoderConfig {
+                                threads,
+                                ..Default::default()
+                            },
+                        )
+                        .unwrap();
+                        assert_eq!(
+                            decode(&mut decoder, &larger_capacity).unwrap(),
+                            expected,
+                            "V={vertical} height={height} depth={depth} RCT={rct} threads={threads}"
+                        );
                     }
                 }
             }

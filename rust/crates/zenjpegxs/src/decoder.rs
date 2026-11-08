@@ -67,6 +67,11 @@ struct Coefficients {
 }
 impl Coefficients {
     fn new(pi: &Pi) -> Result<Self> {
+        let mut coefficients = Self::metadata(pi)?;
+        coefficients.data = zeros(coefficients.stride * pi.precincts_line_num as usize)?;
+        Ok(coefficients)
+    }
+    fn metadata(pi: &Pi) -> Result<Self> {
         let mut stride = 0usize;
         let mut offsets = [[0; 10]; 4];
         for c in 0..pi.comps_num as usize {
@@ -83,7 +88,7 @@ impl Coefficients {
             return Err(Error::InvalidBitstream);
         }
         Ok(Self {
-            data: zeros(len)?,
+            data: Vec::new(),
             stride,
             offsets,
         })
@@ -307,6 +312,16 @@ impl Decoder {
             old_band_idx += 1;
         }
         pi.update_proxy_mode(config.proxy)?;
+        // Match C's construction-time bounds before any frame-sized storage
+        // is allocated. Reuse the actual coefficient layout calculation.
+        Coefficients::metadata(&pi)?;
+        let pixel_size = if h.bit_depth[0] <= 8 { 1u64 } else { 2 };
+        for component in &pi.components[..pi.comps_num as usize] {
+            let bytes = u64::from(component.width) * u64::from(component.height) * pixel_size;
+            if bytes > u64::from(u32::MAX) {
+                return Err(Error::InvalidBitstream);
+            }
+        }
         let format = header::rgb_format(
             header::format_from_params(pi.comps_num, &h.sx, &h.sy),
             h.cpih,
