@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
-sha=01bc7cc7123d2e4a3e330632fabec873f3cee62b
+sha=$(tr -d '\n\r' < "$root/reference/upstream-revision.txt")
 url=https://github.com/OpenVisualCloud/SVT-JPEG-XS.git
 dest="$root/reference/SVT-JPEG-XS"
 # A source-only handoff must be compared before replacing it. Never overwrite it.

@@ -4,7 +4,9 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
 };
-const BASE_REVISION: &str = "01bc7cc7123d2e4a3e330632fabec873f3cee62b";
+fn base_revision() -> &'static str {
+    include_str!("../../../reference/upstream-revision.txt").trim()
+}
 fn copy_source(source: &Path, destination: &Path) {
     fs::create_dir_all(destination).expect("create oracle source copy");
     for entry in fs::read_dir(source).expect("read oracle source") {
@@ -22,7 +24,7 @@ fn copy_source(source: &Path, destination: &Path) {
 }
 fn patched_source(source: &Path, out: &Path, patches: &[PathBuf]) -> PathBuf {
     let mut key = DefaultHasher::new();
-    BASE_REVISION.hash(&mut key);
+    base_revision().hash(&mut key);
     for patch in patches {
         fs::read(patch)
             .expect("read explicit oracle patch")
@@ -52,12 +54,12 @@ fn patched_source(source: &Path, out: &Path, patches: &[PathBuf]) -> PathBuf {
                 .arg("-i")
                 .arg(patch));
         }
-        fs::write(&stamp, BASE_REVISION).expect("record completed oracle patch");
+        fs::write(&stamp, base_revision()).expect("record completed oracle patch");
     }
     assert_eq!(
         fs::read_to_string(&stamp)
             .expect("incomplete oracle source copy; preserve it and use a fresh OUT_DIR"),
-        BASE_REVISION
+        base_revision()
     );
     destination
 }
@@ -90,7 +92,12 @@ fn main() {
         println!("cargo:rerun-if-changed={}", patch.display());
     }
     println!(
-        "cargo:metadata=oracle_revision={BASE_REVISION}+0001-copy-full-final-sd-precinct.patch+0002-copy-all-sd-precinct-rows.patch+0003-reconstruct-short-first-slice.patch"
+        "cargo:rerun-if-changed={}",
+        root.join("reference/upstream-revision.txt").display()
+    );
+    println!(
+        "cargo:metadata=oracle_revision={}+0001-copy-full-final-sd-precinct.patch+0002-copy-all-sd-precinct-rows.patch+0003-reconstruct-short-first-slice.patch",
+        base_revision()
     );
     let build = out.join(format!(
         "cmake-{}",

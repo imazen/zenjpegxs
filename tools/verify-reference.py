@@ -2,7 +2,7 @@
 """Verify a source-only reference against GitHub's immutable Git tree hashes."""
 import argparse,hashlib,json,pathlib,subprocess
 root=pathlib.Path(__file__).resolve().parents[1]
-sha='01bc7cc7123d2e4a3e330632fabec873f3cee62b'
+sha=(root/'reference/upstream-revision.txt').read_text().strip()
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--tree-json', type=pathlib.Path, help='Previously fetched immutable GitHub tree response, for credential-free verification')
 args=parser.parse_args()
