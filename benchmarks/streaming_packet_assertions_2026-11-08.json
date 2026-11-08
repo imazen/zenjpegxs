@@ -1,0 +1,267 @@
+{
+  "description": "Original upstream assertions through incremental Rust slice decoding; no frame-reassembly decoder fallback in this transport. This is a focused correctness run, not complete SDK integration or a latency benchmark.",
+  "upstream_revision": "01bc7cc7123d2e4a3e330632fabec873f3cee62b",
+  "stage": "complete",
+  "selected": 35,
+  "passed": 35,
+  "failures": 0,
+  "skips": 0,
+  "dispatch_permutations": 7,
+  "binary_sha256": "fe800f791828e33d24738868900732c5b537f57f5f806d598f87d8a560a604da",
+  "library_sha256": "73e169c164fce154ee8f3b4bfea2af2545c42e1a8d5815df6b3de77bb3e80fcb",
+  "source_files_sha256": {
+    "rust/crates/zenjpegxs/src/binary_search.rs": "6df68c136af7db69ff15e2ea827863feb3f2dd1ee5d6d04a7acfac4477efff80",
+    "rust/crates/zenjpegxs/src/decoder/framer.rs": "4ab21b4b95f5700cc970428d058c85fb8fbf291fb91ab35cc1e1ce34800178de",
+    "rust/crates/zenjpegxs/src/decoder/packet.rs": "f9e16d071dcdeee31a3f1246c171234a8056f92d38d548ad6b1e7f404193c0c7",
+    "rust/crates/zenjpegxs/src/decoder/reuse_tests.rs": "81b4a0fdfa0cc330cebcde26ff82646cbf57b6e1c8339b4662e2e7c9478449f0",
+    "rust/crates/zenjpegxs/src/decoder/stream_tests.rs": "688e2ae472aff79a51f164f2d76582155ec71e1f35b44796d340a81a7dda8af9",
+    "rust/crates/zenjpegxs/src/decoder/test_access.rs": "19ecc45df5e4871d0790698d77bf73971fb12521c9e18e61fa4a61a0c8134f05",
+    "rust/crates/zenjpegxs/src/decoder.rs": "7f629506fce26431d68f0dacba3928dd27d816246808e5e90879a6ce8f749e4a",
+    "rust/crates/zenjpegxs/src/dwt.rs": "9298855ff531f99dd2b95ae55a7a5253f3116da6c6ace5d4ce57d8e38f8fdd82",
+    "rust/crates/zenjpegxs/src/encoder/packet.rs": "bb3dbf26444d23a7f4115f257086b2d6ae3820c47f93db584ba8c89c5d87d6b0",
+    "rust/crates/zenjpegxs/src/encoder/reuse_tests.rs": "64b3e93507f02522f2fd7ae35b3a1f30ddb2ef1e97a99ceef3a2e223606c88a7",
+    "rust/crates/zenjpegxs/src/encoder/stream_tests.rs": "625b1c04b3049a1992333a8bc129e97885cda6e6ac7c72e87d8b05abeaf674e2",
+    "rust/crates/zenjpegxs/src/encoder.rs": "c2d26ef678a701800f8dcd7506f7ac9b76575296ab4e210ae18b8b4c828f32df",
+    "rust/crates/zenjpegxs/src/error.rs": "467ba78e152bd33fd256155dd53a63740b2da51d1538677b5d6c49aa18f4ee27",
+    "rust/crates/zenjpegxs/src/execution.rs": "fd0db2622e426cf31bd22ef8d013da6a7d0b763e27156183fb813092ce31f01f",
+    "rust/crates/zenjpegxs/src/header.rs": "06ac651c57065e95783957f9bf4f5405a210fffc0b3c48e2e2429198e8ca9c5d",
+    "rust/crates/zenjpegxs/src/idwt.rs": "d4967e9c978cc1624145f2cbfd6285cf89d0697e61663a0d994b1cf5111a4c3f",
+    "rust/crates/zenjpegxs/src/kernels.rs": "338c44560f1b4a289126097df9c6332f25a57b452e05aa7dc45cff232880d16a",
+    "rust/crates/zenjpegxs/src/lib.rs": "e2f01490bfca8493cada82b3df36eb95c906091a0df3b7f71a493084785fcdd6",
+    "rust/crates/zenjpegxs/src/mct.rs": "bd38dfa31ccb8101f32e3e1a668f977adbed111f704c49158e84f9308ffff0ed",
+    "rust/crates/zenjpegxs/src/nlt.rs": "34e75c61b55b04e16a18e553cb1ed3a7bd2502e024d7a348de4c03c7d06ea8db",
+    "rust/crates/zenjpegxs/src/oracle_config.rs": "440aa86c3d9cad7a7711ada0bc818218f12377608b4fdacff3d75753166cbc18",
+    "rust/crates/zenjpegxs/src/pack.rs": "d8fe66e611cf4d67d80e0c0efa4eeabb3cd97bfa316db4638cc6d6f56208cb20",
+    "rust/crates/zenjpegxs/src/pi.rs": "7fbde36f395db46cf9b2833e53f89bce30a9e6ce2b25ce5a5a17767cf6895742",
+    "rust/crates/zenjpegxs/src/pi_enc.rs": "c1e63a71de479582037940cae0ec311d4657de09a62aacce54cc7835e9ac294d",
+    "rust/crates/zenjpegxs/src/profile.rs": "a00c72c28484bee7a2af12c260ae012563e7e0036e8a2638efab23b9b0d8153b",
+    "rust/crates/zenjpegxs/src/quant.rs": "17e8c0f4d270df3bf9b2b77f95e365d83fd4c999ea5af343366820cf55990eeb",
+    "rust/crates/zenjpegxs/src/rc.rs": "5a3ca584ca875b5fde7f5ad831980ef9ff02655dc66985547b9f60c32548e9fa",
+    "rust/crates/zenjpegxs/src/reader.rs": "92f7f947df74100fbe9707f8ea830ce2f5317ae5e9ae0ebabac8caac71824be2",
+    "rust/crates/zenjpegxs/src/test_input.rs": "cdfd8c30d128422292ac8259d2a2f43bf7aab18d1dcd70ecc5e72b99e4f51123",
+    "rust/crates/zenjpegxs/src/types.rs": "fb2a4b22102fb27c2fdd3dd2a6bb6eb0c764ff691a985fb91521d48aead38256",
+    "rust/crates/zenjpegxs/src/unpack.rs": "8be8e8a639fb91f6c1d83f07a11d323384e7060f1910128933e629b91e2e4660",
+    "rust/crates/zenjpegxs/src/weight_tables.rs": "12ac534604d4d6c72af7d1693d652ead61180486124d97ac1a80aaea905dc3a1",
+    "rust/crates/zenjpegxs/src/weights.rs": "529f357863e55386b52d379404a048ba4a647e7538423087c8306f84665e67d8",
+    "rust/crates/zenjpegxs/src/writer.rs": "7d1a32e9604830570d356a2ec8c58d2bde68291b3a57ca811e5ebe27cbccb3a5",
+    "rust/crates/zenjpegxs-test-ffi/Cargo.toml": "54265cd2a2822f586f53eea43bb32c12ab4bf84d1b6643af842edfcdb121b34c",
+    "rust/crates/zenjpegxs-test-ffi/build.rs": "bae553236a65abdce68326ee5c0675e2b1772219534c74c031528371e918b618",
+    "rust/crates/zenjpegxs-test-ffi/src/lib.rs": "fdb7d7693cef04a7ffdbba9e9226937dc2367f2b6d06d4eb1ad32b63a3dbe4ba",
+    "rust/crates/zenjpegxs-test-ffi/src/stages/api.rs": "1e9bc594e2cb8fd456265efe354b46761a878f87e6355f47663a078e58b19989",
+    "rust/crates/zenjpegxs-test-ffi/src/stages/colour.rs": "d0b836e55644048dfa8c0849be366bb452f42c2c251aad2744c6749ecd0a3e03",
+    "rust/crates/zenjpegxs-test-ffi/src/stages/counts.rs": "7a647a9643f38d9cfba3c244b681d3bd3ffd81a87c43cdc4dc864d88ccdb1e1a",
+    "rust/crates/zenjpegxs-test-ffi/src/stages/entropy.rs": "250cf0e2cf0a0b68d3ffc2e89aa8c1745345d76e322f633350e878788f7e5f6f",
+    "rust/crates/zenjpegxs-test-ffi/src/stages/format.rs": "b24a9f11a6dff4ca0c200c6762d920e0dc3c6a20452862ae628264452703f7f9",
+    "rust/crates/zenjpegxs-test-ffi/src/stages/forward.rs": "d120a4ef54e949fc38a8830fc8e74946c9fc9cd7e6a0b0bea82287058515b555",
+    "rust/crates/zenjpegxs-test-ffi/src/stages/inverse.rs": "12b3be060accf151ed3e241cbab119fae083067a162ef793c8dfc7fe5d9b32eb",
+    "rust/crates/zenjpegxs-test-ffi/src/stages/legacy.rs": "2de66da4275b07339c74cfbf96a744183cdbb7d307a32b773102a93abda64d4a",
+    "rust/crates/zenjpegxs-test-ffi/src/stages/mod.rs": "1532fada8b3fa2bc955dd252189f312c2fe50674ba97ac0925292cfed585b162",
+    "rust/crates/zenjpegxs-test-ffi/src/stages/packet.rs": "bd559333f45ceaa3b41e924d1bfaa5cb027e0b89c557fab1a477c30e90f599d6",
+    "rust/crates/zenjpegxs-test-ffi/src/stages/parsing.rs": "754ac687d219b71be273320b5d94cefa17322ed2b06e0f38b8e58573eab3da7d",
+    "rust/crates/zenjpegxs-test-ffi/src/stages/topology.rs": "d6288706c8d01e73bd7e581f140937443588f217575b39c4789a3f22ff51261e",
+    "rust/crates/zenjpegxs-test-ffi/src/stages/vlc.rs": "0979b05b202cc7efac91d0374771e62b75a7f2e1dcf4ddeeecd624c8ef61ed9e",
+    "tools/upstream-tests/CMakeLists.txt": "d1d326ba04fff278c7129dfea701585a745a72f51951ea9c51dda7314d02c009",
+    "tools/upstream-tests/Dequant.cc": "1815f712a18ccbad767344c7ca83c496254a5d9f346ab0a162a8a5f1cde9f475",
+    "tools/upstream-tests/DwtLine.cc": "4a1baff0b6d6ff5feed897e2231601ed8127a9559953627a1ec5b5d8ae969c61",
+    "tools/upstream-tests/DwtVerticalLine.cc": "9c98a3bb88ca10c3a44b4cd492c3236798bacb9a5014247d51465737a8ca2e3f",
+    "tools/upstream-tests/FormatConvert.cc": "146233a8484288ce6c65346230deb4dd955d85db3442d2d0ef62dc1862fbe2a2",
+    "tools/upstream-tests/IdwtLine.cc": "d9a99a6e51e0e844b4946c5a7612ceb21e9b5905877c91b98e199fcb5ad4b2b0",
+    "tools/upstream-tests/Nlt.cc": "e15d8ed0ea8bd8197cf63dd92665e9740f57d73c5bdfe6dda443ea324efdb461",
+    "tools/upstream-tests/Quant.cc": "43c9652bf236f9bce0adda495c23678a0fd282b0b52246976b40a5799154253e",
+    "tools/upstream-tests/UnPack.cc": "d071638acf8883096ac3086f3781d90041cda8fb86465ccb4ad4da9c38a25d3b",
+    "tools/upstream-tests/accumulators.h": "2980e7047ed00ca6c244d18bb1923b719299c18b9302646aae2d82dcaae6799b",
+    "tools/upstream-tests/apps.cc": "9203e81e2a70d96e9e1b5d43e59d7925ab2874b4685ea0fffb9adf7736df9a01",
+    "tools/upstream-tests/async-decoder.h": "d6d07833262858898c24a32dbf4d52cd5fe36b6cf37f9089c5c37421e3b43da3",
+    "tools/upstream-tests/blocking-api.h": "a01a15c4b4c31d295a507e1833021a7e9cf2c62a9de07c405a958ef6e542edb2",
+    "tools/upstream-tests/c-control-distinctions.json": "36dd5ba267d67f8fb8182b319dd4be1a09610131ff23dcaccecd5d548ea6f4d7",
+    "tools/upstream-tests/coverage.py": "2ce2af094b5296829a23f58bdd16138a1356735364a3b6ecb66c75006a136fa6",
+    "tools/upstream-tests/debug_oomify.py": "8c83693ceda084717e86f8b74fdede41a9e66581c8de31b8414f8f757bc3d4c9",
+    "tools/upstream-tests/dispatch-control.cc": "bf42a0259b51097fb88a561c19b1581ca4498d3d2741a61a6a8e699299f864a4",
+    "tools/upstream-tests/fuzz-replay.cc": "221a390c695a2ba3edd2bf19f4669562622884c54e5a2cf135f87a8c7f067e17",
+    "tools/upstream-tests/generate.py": "373077f37a11f3ef4fc9803b7a6d42b47696966758c870dab439c2d9df5ba221",
+    "tools/upstream-tests/generate_colour.py": "280de269830818b9ce9ea9ae5fc4a753beed86bd3bac3d4858f69a067d872e7e",
+    "tools/upstream-tests/generate_controls.py": "0cb734764e9ad3641e453ffc09b74370c9d49d9b0b0dbc216d0e3cf2518dc0f8",
+    "tools/upstream-tests/generate_counts.py": "d35b2e3bf84aeb1b5fd6b36a10d16a09d614a08df2e197eaab87c67e250506d7",
+    "tools/upstream-tests/generate_entropy.py": "962d1307efa205216be30ad71842582689a2a29e49fb9680c060d74f2bf782be",
+    "tools/upstream-tests/generate_fuzz.py": "070b6f8e84f4676c0fa6c98a5b10b892289aa1e80552e64d3483c8e0fb1d3012",
+    "tools/upstream-tests/generate_integration.py": "e0bf2d30d3f1ecbe8744a3b74e1eceb9e1822371290463808889e515b6eda9d7",
+    "tools/upstream-tests/generate_topology.py": "e468c0dbae97e07615e7e9de02448a554f514fe42adf4a6dfe4c0056e8cfaf50",
+    "tools/upstream-tests/generate_unpack.py": "48531ac04131028ef35d3918bd223a02a493b1e0ce8a3ea957845546ba24ef5c",
+    "tools/upstream-tests/generate_validation.py": "d6bd715995801107892a6e4f99b2512affb8630c95850e72341b7c5eed7f1f05",
+    "tools/upstream-tests/generate_vlc.py": "06e4e21d62bac317120d059e702a7de7285cff6212acdfd4ab045bbdf197b74f",
+    "tools/upstream-tests/main.cc": "f8dde15f0e3940f7cff9a6b388eb60423189c7ee79bde36ab3308a0c3a18dd0d",
+    "tools/upstream-tests/run_oomify.py": "123ca1dd4909d7460790fe2a39687bcb33325a17f0975c4e7716420cf312ffb3",
+    "tools/upstream-tests/rust-kernels.h": "a89fca4e1243174ecfbee625e85205d8577cd07b5f079b56179aa91964207b46",
+    "tools/upstream-tests/source_lock.py": "5ab482cde6aeee9b4ae45475266430eec47c209e3145e9f1e79c7f7a70213d42",
+    "tools/upstream-tests/test_coverage.py": "af7494acee244f0e9499cb7d2e1f7ede5b9b21f834d7e40d027922ee3a92ecf9",
+    "tools/upstream-tests/upstream-tests.lock.json": "e77c641e8a03935001c7888f615423d36183c39d6b38997a029bb9383bb8984f",
+    "tools/upstream-tests/vlc.h": "145f4579ebe144b2cac300e28e3aeb80964d00ed933502623e4e8f49b01d1faa",
+    "reference/upstream-revision.txt": "7a8fa3e181fad6d53b189973c6e06649f6967bf1374fce5dc9f95e9a2f4261ea",
+    "reference/upstream-tree.lock.json": "6121808d0935b4086ada0c60e2413c1a0ecb542ad2d1b668042807d448b9bd73",
+    "tools/verify-reference.py": "11e1516342a2d0f6b23ee2767e9935ac203fc160ea471e4a4576bab0063bc0bd",
+    "rust/Cargo.toml": "958f9dc49a17f646bfe4ef46fceda5716554c7503a49f0bef15db7803477a5d3",
+    "rust/Cargo.lock": "2b8ce128b41d2d3aa6aa2585d495996eed4efe4e3c750a99635b457d36c26b0f",
+    "rust/crates/zenjpegxs/Cargo.toml": "5ed02b21ea0ac1cf02b6c6745f6ff9c7692c438c98fe5543e725266fa8ecff62",
+    "tools/run-upstream-tests.py": "c090efb24bff9e86ac357d6e311540b8c5b8999640e22629cf0cfa585d794f35"
+  },
+  "results_xml_sha256": "de688ac585819be50c30a1ef997c35ad24a073dd64db3493b2ebcec734e58f78",
+  "command": [
+    "/mnt/v/output/zenjpegxs/streaming-20261108/upstream-packet-04/build/bin/SvtJpegxsUnitTests",
+    "--gtest_filter=*Decoder*Rust*:*Rust*Packet*:*Rust*Slice*:*Rust*Frame*",
+    "--gtest_output=xml:/mnt/v/output/zenjpegxs/streaming-20261108/upstream-packet-04/results.xml"
+  ],
+  "packet_proofs": [
+    {
+      "case": "DecoderInit.Rust_InvalidPacketizationModeReturnsError",
+      "properties": {
+        "xs_backend": "rust",
+        "xs_packet_transport": "incremental-slice-reconstruction",
+        "xs_packet_decode_calls": "0",
+        "xs_packet_slice_calls": "0",
+        "xs_rust_calls": "7",
+        "xs_dispatch_permutations": "7"
+      }
+    },
+    {
+      "case": "DecoderInit.Rust_LosslessRejectsPacketizationMode",
+      "properties": {
+        "xs_backend": "rust",
+        "xs_packet_transport": "incremental-slice-reconstruction",
+        "xs_packet_decode_calls": "0",
+        "xs_packet_slice_calls": "0",
+        "xs_rust_calls": "28",
+        "xs_dispatch_permutations": "7"
+      }
+    },
+    {
+      "case": "DecoderPacketMode.Rust_LcodSmallerThanHeaderDoesNotStall",
+      "properties": {
+        "xs_backend": "rust",
+        "xs_packet_transport": "incremental-slice-reconstruction",
+        "xs_packet_decode_calls": "1",
+        "xs_packet_slice_calls": "0",
+        "xs_rust_calls": "28",
+        "xs_dispatch_permutations": "7"
+      }
+    },
+    {
+      "case": "DecoderPacketMode.Rust_NullBitstreamBufferReturnsError",
+      "properties": {
+        "xs_backend": "rust",
+        "xs_packet_transport": "incremental-slice-reconstruction",
+        "xs_packet_decode_calls": "1",
+        "xs_packet_slice_calls": "4",
+        "xs_rust_calls": "35",
+        "xs_dispatch_permutations": "7"
+      }
+    },
+    {
+      "case": "DecoderPacketMode.Rust_CloseWithPartiallySentFrameDoesNotHang",
+      "properties": {
+        "xs_backend": "rust",
+        "xs_packet_transport": "incremental-slice-reconstruction",
+        "xs_packet_decode_calls": "0",
+        "xs_packet_slice_calls": "1",
+        "xs_rust_calls": "21",
+        "xs_dispatch_permutations": "7"
+      }
+    },
+    {
+      "case": "DecoderPacketMode.Rust_CloseWithQueuedSlicesDoesNotHang",
+      "properties": {
+        "xs_backend": "rust",
+        "xs_packet_transport": "incremental-slice-reconstruction",
+        "xs_packet_decode_calls": "200",
+        "xs_packet_slice_calls": "800",
+        "xs_rust_calls": "5600",
+        "xs_dispatch_permutations": "7"
+      }
+    },
+    {
+      "case": "DecoderPacketMode.Rust_EocAfterPartiallySentFrameDeliversErrorFrame",
+      "properties": {
+        "xs_backend": "rust",
+        "xs_packet_transport": "incremental-slice-reconstruction",
+        "xs_packet_decode_calls": "1",
+        "xs_packet_slice_calls": "1",
+        "xs_rust_calls": "28",
+        "xs_dispatch_permutations": "7"
+      }
+    },
+    {
+      "case": "DecoderPacketMode.Rust_StrideOverflowRejected",
+      "properties": {
+        "xs_backend": "rust",
+        "xs_packet_transport": "incremental-slice-reconstruction",
+        "xs_packet_decode_calls": "0",
+        "xs_packet_slice_calls": "0",
+        "xs_rust_calls": "14",
+        "xs_dispatch_permutations": "7"
+      }
+    },
+    {
+      "case": "DecoderPacketMode.Rust_NullImagePlaneRejected",
+      "properties": {
+        "xs_backend": "rust",
+        "xs_packet_transport": "incremental-slice-reconstruction",
+        "xs_packet_decode_calls": "0",
+        "xs_packet_slice_calls": "0",
+        "xs_rust_calls": "14",
+        "xs_dispatch_permutations": "7"
+      }
+    },
+    {
+      "case": "DecoderFrameMode.Rust_SendPacketReturnsError",
+      "properties": {
+        "xs_backend": "rust",
+        "xs_packet_transport": "incremental-slice-reconstruction",
+        "xs_packet_decode_calls": "0",
+        "xs_packet_slice_calls": "0",
+        "xs_rust_calls": "14",
+        "xs_dispatch_permutations": "7"
+      }
+    },
+    {
+      "case": "DecoderFrameMode.Rust_NullBitstreamBufferReturnsError",
+      "properties": {
+        "xs_backend": "rust",
+        "xs_packet_transport": "incremental-slice-reconstruction",
+        "xs_packet_decode_calls": "0",
+        "xs_packet_slice_calls": "0",
+        "xs_rust_calls": "14",
+        "xs_dispatch_permutations": "7"
+      }
+    },
+    {
+      "case": "DecoderSliceSize.RustFrameContract",
+      "properties": {
+        "xs_backend": "rust",
+        "xs_original_parameter": "'\\0'",
+        "xs_child_packet_slice_calls": "0",
+        "xs_child_rust_decode_frames": "3",
+        "xs_child_packet_decode_calls": "0",
+        "xs_packet_transport": "whole-frame",
+        "c_only_assertion": "global logger callback; Rust has typed errors",
+        "xs_rust_calls": "7",
+        "xs_dispatch_permutations": "7"
+      }
+    },
+    {
+      "case": "DecoderSliceSize.RustPacketContract",
+      "properties": {
+        "xs_backend": "rust",
+        "xs_original_parameter": "'\\x1' (1)",
+        "xs_child_packet_slice_calls": "12",
+        "xs_child_rust_decode_frames": "3",
+        "xs_child_packet_decode_calls": "3",
+        "xs_packet_transport": "incremental-slice-reconstruction",
+        "c_only_assertion": "global logger callback; Rust has typed errors",
+        "xs_rust_calls": "7",
+        "xs_dispatch_permutations": "7"
+      }
+    }
+  ],
+  "resource_receipt": "run-heavy: done rc=0 54s | peak-RSS 0.38GiB | min-avail 47423MiB | peak-load 2.27",
+  "scope": "Private C descriptors retain completed pixels for get_frame; compressed input is bounded to the current header/slice. Error-frame Lcod consumption, incomplete EOS, close, null-plane and stride assertions retain upstream expectations. Later cfg(test)-only allocation-bound controls have separate source identity.",
+  "raw_run": "tower:/mnt/user/coefficient/output/zenjpegxs/streaming-20261108/upstream-packet-04"
+}

@@ -1,5 +1,27 @@
 # Upstream coverage parity
 
+The streaming API review adds an incremental packet path to the private adapter.
+The [focused packet receipt](../benchmarks/streaming_packet_assertions_2026-11-08.json)
+passes 35/35 original upstream decoder/frame/packet cases, with seven dispatch
+permutations and zero skips/failures. The three-frame child witness records three
+completed frames and 12 actual slice decode calls. Compressed input is retained
+only for the current header/slice; the adapter keeps completed pixels for C's
+eventual `get_frame` ownership contract. Earlier complete-frame-reassembly
+measurements below retain their own historical source identities.
+
+The original short-Lcod assertion requires consuming exactly the declared size
+and delivering an error frame when Lcod is shorter than its header. That private
+C compatibility path does not claim successful reconstruction. Packet slice
+execution is recorded separately from frame finalization; the gate requires the
+incremental scope and nonnegative slice receipts, and the positive three-frame
+witness requires at least three actual slice calls. All 22 evidence-gate tests
+pass with the stronger receipts. This focused run does not replace the complete
+unit ledger or establish video latency. Resource receipt:
+
+```text
+run-heavy: done rc=0 54s | peak-RSS 0.38GiB | min-avail 47423MiB | peak-load 2.27
+```
+
 The target is every applicable upstream integration, sweep and unit assertion,
 using its original goldens, parameter grids, bounds and expected results. The
 registered unit ledger now accounts for all 12385 cases: 12332 passing Rust

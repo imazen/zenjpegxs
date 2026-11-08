@@ -303,14 +303,22 @@ def audit(xml, supplements=()):
                         expected="3" if parameter=="1" else "0"
                         if properties(counterpart).get("xs_child_packet_decode_calls")!=expected:
                             record["status"]="missing-child-packet-proof"
+                        try:
+                            slices=int(properties(counterpart).get("xs_child_packet_slice_calls","-1"))
+                        except ValueError:
+                            slices=-1
+                        if (parameter=="1" and slices<3) or (parameter=="0" and slices!=0):
+                            record["status"]="missing-child-packet-proof"
                     if source=="TestApiValidation.cc" and name in PACKET_CASES.get(fixture,[]) and record["status"]=="mapped":
                         proof=properties(counterpart)
-                        record["transport"]="private complete-frame reassembly; product incremental reconstruction not claimed"
+                        record["transport"]="incremental slice decoding into caller-owned strips"
                         try:
                             calls=int(proof.get("xs_packet_decode_calls","-1"))
+                            slices=int(proof.get("xs_packet_slice_calls","-1"))
                         except ValueError:
                             calls=-1
-                        if proof.get("xs_packet_transport")!="complete-frame-reassembly" or calls<0:
+                            slices=-1
+                        if proof.get("xs_packet_transport")!="incremental-slice-reconstruction" or calls<0 or slices<0:
                             record["status"]="missing-packet-transport-proof"
                 if record["status"] != "mapped":
                     break

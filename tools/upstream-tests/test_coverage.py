@@ -112,6 +112,7 @@ class EvidenceTests(unittest.TestCase):
         child=ET.SubElement(props,"property",name="xs_child_rust_decode_frames",value="3")
         self.assertEqual(self.status(self.rust),"missing-child-packet-proof")
         ET.SubElement(props,"property",name="xs_child_packet_decode_calls",value="0")
+        ET.SubElement(props,"property",name="xs_child_packet_slice_calls",value="0")
         self.assertEqual(self.status(self.rust),"mapped")
         child.set("value","0")
         self.assertEqual(self.status(self.rust),"missing-child-decode-proof")
@@ -147,8 +148,9 @@ class EvidenceTests(unittest.TestCase):
         self.rust.attrib.pop("value_param")
         self.assertEqual(self.status(self.rust),"missing-packet-transport-proof")
         props=self.rust.find("properties")
-        scope=ET.SubElement(props,"property",name="xs_packet_transport",value="complete-frame-reassembly")
+        scope=ET.SubElement(props,"property",name="xs_packet_transport",value="incremental-slice-reconstruction")
         count=ET.SubElement(props,"property",name="xs_packet_decode_calls",value="200")
+        ET.SubElement(props,"property",name="xs_packet_slice_calls",value="600")
         self.assertEqual(self.status(self.rust),"mapped")
         for invalid in ("", "unknown", "-1", "1.5"):
             count.set("value",invalid)
@@ -169,8 +171,11 @@ class EvidenceTests(unittest.TestCase):
         ET.SubElement(props,"property",name="xs_original_parameter",value="packet-parameter")
         ET.SubElement(props,"property",name="xs_child_rust_decode_frames",value="3")
         count=ET.SubElement(props,"property",name="xs_child_packet_decode_calls",value="0")
+        slices=ET.SubElement(props,"property",name="xs_child_packet_slice_calls",value="0")
         self.assertEqual(self.status(self.rust),"missing-child-packet-proof")
         count.set("value","3")
+        self.assertEqual(self.status(self.rust),"missing-child-packet-proof")
+        slices.set("value","3")
         self.assertEqual(self.status(self.rust),"mapped")
 
     def test_c_controls_require_the_exact_original_passing_assertions(self):
