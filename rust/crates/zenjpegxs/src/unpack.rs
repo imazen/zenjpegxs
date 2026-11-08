@@ -355,7 +355,7 @@ fn group_words(packed: u64) -> [u16; 4] {
     ]
 }
 
-fn unpack_data(
+pub(crate) fn unpack_data(
     r: &mut BitReader<'_>,
     dst: &mut [u16],
     gcli: &[u8],

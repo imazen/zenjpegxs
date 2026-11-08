@@ -1,0 +1,29 @@
+[package]
+name = "zenjpegxs-test-ffi"
+version = "0.0.0"
+description = "Unpublished C ABI for running upstream fixtures against Rust kernels"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["staticlib"]
+test = false
+doctest = false
+
+[features]
+default = ["std"]
+std = ["archmage/std", "magetypes/std", "zenjpegxs/std"]
+avx512 = ["archmage/avx512", "magetypes/avx512", "zenjpegxs/avx512"]
+
+[dependencies]
+archmage = { version = "=0.9.31-beta.2", default-features = false, features = ["macros"] }
+magetypes = { version = "=0.9.31-beta.2", default-features = false }
+zenjpegxs = { path = "../zenjpegxs", default-features = false }
+
+# `clippy --all-targets` also compiles the source-included modules' cfg(test)
+# blocks even though this staticlib has test=false. Keep their real C oracle.
+[dev-dependencies]
+archmage = { version = "=0.9.31-beta.2", features = ["testable_dispatch"] }
+zenjpegxs-cref = { path = "../zenjpegxs-cref" }

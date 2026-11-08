@@ -713,6 +713,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "zenjpegxs-test-ffi"
+version = "0.0.0"
+dependencies = [
+ "archmage",
+ "magetypes",
+ "zenjpegxs",
+ "zenjpegxs-cref",
+]
+
+[[package]]
 name = "zmij"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"

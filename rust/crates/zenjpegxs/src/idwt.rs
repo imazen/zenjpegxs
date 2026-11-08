@@ -41,7 +41,7 @@ fn horizontal16(
     kernels::idwt_h(Lf::S16(&input[a][oa..]), &input[a + 1][ob..], out, w, shift);
 }
 // Indices that precede the frame are sentinels, used only in branches that never dereference them.
-fn vertical(
+pub(crate) fn vertical(
     lf: &[i32],
     hf0: &[i32],
     hf1: &[i32],
@@ -81,7 +81,7 @@ fn vertical(
         }
     }
 }
-fn vertical_recalc(
+pub(crate) fn vertical_recalc(
     lf: &[i32],
     hf0: &[i32],
     hf1: &[i32],
