@@ -135,6 +135,17 @@ def colour(reference,output):
     (output/"RustColour.cc").write_text("\n\n".join(text)+"\n")
 
 
+def slice_sync(reference,output):
+    source=(reference/"tests/UnitTests/TestSliceSync.cc").read_text(encoding="utf-8-sig")
+    bindings=CODEC_BINDINGS | {"svt_jpeg_xs_decoder_init":"rust_deadline_init",
+        "svt_jpeg_xs_decoder_close":"rust_deadline_close",
+        "svt_jpeg_xs_decoder_send_frame":"rust_deadline_send",
+        "svt_jpeg_xs_decoder_get_frame":"rust_deadline_get"}
+    text=[notice(source),'#include "TestSliceSync.cc"','#include "async-decoder.h"',
+        clone(source,"SliceSyncLastSlice","MultithreadedDecodeBitExact","Rust",bindings,True)]
+    (output/"RustSliceSync.cc").write_text("\n\n".join(text)+"\n")
+
+
 if __name__ == "__main__":
     reference,output=map(Path,sys.argv[1:])
     lossless(reference,output)
@@ -142,3 +153,4 @@ if __name__ == "__main__":
     alpha(reference,output)
     msb(reference,output)
     colour(reference,output)
+    slice_sync(reference,output)

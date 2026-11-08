@@ -65,6 +65,9 @@ static SvtJxsErrorType_t rust_pi_proxy(RustPi* p,proxy_mode_t mode,uint32_t) {
                  "proxy_mode_sampling_support","proxy_mode_resolutions"]:
         text.append(clone(source,"TestPi",name,"Rust_"+name,
             {"pi_t":"RustPi","pi_compute":"rust_pi_compute","pi_update_proxy_mode":"rust_pi_proxy"}))
+    sample=(reference/"tests/UnitTests/TestSample.cc").read_text(encoding="utf-8-sig")
+    text.append(clone(sample,"SampleUT","sample_test","Rust_sample_test",{
+        "pi_t":"RustPi","pi_compute":"rust_pi_compute"}))
     (output / "RustTopology.cc").write_text("\n\n".join(text)+"\n")
 
 

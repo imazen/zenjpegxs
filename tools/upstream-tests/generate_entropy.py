@@ -52,6 +52,52 @@ TEST(pack_data_groups,Rust) { XS_RUST_CHECK(pack_data_groups_test(rust_pack_grou
     text.append(clone(source,"vlc_put_unary","matches_vlc_encode_pack_bits","Rust",{
         "bit_writer_t":"RustAccumulator","bitw_init":"rust_bitw_init",
         "vlc_put_unary":"rust_vlc_put","bitw_finish":"rust_writer_finish"}))
+    text.append('''
+// Rust consumes the original coefficient view directly; the C SIMD register
+// reversal is an implementation detail, not a Rust codec operation.
+static inline const uint16_t* rust_coefficient_view(const uint16_t* data) {return data;}
+struct RustPackGroups {bitstream_writer_t* target=nullptr;};
+static inline void rust_groups_init(RustPackGroups* w,bitstream_writer_t* target) {w->target=target;}
+static inline void rust_groups_finish(RustPackGroups*,bitstream_writer_t*) {}
+static inline void rust_groups_masked(RustPackGroups* w,uint16_t* data,uint8_t* gcli,
+    uint32_t groups,uint8_t gtli,int signs) {
+    rust_pack_groups(w->target,data,gcli,groups,gtli,signs ? 0:1);
+}
+''')
+    for name,bindings in [
+        ("planes_word_matches_reference",{"pack_group_load_reversed":"rust_coefficient_view",
+            "pack_group_planes_word":"xs_rust_pack_word"}),
+        ("nonempty_mask_matches_reference",{"pack_nonempty_mask":"xs_rust_pack_nonempty"}),
+        ("groups_masked_matches_reference",{"nib_writer_t":"RustPackGroups",
+            "nibw_init":"rust_groups_init","nibw_finish":"rust_groups_finish",
+            "pack_groups_masked":"rust_groups_masked"}),
+        ("data_groups_sse_matches_reference",{"pack_data_groups_sse":"rust_pack_groups"}),
+    ]:
+        text.append(clone(source,"pack_group_helper",name,"Rust_"+name,bindings))
+    text.append('TEST(rate_control_calc_vpred_cost_nosigf_,Rust) { XS_RUST_CHECK('
+        'rate_control_calc_vpred_cost_nosigf_test(xs_rust_vpred_cost)); }')
+    body=clone(source,"rate_control_calc_vpred_cost_sigf_nosigf_","AVX512","Rust",{
+        "rate_control_calc_vpred_cost_sigf_nosigf_avx512":"xs_rust_vpred_both"})
+    guard='''    if (!(CPU_FLAGS_AVX512F & get_cpu_flags())) {
+        return;
+    }'''
+    if guard not in body:raise ValueError("Original vpred ISA condition changed")
+    text.append(body.replace(guard,"",1))
+    helpers=(reference/"tests/UnitTests/UnitTest_AVX512/TestPackUnpackHelpers_avx512.cc").read_text(encoding="utf-8-sig")
+    for name in ["rand64","planes_to_lanes_ref","group_planes_ref"]:
+        text.append(extract(helpers,r"^static uint64_t "+name+r"\("))
+    for suite,name,bindings in [
+        ("unpack_planes_to_lanes","avx512_matches_sse_and_reference",{
+            "unpack_planes_to_lanes_sse":"xs_rust_unpack_planes",
+            "unpack_planes_to_lanes":"xs_rust_unpack_planes"}),
+        ("pack_group_planes_pdep","matches_reference",{"pack_group_planes_pdep":"xs_rust_pack_all_planes"}),
+    ]:
+        body=clone(helpers,suite,name,"Rust_"+name,bindings)
+        guard='''    if (!avx512_usable()) {
+        GTEST_SKIP();
+    }'''
+        if guard not in body:raise ValueError("Original helper ISA condition changed")
+        text.append(body.replace(guard,"",1))
     (output/"RustPack.cc").write_text("\n\n".join(text)+"\n")
 
 
