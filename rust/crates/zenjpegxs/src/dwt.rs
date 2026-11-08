@@ -649,17 +649,8 @@ impl DwtContext {
                 let coeff = &p.coeff[line.coeff.clone()];
                 let gcli = &mut p.gcli[line.gcli.clone()];
                 let sig = &mut p.sig[line.sig.clone()];
-                for (group, data) in coeff.chunks(4).enumerate() {
-                    let merged = data.iter().fold(0u16, |a, &b| a | b).wrapping_shl(1);
-                    gcli[group] = if merged == 0 {
-                        0
-                    } else {
-                        (15 - merged.leading_zeros()) as u8
-                    };
-                }
-                for (sig, group) in sig.iter_mut().zip(gcli.chunks(8)) {
-                    *sig = group.iter().copied().max().unwrap_or(0);
-                }
+                count_gcli(coeff, gcli);
+                significance_max(gcli, sig);
             }
         }
     }
@@ -772,5 +763,22 @@ impl LowCpuContext {
             }
         }
         Ok(())
+    }
+}
+
+/// Shared by precinct preparation and the unpublished upstream test adapter.
+pub(crate) fn count_gcli(coeff: &[u16], gcli: &mut [u8]) {
+    for (group, data) in coeff.chunks(4).enumerate() {
+        let merged = data.iter().fold(0u16, |a, &b| a | b).wrapping_shl(1);
+        gcli[group] = if merged == 0 {
+            0
+        } else {
+            (15 - merged.leading_zeros()) as u8
+        };
+    }
+}
+pub(crate) fn significance_max(gcli: &[u8], sig: &mut [u8]) {
+    for (sig, group) in sig.iter_mut().zip(gcli.chunks(8)) {
+        *sig = group.iter().copied().max().unwrap_or(0);
     }
 }

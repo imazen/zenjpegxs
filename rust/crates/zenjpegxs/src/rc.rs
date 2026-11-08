@@ -27,10 +27,7 @@ struct LineCosts {
 }
 impl LineCosts {
     fn prepare(&mut self, coeff: &[u16], gcli: &[u8], sig: &[u8], cfg: &EncoderConfig) {
-        let mut histogram = [0u32; 16];
-        for &g in gcli {
-            histogram[g as usize] += 1;
-        }
+        let mut histogram = gcli_histogram(gcli);
         self.planes[15] = 0;
         self.nonzero[15] = 0;
         let mut nonzero = 0;
@@ -745,4 +742,13 @@ pub(crate) fn slice(
         p.total += data + p.padding;
     }
     Ok(())
+}
+
+/// The actual line-cost histogram, shared with the unpublished test boundary.
+pub(crate) fn gcli_histogram(gcli: &[u8]) -> [u32; 16] {
+    let mut histogram = [0u32; 16];
+    for &g in gcli {
+        histogram[g as usize] += 1;
+    }
+    histogram
 }
