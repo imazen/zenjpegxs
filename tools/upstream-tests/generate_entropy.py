@@ -98,6 +98,41 @@ static inline void rust_groups_masked(RustPackGroups* w,uint16_t* data,uint8_t* 
     }'''
         if guard not in body:raise ValueError("Original helper ISA condition changed")
         text.append(body.replace(guard,"",1))
+    text.append('''
+#ifdef ARCH_X86_64
+using OriginalPackGroups=nib_writer_t;
+static inline void original_groups_init(OriginalPackGroups* w,bitstream_writer_t* target) {nibw_init(w,target);}
+static inline void original_groups_finish(OriginalPackGroups* w,bitstream_writer_t* target) {nibw_finish(w,target);}
+static inline void original_groups_pack(OriginalPackGroups* w,uint16_t* data,uint8_t* gcli,
+    uint32_t groups,uint8_t gtli,int signs) {pack_groups_masked(w,data,gcli,groups,gtli,signs);}
+#else
+// Preserve the upstream x86 oracle there. On ARM the original scalar line
+// packer has the same nibble-accumulator boundary and untouched-byte contract.
+struct OriginalPackGroups {bitstream_writer_t* target=nullptr;};
+static inline void original_groups_init(OriginalPackGroups* w,bitstream_writer_t* target) {w->target=target;}
+static inline void original_groups_finish(OriginalPackGroups*,bitstream_writer_t*) {}
+static inline void original_groups_pack(OriginalPackGroups* w,uint16_t* data,uint8_t* gcli,
+    uint32_t groups,uint8_t gtli,int signs) {pack_data_groups_c(w->target,data,gcli,groups,gtli,signs ? 0:1);}
+#endif
+''')
+    body=clone(helpers,"pack_groups_masked_pdep","matches_pack_groups_masked",
+        "Rust_matches_pack_groups_masked",{"pack_groups_masked_pdep":"rust_groups_masked"})
+    guard='''    if (!avx512_usable()) {
+        GTEST_SKIP();
+    }'''
+    if guard not in body:raise ValueError("Original masked-packer ISA condition changed")
+    body=body.replace(guard,"",1)
+    for old,new in {
+        "nib_writer_t nw_ref, nw_cmp;":"OriginalPackGroups nw_ref; RustPackGroups nw_cmp;",
+        "nibw_init(&nw_ref":"original_groups_init(&nw_ref",
+        "nibw_init(&nw_cmp":"rust_groups_init(&nw_cmp",
+        "pack_groups_masked(&nw_ref":"original_groups_pack(&nw_ref",
+        "nibw_finish(&nw_ref":"original_groups_finish(&nw_ref",
+        "nibw_finish(&nw_cmp":"rust_groups_finish(&nw_cmp",
+    }.items():
+        if old not in body:raise ValueError(f"Original masked-packer binding changed: {old}")
+        body=body.replace(old,new)
+    text.append(body)
     (output/"RustPack.cc").write_text("\n\n".join(text)+"\n")
 
 
