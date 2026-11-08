@@ -274,6 +274,13 @@ fn vlc(delta: i32, r: i32, t: i32) -> u8 {
         (2 * delta) as u8
     }
 }
+
+#[cfg(zenjpegxs_internal_tests)]
+pub(crate) mod test_access {
+    pub(crate) fn vlc(delta: i32, prediction: i32, gtli: i32) -> u8 {
+        super::vlc(delta, prediction, gtli)
+    }
+}
 fn full_signs(line: &LineData<'_>, gtli: u8, quant: QuantType) -> u32 {
     line.coeff
         .iter()

@@ -13,13 +13,21 @@ Do not weaken an existing gate to make the port pass. Enumerate missing coverage
 
 ## Known Bugs / incomplete translation
 
+The upstream VLC corruption assertion catches an early return in Rust's GCLI
+reader: C finishes the row (including error-code-derived and significance-skipped
+values) before rejecting, while preserving the original cursor and budget.
+Rust now follows that row contract. All 18 product unit tests and all 16 selected
+upstream VLC/bit-reader cases passed on ARM across nine dispatch permutations.
+No upstream error/output assertion was relaxed.
+
 The inverse upstream sweep exposes unwritten pixels when a first/only slice
 contains at most two precincts but advertises a larger nominal capacity. Both
 Rust schedules now use the actual count, as does explicit C oracle patch 0003.
 A real-stream regression changes only PIH Hsl and checks against the ordinary
 stream's C pixels. Rust and the old oracle both failed before correction; all
-17 product unit tests pass after correction. The full inverse-grid rerun remains
-in progress.
+17 product unit tests passed after correction. The complete native ARM transform
+selection then passed 4548/4548 across nine dispatch permutations, including all
+3000 inverse grid points (1274 invalid geometries and 1726 pixel comparisons).
 
 Upstream `TestBitstreamReadWrite.cc` exposed an incomplete `read_4_bits` port:
 `BitReader::nibble` formerly handled only positions 0/4. It now retains those

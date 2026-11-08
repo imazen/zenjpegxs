@@ -399,6 +399,7 @@ fn read_gcli(
     };
     let t = gtli.max(top_gtli);
     let mut vlc = VlcReader::new(r, *left);
+    let mut invalid = false;
     for i in 0..gw {
         let significant = !significance || band.sig[y * sw + i / 8] == 0;
         let m_top = if vertical {
@@ -412,17 +413,18 @@ fn read_gcli(
             gtli
         };
         let value = if significant {
-            let x = vlc.next()? as i32;
+            // C completes the row, retaining the -1 code's output and later
+            // significance/prediction writes, then reports the error without
+            // committing the reader cursor or budget.
+            let x = match vlc.next() {
+                Ok(value) => value as i32,
+                Err(_) => {
+                    invalid = true;
+                    -1
+                }
+            };
             if vertical {
-                let threshold = (m_top as i32 - gtli as i32).max(0);
-                let delta = if x > 2 * threshold {
-                    x - threshold
-                } else if x & 1 != 0 {
-                    -((x + 1) / 2)
-                } else {
-                    x / 2
-                };
-                (m_top as i32 + delta) as u8
+                (m_top as i32 + prediction_delta(x, m_top as i32, gtli as i32)) as u8
             } else {
                 gtli.wrapping_add(x as u8)
             }
@@ -433,7 +435,67 @@ fn read_gcli(
         };
         band.gcli[y * gw + i] = value;
     }
-    vlc.finish(r, left)
+    if invalid {
+        Err(Error::InvalidBitstream)
+    } else {
+        vlc.finish(r, left)
+    }
+}
+
+fn prediction_delta(x: i32, prediction: i32, gtli: i32) -> i32 {
+    let threshold = (prediction - gtli).max(0);
+    if x > 2 * threshold {
+        x - threshold
+    } else if x & 1 != 0 {
+        -((x + 1) / 2)
+    } else {
+        x / 2
+    }
+}
+
+#[cfg(zenjpegxs_internal_tests)]
+pub(crate) mod test_access {
+    use super::*;
+
+    pub(crate) fn unary(r: &mut BitReader<'_>, left: &mut i32) -> Result<u8> {
+        let mut reader = VlcReader::new(r, *left);
+        let value = reader.next()?;
+        reader.finish(r, left)?;
+        Ok(value)
+    }
+    pub(crate) fn delta(value: i32, prediction: i32, gtli: i32) -> i32 {
+        super::prediction_delta(value, prediction, gtli)
+    }
+    pub(crate) fn gcli(
+        r: &mut BitReader<'_>,
+        gcli: &mut [u8],
+        sig: &mut [u8],
+        gtli: u8,
+        top: Option<(&[u8], u8)>,
+        width: u32,
+        sig_width: u32,
+        y: usize,
+        max_lines: usize,
+        mode: u8,
+        run: bool,
+        left: &mut i32,
+    ) -> Result<()> {
+        let mut leftovers = [0; MAX_BAND_LINES];
+        let mut band = BandData {
+            coeff: &mut [],
+            gcli,
+            sig,
+            gtli,
+            leftover: &mut leftovers,
+        };
+        let top = top.map(|(gcli, gtli)| Prediction { gcli, gtli });
+        let info = PrecinctBandInfo {
+            gcli_width: width,
+            significance_width: sig_width,
+            ..Default::default()
+        };
+        super::read_gcli(r, &mut band, top, info, y, max_lines, mode, run, left)
+    }
 }
 fn finish_subpacket(
     r: &mut BitReader<'_>,
@@ -668,6 +730,65 @@ pub(crate) fn reconstruct_coefficients(
 mod tests {
     use super::*;
     use archmage::testing::{CompileTimePolicy, for_each_token_permutation};
+
+    #[test]
+    fn invalid_unary_codes_finish_the_gcli_row_without_committing_cursor() {
+        // Packing.c's scalar contract, also checked by the unchanged upstream
+        // run-vs-C corruption fixture: -1 is written into zero-prediction
+        // output as gtli-1; vertical prediction retains its predictor.
+        fn check(input: [u8; 8], expected: &[u8], mode: u8, sig: &mut [u8]) {
+            let mut r = BitReader::new(&input);
+            let mut gcli = alloc::vec![0;expected.len()];
+            let prediction = alloc::vec![4;expected.len()];
+            let top = Prediction {
+                gcli: &prediction,
+                gtli: 3,
+            };
+            let mut leftovers = [0; MAX_BAND_LINES];
+            let mut band = BandData {
+                coeff: &mut [],
+                gcli: &mut gcli,
+                sig,
+                gtli: 2,
+                leftover: &mut leftovers,
+            };
+            let info = PrecinctBandInfo {
+                gcli_width: expected.len() as u32,
+                significance_width: expected.len().div_ceil(8) as u32,
+                ..Default::default()
+            };
+            let mut left = 64;
+            assert_eq!(
+                read_gcli(
+                    &mut r,
+                    &mut band,
+                    Some(top),
+                    info,
+                    0,
+                    1,
+                    mode,
+                    false,
+                    &mut left
+                ),
+                Err(Error::InvalidBitstream)
+            );
+            assert_eq!(gcli, expected);
+            assert_eq!((r.offset, r.bits_used, left), (0, 0, 64));
+        }
+        for mode in [0, 2] {
+            check([0xff; 8], &[1; 5], mode, &mut [0]);
+            check(
+                [0x7f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff],
+                &[2, 1, 1, 1, 1],
+                mode,
+                &mut [0],
+            );
+        }
+        check([0xff; 8], &[1, 1, 1, 1, 1, 1, 1, 1, 2], 2, &mut [0, 1]);
+        for mode in [1, 3] {
+            check([0xff; 8], &[4; 5], mode, &mut [0]);
+        }
+    }
 
     #[test]
     fn grouped_planes_match_c_including_corrupt_gcli_and_budget_errors() {
