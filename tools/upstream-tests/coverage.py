@@ -167,6 +167,10 @@ BINDINGS["TestSample.cc"]={"sample_test":"Rust_sample_test"}
 for name in ["unpack_data_out_of_range_gcli","unpack_data_out_of_range_gcli_NEON"]:
     BINDINGS["TestUnPack.cc"][name]=["RustOutOfRangeScalar","RustCorruptLaneControl"]
 BINDINGS["TestUnPack.cc"]["AVX512_matches_AVX2"]=["RustScalarContract"]
+FIXED_BINDINGS={
+    ("TestDecoderSliceSize.cc","FrameAndPacketMode/DecoderSliceSize","ValidStreamLogsNoSizeWarning/0"):
+        ("DecoderSliceSize","RustFrameContract"),
+}
 
 
 def properties(case):
@@ -218,17 +222,20 @@ def audit(xml, supplements=()):
         name, slash, parameter = case.get("name").partition("/")
         fixture = case.get("classname")
         binding = CLASS_BINDINGS.get((source, fixture, name), BINDINGS.get(source, {}).get(name))
+        fixed=FIXED_BINDINGS.get((source,fixture,case.get("name")))
+        if fixed:binding=fixed[1]
         record = {"source": source, "case": fixture + "." + case.get("name"), "status": "unmapped"}
         if binding:
             bindings = [binding] if isinstance(binding,str) else binding
             keys = [(fixture, b + (slash + parameter if slash else "")) for b in bindings]
+            if fixed:keys=[fixed]
             record["rust_cases"] = [f"{f}.{n}" for f,n in keys]
             record["status"] = "mapped"
             for key in keys:
                 counterpart = rust.get(key)
                 if counterpart is None:
                     record["status"] = "missing-rust-case"
-                elif case.get("value_param") != counterpart.get("value_param"):
+                elif case.get("value_param") != (properties(counterpart).get("xs_original_parameter") if fixed else counterpart.get("value_param")):
                     record["status"] = "parameter-mismatch"
                 elif counterpart.get("status") != "run" or counterpart.find("skipped") is not None:
                     record["status"] = "rust-not-executed"
@@ -236,6 +243,8 @@ def audit(xml, supplements=()):
                     record["status"] = "rust-failed"
                 else:
                     record["status"] = receipt(counterpart)
+                    if fixed and properties(counterpart).get("xs_child_rust_decode_frames")!="3":
+                        record["status"]="missing-child-decode-proof"
                 if record["status"] != "mapped":
                     break
             if source=="TestUnPack.cc" and name in (

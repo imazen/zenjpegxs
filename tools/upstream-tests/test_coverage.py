@@ -96,6 +96,25 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(audit(original,[grid,self.xml("changed.xml",witness)])[0]["status"],
                          "corruption-contract-missing-proof")
 
+    def test_fixed_frame_binding_requires_exact_parameter_and_child_decode_proof(self):
+        self.original.set("file","/upstream/TestDecoderSliceSize.cc")
+        self.original.set("classname","FrameAndPacketMode/DecoderSliceSize")
+        self.original.set("name","ValidStreamLogsNoSizeWarning/0")
+        self.original.set("value_param","'\\\\0'")
+        self.rust.set("classname","DecoderSliceSize")
+        self.rust.set("name","RustFrameContract")
+        self.rust.attrib.pop("value_param")
+        self.assertEqual(self.status(self.rust),"parameter-mismatch")
+        props=self.rust.find("properties")
+        ET.SubElement(props,"property",name="xs_original_parameter",value="'\\\\0'")
+        self.assertEqual(self.status(self.rust),"missing-child-decode-proof")
+        child=ET.SubElement(props,"property",name="xs_child_rust_decode_frames",value="3")
+        self.assertEqual(self.status(self.rust),"mapped")
+        child.set("value","0")
+        self.assertEqual(self.status(self.rust),"missing-child-decode-proof")
+        self.original.set("name","ValidStreamLogsNoSizeWarning/1")
+        self.assertEqual(self.status(self.rust),"unmapped")
+
     def test_changed_existing_golden_requires_review(self):
         ref=self.root / "reference"
         tests=ref / "tests"

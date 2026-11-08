@@ -83,6 +83,33 @@ static void rust_expect_init_rejected(const std::vector<uint8_t>& bitstream,cons
         text.append(clone(source,"DecoderInit",name,"Rust_"+name,{
             "expect_init_rejected":"rust_expect_init_rejected"}))
     (output/"RustValidation.cc").write_text("\n\n".join(text)+"\n")
+    source=(reference/"tests/UnitTests/TestDecoderSliceSize.cc").read_text()
+    helper=renamed_helper(source,r"^int decode_with_warnings\(",CODEC_BINDINGS|{
+        "decode_with_warnings":"rust_decode_with_warnings"})
+    body=clone(source,"DecoderSliceSize","ValidStreamLogsNoSizeWarning","RustFrameContract",
+        {"decode_with_warnings":"rust_decode_with_warnings","ChildResult":"RustChildResult"},True)
+    body=body.replace("TEST_P(DecoderSliceSize, RustFrameContract)","TEST(DecoderSliceSize, RustFrameContract)")
+    body=body.replace("GetParam()","static_cast<uint8_t>(0)")
+    replacements={
+        "ASSERT_EQ(bitstreams.size(), 3u);":'''ASSERT_EQ(bitstreams.size(), 3u);
+    uint32_t frame_size=0;
+    ASSERT_EQ(rust_probe(bitstreams[0].data(),bitstreams[0].size(),nullptr,&frame_size,0),SvtJxsErrorNone);
+    ::testing::Test::RecordProperty("xs_original_parameter",::testing::PrintToString(packetization_mode));''',
+        "result.frames_ok = rust_decode_with_warnings(bitstreams, packetization_mode);":'''
+        const auto before_decode=xs_rust_frame_calls(1);
+        result.frames_ok = rust_decode_with_warnings(bitstreams, packetization_mode);
+        result.decode_frames=xs_rust_frame_calls(1)-before_decode;''',
+        "EXPECT_EQ(result.size_warnings, 0);":'''EXPECT_EQ(result.size_warnings, 0);
+    EXPECT_EQ(result.decode_frames,3u);
+    ::testing::Test::RecordProperty("xs_child_rust_decode_frames",std::to_string(result.decode_frames));
+    ::testing::Test::RecordProperty("c_only_assertion","global logger callback; Rust has typed errors");'''}
+    for old,new in replacements.items():
+        if old not in body:raise ValueError(f"Original slice fixture changed: {old}")
+        body=body.replace(old,new,1)
+    text=[notice(source),'#include "TestDecoderSliceSize.cc"','#include "blocking-api.h"',
+        '#ifndef _WIN32',helper,
+        'struct RustChildResult {int frames_ok;int size_warnings;uint64_t decode_frames;};',body,'#endif']
+    (output/"RustSliceSize.cc").write_text("\n\n".join(text)+"\n")
 
 
 if __name__=="__main__":generate(*map(Path,sys.argv[1:]))
