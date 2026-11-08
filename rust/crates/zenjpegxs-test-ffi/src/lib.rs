@@ -88,6 +88,14 @@ pub unsafe extern "C" fn xs_rust_with_dispatch(
     context: *mut core::ffi::c_void,
 ) -> u32 {
     assert!(mode <= 2);
+    if mode == 0 {
+        // A fresh application process already uses native runtime dispatch.
+        // Avoid test-permutation thread bookkeeping before the C program can
+        // handle allocation errors. Forced tiers retain their explicit guard.
+        // SAFETY: the caller supplies one live stack closure for this call.
+        unsafe { callback(context) };
+        return 1;
+    }
     let v3 = <archmage::X64V3Token as archmage::SimdToken>::NAME;
     let mut disabled = 0;
     if mode != 0 {

@@ -10,7 +10,7 @@ use crate::{
     unpack::{resize, zeros},
     writer::BitWriter,
 };
-use alloc::{vec, vec::Vec};
+use alloc::vec::Vec;
 use core::ops::Range;
 
 #[cfg(test)]
@@ -348,7 +348,7 @@ impl Encoder {
             rm: (c.vertical_prediction == VerticalPrediction::ZeroCoefficients) as u8,
             ..Default::default()
         };
-        let mut header = vec![0; 256];
+        let mut header = zeros(256)?;
         let mut w = BitWriter::new(&mut header);
         let lcod_at = header::write_header(&mut w, &pi, &h, &d, c.lossless, c.cap_compat) as usize;
         let size = w.offset as usize;
@@ -373,6 +373,9 @@ impl Encoder {
         last += left.wrapping_mul(last_count) / pi.precincts_line_num;
         let left = all - last - regular * (pi.slice_num - 1);
         let mut slice_sizes = Vec::new();
+        slice_sizes
+            .try_reserve_exact(pi.slice_num as usize)
+            .map_err(|_| Error::OutOfMemory)?;
         let mut rest = d.lcod - size as u32;
         for i in 0..pi.slice_num {
             let size = if i == pi.slice_num - 1 {

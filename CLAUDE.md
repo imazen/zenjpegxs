@@ -13,6 +13,16 @@ Do not weaken an existing gate to make the port pass. Enumerate missing coverage
 
 ## Known Bugs / incomplete translation
 
+The original OOMify suite exposed infallible encoder weight-table, header and
+slice-size allocations, plus allocation handling in the private C adapter.
+Product construction now returns OutOfMemory at those sites; the adapter
+uses fallible session storage and catches C++ initialization allocation failures.
+Its native application path avoids dispatch-test thread initialization before
+the codec starts. All 14 original encoder/decoder configuration sweeps now pass,
+checking 1218 injected Rust failures, alongside 21 product units and 33 original
+Rust-bound fixtures. See benchmarks/upstream_oomify_2026-11-08.json. This does not
+establish OOM behavior for every runtime/threaded configuration.
+
 The private upstream fixture transport copies C descriptors. Some original
 fixtures initialize only fields consumed by external C calls, leaving metadata
 uninitialized when copied by the inlined adapter. Generated private fixtures now

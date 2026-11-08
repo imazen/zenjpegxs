@@ -133,6 +133,17 @@ struct DecodeSession {
     packet: Option<super::packet::PacketInput>,
 }
 
+fn handle<T>(value: T) -> Result<*mut c_void, Error> {
+    let mut storage = Vec::new();
+    storage
+        .try_reserve_exact(1)
+        .map_err(|_| Error::OutOfMemory)?;
+    storage.push(value);
+    // Exact reservation gives a one-element allocation. Retain its slice
+    // ownership for the matching free function instead of infallible Box::new.
+    Ok(Box::into_raw(storage.into_boxed_slice()).cast::<T>().cast())
+}
+
 /// # Safety
 /// params has 25 initialized words in oracle_config::c_config order; status
 /// and layout (13 words) are disjoint writable initialized outputs.
@@ -145,18 +156,22 @@ pub unsafe extern "C" fn xs_rust_encoder_new(
     crate::called();
     // SAFETY: the fixture provides initialized descriptors and disjoint outputs.
     unsafe {
-        match config(crate::input(params, 25)).and_then(Encoder::new) {
-            Ok(encoder) => {
+        let created = config(crate::input(params, 25))
+            .and_then(Encoder::new)
+            .and_then(|encoder| {
                 crate::output(layout, 13).copy_from_slice(&layout_words(encoder.layout()));
-                *out_status = 0;
-                Box::into_raw(Box::new(EncodeSession {
+                handle(EncodeSession {
                     encoder,
                     frame: EncodedFrame {
                         data: Vec::new(),
                         packets: Vec::new(),
                     },
-                }))
-                .cast()
+                })
+            });
+        match created {
+            Ok(session) => {
+                *out_status = 0;
+                session
             }
             Err(e) => {
                 *out_status = status(e);
@@ -287,9 +302,12 @@ pub unsafe extern "C" fn xs_rust_encoder_packet(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn xs_rust_encoder_free(session: *mut c_void) {
     if !session.is_null() {
-        // SAFETY: this pointer was transferred by Box::into_raw above.
+        // SAFETY: the handle owns exactly one initialized EncodeSession.
         unsafe {
-            drop(Box::from_raw(session.cast::<EncodeSession>()));
+            drop(Box::from_raw(core::ptr::slice_from_raw_parts_mut(
+                session.cast::<EncodeSession>(),
+                1,
+            )));
         }
     }
 }
@@ -356,13 +374,13 @@ pub unsafe extern "C" fn xs_rust_decoder_new_mode(
                     msb_aligned: msb != 0,
                 },
             )?;
-            Ok::<_, Error>(DecodeSession { decoder, packet })
+            crate::output(layout, 13).copy_from_slice(&layout_words(decoder.layout()));
+            handle(DecodeSession { decoder, packet })
         };
         match create() {
             Ok(session) => {
-                crate::output(layout, 13).copy_from_slice(&layout_words(session.decoder.layout()));
                 *out_status = 0;
-                Box::into_raw(Box::new(session)).cast()
+                session
             }
             Err(e) => {
                 *out_status = status(e);
@@ -577,9 +595,12 @@ pub unsafe extern "C" fn xs_rust_decoder_finish_packet(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn xs_rust_decoder_free(session: *mut c_void) {
     if !session.is_null() {
-        // SAFETY: ownership was transferred by Box::into_raw above.
+        // SAFETY: the handle owns exactly one initialized DecodeSession.
         unsafe {
-            drop(Box::from_raw(session.cast::<DecodeSession>()));
+            drop(Box::from_raw(core::ptr::slice_from_raw_parts_mut(
+                session.cast::<DecodeSession>(),
+                1,
+            )));
         }
     }
 }

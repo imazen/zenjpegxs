@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <mutex>
+#include <new>
 #include "blocking-api.h"
 
 struct AppSession {
@@ -50,11 +51,15 @@ int __wrap_main(int argc,char** argv) {
     return arguments.result;
 }
 SvtJxsErrorType_t __wrap_svt_jpeg_xs_encoder_init(uint64_t major,uint64_t minor,svt_jpeg_xs_encoder_api_t* enc) {
+    try {
     auto status=rust_encoder_init(major,minor,enc);
     if (status) return status;
+    try {
     auto* session=new AppSession;session->codec=static_cast<RustBlockingSession*>(enc->private_ptr);
     enc->private_ptr=session;
     return SvtJxsErrorNone;
+    } catch (const std::bad_alloc&) {rust_encoder_close(enc);throw;}
+    } catch (const std::bad_alloc&) {return SvtJxsErrorInsufficientResources;}
 }
 void __wrap_svt_jpeg_xs_encoder_close(svt_jpeg_xs_encoder_api_t* enc) {
     if (!enc || !enc->private_ptr) return;
@@ -103,10 +108,14 @@ SvtJxsErrorType_t __wrap_svt_jpeg_xs_encoder_get_packet(svt_jpeg_xs_encoder_api_
 }
 SvtJxsErrorType_t __wrap_svt_jpeg_xs_decoder_init(uint64_t major,uint64_t minor,svt_jpeg_xs_decoder_api_t* dec,
     const uint8_t* bytes,size_t size,svt_jpeg_xs_image_config_t* image) {
+    try {
     auto status=rust_decoder_init(major,minor,dec,bytes,size,image);
     if (status) return status;
+    try {
     auto* session=new AppSession;session->codec=static_cast<RustBlockingSession*>(dec->private_ptr);
     dec->private_ptr=session;return SvtJxsErrorNone;
+    } catch (const std::bad_alloc&) {rust_decoder_close(dec);throw;}
+    } catch (const std::bad_alloc&) {return SvtJxsErrorInsufficientResources;}
 }
 void __wrap_svt_jpeg_xs_decoder_close(svt_jpeg_xs_decoder_api_t* dec) {
     if (!dec || !dec->private_ptr) return;

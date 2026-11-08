@@ -6,6 +6,15 @@ use crate::{
 };
 use alloc::vec::Vec;
 include!("weight_tables.rs");
+
+fn table(source: &[u8]) -> Result<Vec<u8>> {
+    let mut data = Vec::new();
+    data.try_reserve_exact(source.len())
+        .map_err(|_| Error::OutOfMemory)?;
+    data.extend_from_slice(source);
+    Ok(data)
+}
+
 pub(crate) fn calculate(pi: &mut Pi, format: ColourFormat) -> Result<()> {
     let shape = match format {
         ColourFormat::Yuv420 => 420,
@@ -15,13 +24,13 @@ pub(crate) fn calculate(pi: &mut Pi, format: ColourFormat) -> Result<()> {
     };
     let (mut gain, mut priority): (Vec<u8>, Vec<u8>) =
         if let Some((g, p)) = sample(shape, pi.decom_v, pi.decom_h) {
-            (g.into(), p.into())
+            (table(g)?, table(p)?)
         } else {
             if shape == 420 {
                 return Err(Error::BadParameter);
             }
             let (g, p) = sample(shape, 2, 5).ok_or(Error::BadParameter)?;
-            let (mut g, mut p) = (g.to_vec(), p.to_vec());
+            let (mut g, mut p) = (table(g)?, table(p)?);
             for _ in (pi.decom_v..2).rev() {
                 // C's h remains five while reducing V.
                 g.drain(12..15);
@@ -53,6 +62,10 @@ pub(crate) fn calculate(pi: &mut Pi, format: ColourFormat) -> Result<()> {
         let bpc = gain.len() / 3;
         let mut g = Vec::new();
         let mut p = Vec::new();
+        g.try_reserve_exact(4 * bpc)
+            .map_err(|_| Error::OutOfMemory)?;
+        p.try_reserve_exact(4 * bpc)
+            .map_err(|_| Error::OutOfMemory)?;
         for b in 0..bpc {
             g.extend_from_slice(&gain[3 * b..3 * b + 3]);
             p.extend_from_slice(&priority[3 * b..3 * b + 3]);
