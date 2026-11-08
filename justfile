@@ -30,6 +30,22 @@ upstream-rust output features="" filter="*Rust*":
 upstream-rust-checked output features="" filter="*Rust*":
     TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/run-upstream-tests.py '{{output}}' --features '{{features}}' --filter '{{filter}}' --memcheck 2>&1 | tee '{{output}}.log'
 
+# Strict acceptance gate; unknown cases, missing receipts and skips fail closed.
+upstream-parity output features="":
+    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/run-upstream-tests.py '{{output}}' --features '{{features}}' --require-parity 2>&1 | tee '{{output}}.log'
+
+upstream-coverage inventory results output:
+    python3 tools/upstream-tests/coverage.py '{{inventory}}' '{{output}}' --rust-xml '{{results}}'
+
+upstream-evidence-tests:
+    python3 tools/upstream-tests/test_coverage.py
+
+upstream-test-source-check:
+    python3 tools/upstream-tests/source_lock.py reference/SVT-JPEG-XS
+
+upstream-test-source-candidate output:
+    python3 tools/upstream-tests/source_lock.py reference/SVT-JPEG-XS --write-candidate '{{output}}'
+
 upstream-rust-test binary output filter="*Rust*":
     test ! -e '{{output}}.xml' && test ! -e '{{output}}.log'
     TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- '{{binary}}' '--gtest_filter={{filter}}' '--gtest_output=xml:{{output}}.xml' 2>&1 | tee '{{output}}.log'

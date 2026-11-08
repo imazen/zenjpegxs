@@ -5,12 +5,14 @@ Run under run-heavy on an eligible, idle host. The reference tree is read-only;
 CMake builds an overlay outside it. A fresh output directory preserves evidence.
 """
 import argparse
+from collections import Counter
 from datetime import datetime, timezone
 import hashlib
 import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import xml.etree.ElementTree as ET
 
 
@@ -22,19 +24,23 @@ def main():
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--source-revision", default="source-only; see source_files_sha256")
     parser.add_argument("--memcheck", action="store_true", help="Also run the selected tests under Valgrind")
+    parser.add_argument("--require-parity", action="store_true",
+                        help="Fail unless every registered upstream case has an accepted coverage disposition")
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
     reference = root / "reference/SVT-JPEG-XS"
+    sys.path.insert(0, str(root / "tools/upstream-tests"))
+    from coverage import audit, candidate, receipt
     manifest = {}
     for pattern in ("rust/crates/zenjpegxs/src/**/*.rs", "rust/crates/zenjpegxs-test-ffi/**/*", "tools/upstream-tests/*",
-                    "rust/Cargo.toml", "rust/Cargo.lock", "rust/crates/zenjpegxs/Cargo.toml", "tools/run-upstream-tests.py"):
+                    "reference/upstream-revision.txt", "rust/Cargo.toml", "rust/Cargo.lock", "rust/crates/zenjpegxs/Cargo.toml", "tools/run-upstream-tests.py"):
         for p in sorted(root.glob(pattern)):
             if p.is_file():
                 manifest[str(p.relative_to(root))] = hashlib.sha256(p.read_bytes()).hexdigest()
     meta = {"source_files_sha256": manifest, "source_revision": args.source_revision,
-            "reference_revision": "01bc7cc7123d2e4a3e330632fabec873f3cee62b",
+            "reference_revision": (root / "reference/upstream-revision.txt").read_text().strip(),
             "pid": os.getpid(), "started_utc": datetime.now(timezone.utc).isoformat(),
             "features": args.features, "filter": args.filter,
             "host": os.uname().nodename, "commands": [], "stage": "build"}
@@ -77,13 +83,25 @@ def main():
     binary = binaries[0]
     meta.update(stage="test", binary=str(binary), binary_sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),
                 library_sha256=hashlib.sha256(library.read_bytes()).hexdigest())
+    run([str(binary), f"--xs_inventory={output / 'inventory.xml'}"], "inventory")
     run([str(binary), f"--gtest_filter={args.filter}", f"--gtest_output=xml:{output / 'results.xml'}"], "tests")
     suites = ET.parse(output / "results.xml").getroot()
     cases = list(suites.iter("testcase"))
-    rust_cases = [c for c in cases if "Rust" in c.get("name", "")]
+    rust_cases = [c for c in cases if candidate(c)]
     executed = [c for c in rust_cases if c.get("status") == "run" and c.find("skipped") is None]
     if not executed:
         fail("No Rust candidate tests executed")
+    for case in executed:
+        proof = receipt(case)
+        if proof != "mapped":
+            fail(f"Invalid execution evidence for {case.get('classname')}.{case.get('name')}: {proof}")
+    ledger = audit(output / "inventory.xml", [output / "results.xml"])
+    coverage = dict(Counter(r["status"] for r in ledger))
+    (output / "coverage.json").write_text(json.dumps({"summary": coverage, "cases": ledger}, indent=2) + "\n")
+    meta.update(coverage=coverage, coverage_complete=all(r["status"] == "mapped" for r in ledger))
+    save()
+    if args.require_parity and not meta["coverage_complete"]:
+        fail(f"Upstream parity incomplete: {coverage}; see {output / 'coverage.json'}")
     if args.memcheck:
         meta["stage"] = "memcheck"
         run(["valgrind", "--error-exitcode=99", "--track-origins=yes", "--leak-check=full",
@@ -91,9 +109,11 @@ def main():
              f"--log-file={output / 'memcheck.log'}", str(binary), f"--gtest_filter={args.filter}",
              f"--gtest_output=xml:{output / 'memcheck.xml'}"], "memcheck-tests")
         checked = [c for c in ET.parse(output / "memcheck.xml").getroot().iter("testcase")
-                   if "Rust" in c.get("name", "") and c.get("status") == "run" and c.find("skipped") is None]
+                   if candidate(c) and c.get("status") == "run" and c.find("skipped") is None]
         if len(checked) != len(executed):
             fail(f"Memcheck executed {len(checked)} Rust cases; expected {len(executed)}")
+        if any(receipt(c) != "mapped" for c in checked):
+            fail("Memcheck has missing Rust execution receipts")
         meta["memcheck_rust_executed"] = len(checked)
     meta.update(stage="complete", total_cases=len(cases),
                 executed_cases=sum(c.get("status") == "run" and c.find("skipped") is None for c in cases),
