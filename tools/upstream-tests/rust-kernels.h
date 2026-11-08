@@ -1,0 +1,59 @@
+/* Test adapter, not a supported SVT-JPEG-XS ABI or a shipping library API.
+ * All buffers must be aligned, initialized, valid for the stated element
+ * count, and mutually disjoint, except image_shift's explicitly allowed alias.
+ * Mutating exports require exclusive access. Zero-length arrays may be NULL.
+ * Bad pointers are a caller error; a Rust assertion/panic fails the process.
+ * No function retains pointers beyond its call. */
+#pragma once
+#include <stddef.h>
+#include <stdint.h>
+#include "Quant.h"
+#include "BitstreamReader.h"
+#ifdef __cplusplus
+extern "C" {
+#endif
+uint64_t xs_rust_calls(void);
+void xs_rust_quant(uint16_t*, uint32_t, uint8_t*, uint32_t, uint8_t, QUANT_TYPE);
+void xs_rust_dequant(uint16_t*, uint32_t, uint8_t*, uint32_t, uint8_t, QUANT_TYPE);
+void xs_rust_dwt_h(int32_t*, int32_t*, const int32_t*, uint32_t);
+void xs_rust_idwt_h16(const int16_t*, const int16_t*, int32_t*, uint32_t, uint8_t);
+void xs_rust_idwt_h32(const int32_t*, const int16_t*, int32_t*, uint32_t, uint8_t);
+void xs_rust_hf0(uint32_t, int32_t*, const int32_t*, const int32_t*);
+void xs_rust_lf0(uint32_t, int32_t*, const int32_t*, const int32_t*);
+void xs_rust_lfhf0(uint32_t, int32_t*, int32_t*, const int32_t*, const int32_t*, const int32_t*);
+void xs_rust_lfhfprev(uint32_t, int32_t*, int32_t*, const int32_t*, const int32_t*, const int32_t*, const int32_t*, const int32_t*);
+void xs_rust_lfhfx(uint32_t, int32_t*, int32_t*, const int32_t*, const int32_t*, const int32_t*, const int32_t*);
+void xs_rust_lfhflast(uint32_t, int32_t*, int32_t*, const int32_t*, const int32_t*, const int32_t*);
+void xs_rust_recalc_hf(uint32_t, int32_t*, const int32_t*, const int32_t*, const int32_t*);
+void xs_rust_idwt_v(const int32_t*, const int32_t*, const int32_t*, int32_t**, uint32_t, int32_t, int32_t, int32_t);
+void xs_rust_idwt_recalc(const int32_t*, const int32_t*, const int32_t*, int32_t**, uint32_t, uint32_t);
+void xs_rust_image_shift(uint16_t*, int32_t*, uint32_t, int32_t, int32_t);
+void xs_rust_inv_sign(uint16_t*, uint32_t);
+void xs_rust_scale8(const uint8_t*, int32_t*, uint32_t, uint8_t, int32_t);
+void xs_rust_scale16(const uint16_t*, int32_t*, uint32_t, uint8_t, int32_t, uint8_t);
+void xs_rust_scale16_msb(const uint16_t*, int32_t*, uint32_t, uint8_t, int32_t, uint8_t);
+void xs_rust_scale_out16_msb(int32_t*, uint32_t, uint32_t, uint16_t*, uint32_t);
+int32_t xs_rust_unpack(const uint8_t*, uint32_t, uint32_t*, uint32_t*, uint16_t*, uint32_t, const uint8_t*, uint8_t, uint8_t, uint8_t*, int32_t*);
+/* Initialize from the first stream, decode it, then optionally decode a second
+ * stream on the SAME decoder. NULL first/zero length => invalid-pointer status;
+ * NULL second => one frame. Pixel buffers are allocated and released internally. */
+int32_t xs_rust_decode_pair(const uint8_t*, size_t, const uint8_t*, size_t, uint32_t);
+/* Opaque search ownership: new -> repeated next -> free, with no copying or
+ * concurrent access. free(NULL) is allowed. next also writes an index on Found. */
+void* xs_rust_search_new(uint32_t, uint32_t, uint8_t, uint32_t);
+void xs_rust_search_free(void*);
+int32_t xs_rust_search_next(void*, int32_t, uint32_t*);
+uint8_t xs_rust_read4(const uint8_t*, uint32_t, uint32_t*, uint32_t*);
+void xs_rust_update_bits(uint8_t*, uint32_t, uint32_t, uint32_t, uint8_t);
+#ifdef __cplusplus
+}
+
+// Each added case proves that it reached Rust. C-only baseline cases do not
+// contribute to the Rust coverage report. This is test instrumentation, not
+// performance measurement; the adapter is unsuitable for benchmarking.
+#define XS_RUST_CHECK(...) do { \
+    const auto before = xs_rust_calls(); \
+    __VA_ARGS__; \
+    EXPECT_GT(xs_rust_calls(), before) << "fixture did not call Rust"; \
+} while (0)
+#endif
