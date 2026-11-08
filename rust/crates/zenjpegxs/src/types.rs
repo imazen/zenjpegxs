@@ -174,15 +174,7 @@ impl PlanesRef<'_> {
             PlanesRef::U16(p) => (p[c].0.len(), p[c].1),
         };
         let line = width as u64 * if packed { 3 } else { 1 };
-        // The last row may be shorter than the stride, as in the C send_picture check.
-        if width == 0 || height == 0 || (stride as u64) < line {
-            return Err(Error::BadParameter);
-        }
-        let min = stride as u64 * (height as u64 - 1) + line;
-        if (len as u64) < min {
-            return Err(Error::BadParameter);
-        }
-        Ok(())
+        check_rows(len, stride, line, height)
     }
 }
 
@@ -192,13 +184,42 @@ impl PlanesMut<'_> {
             PlanesMut::U8(p) => (p[c].0.len(), p[c].1),
             PlanesMut::U16(p) => (p[c].0.len(), p[c].1),
         };
-        if width == 0 || height == 0 || stride < width as usize {
-            return Err(Error::BadParameter);
-        }
-        let min = stride as u64 * (height as u64 - 1) + width as u64;
-        if (len as u64) < min {
-            return Err(Error::BadParameter);
-        }
-        Ok(())
+        check_rows(len, stride, u64::from(width), height)
+    }
+}
+
+// Shared with the test-only C boundary: validate metadata with the actual
+// product contract before borrowing any potentially uninitialized C storage.
+pub(crate) fn check_rows(len: usize, stride: usize, row_samples: u64, height: u32) -> Result<()> {
+    if row_samples == 0 || height == 0 || (stride as u64) < row_samples {
+        return Err(Error::BadParameter);
+    }
+    // The last row may be shorter than the stride. A caller-supplied usize
+    // stride can overflow even u64, so reject before multiplication/addition.
+    let min = (stride as u64)
+        .checked_mul(u64::from(height) - 1)
+        .and_then(|n| n.checked_add(row_samples))
+        .ok_or(Error::BadParameter)?;
+    if (len as u64) < min {
+        return Err(Error::BadParameter);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn row_validation_rejects_stride_arithmetic_overflow() {
+        let input = PlanesRef::U8([(&[], usize::MAX); 4]);
+        assert_eq!(input.check(0, 1, 3, false), Err(Error::BadParameter));
+        let output = PlanesMut::U16([
+            (&mut [], usize::MAX),
+            (&mut [], 0),
+            (&mut [], 0),
+            (&mut [], 0),
+        ]);
+        assert_eq!(output.check(0, 1, 3), Err(Error::BadParameter));
     }
 }

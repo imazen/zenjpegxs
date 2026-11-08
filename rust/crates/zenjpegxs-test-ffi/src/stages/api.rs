@@ -168,13 +168,16 @@ unsafe fn gather<T: Copy + Default>(
                 1
             };
         let stride = strides[c] as usize;
-        let count = (p.height as usize - 1) * stride + width;
-        if sources[c].is_null()
-            || stride < width
-            || count * core::mem::size_of::<T>() > allocations[c] as usize
-        {
+        if sources[c].is_null() {
             return Err(Error::BadParameter);
         }
+        crate::types::check_rows(
+            allocations[c] as usize / core::mem::size_of::<T>(),
+            stride,
+            width as u64,
+            p.height,
+        )?;
+        let count = (p.height as usize - 1) * stride + width;
         buffers[c] = crate::unpack::zeros(count)?;
         for y in 0..p.height as usize {
             // SAFETY: bounds above establish each initialized active source row;
@@ -331,13 +334,16 @@ pub unsafe extern "C" fn xs_rust_decoder_decode(
                     for c in 0..layout.plane_count as usize {
                         let p = layout.planes[c];
                         let stride = strides[c] as usize;
-                        let count = (p.height as usize - 1) * stride + p.width as usize;
-                        if pointers[c].is_null()
-                            || stride < p.width as usize
-                            || count * core::mem::size_of::<$ty>() > allocations[c] as usize
-                        {
+                        if pointers[c].is_null() {
                             return Err(Error::BadParameter);
                         }
+                        crate::types::check_rows(
+                            allocations[c] as usize / core::mem::size_of::<$ty>(),
+                            stride,
+                            u64::from(p.width),
+                            p.height,
+                        )?;
+                        let count = (p.height as usize - 1) * stride + p.width as usize;
                         buffers[c] = crate::unpack::zeros(count)?;
                     }
                     let mut c = 0;
