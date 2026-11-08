@@ -24,6 +24,7 @@ pub struct DecoderConfig {
     /// Output resolution.
     pub proxy: ProxyMode,
     /// Maximum workers; zero chooses the available parallelism at construction.
+    /// no_std and wasm builds use a single worker.
     pub threads: usize,
     /// Store high-bit-depth samples in the high bits of each u16 on line-based paths.
     /// Whole-frame colour transforms retain the reference decoder's LSB alignment.
@@ -32,7 +33,9 @@ pub struct DecoderConfig {
 /// Geometry and bytes consumed by a decoded frame.
 #[derive(Clone, Copy, Debug)]
 pub struct DecodedInfo {
+    /// Geometry and sample arrangement written to the output planes.
     pub layout: ImageLayout,
+    /// Number of compressed input bytes consumed by this frame.
     pub bytes_consumed: usize,
 }
 /// Decoder retaining the constant configuration across frames.

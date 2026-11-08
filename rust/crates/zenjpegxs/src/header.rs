@@ -484,6 +484,8 @@ fn be16(b: &[u8], i: usize) -> u32 {
 ///
 /// Ports `svt_jpeg_xs_decoder_get_single_frame_size_with_proxy()`. With
 /// `fast_search` a non-zero Lcod ends the walk at the first slice header.
+/// That fast result can exceed the available input length; it does not validate
+/// that the complete frame is present or that its payload can be decoded.
 pub fn probe_frame(buf: &[u8], fast_search: bool, proxy: ProxyMode) -> Result<FrameInfo> {
     if buf.is_empty() {
         return Err(Error::BadParameter);

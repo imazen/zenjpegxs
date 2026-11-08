@@ -19,29 +19,54 @@ mod reuse_tests;
 /// JPEG XS encoder configuration, corresponding to the SVT public parameters.
 #[derive(Clone, Debug)]
 pub struct EncoderConfig {
+    /// Luma width in pixels, from 4 through 65535. Subsampled formats require an even width.
     pub width: u32,
+    /// Luma height in pixels, from 1 through 65535. YUV420 requires an even height.
     pub height: u32,
+    /// Sample precision, from 8 through 14 bits. Use u16 planes above 8 bits.
     pub bit_depth: u8,
+    /// Input plane arrangement and sampling; grayscale encoding is unsupported.
     pub format: ColourFormat,
+    /// Numerator of the target compressed bits per luma pixel; ignored in lossless mode.
     pub bpp_numerator: u32,
+    /// Nonzero denominator of the rate target; ignored in lossless mode.
     pub bpp_denominator: u32,
+    /// Vertical wavelet levels, from 0 through 2; YUV420 requires at least one.
     pub decom_v: u8,
+    /// Horizontal wavelet levels, from 1 through 5 and at least `decom_v`.
     pub decom_h: u8,
+    /// Maximum slice height in luma rows. Interior slices require a multiple of 2^decom_v.
     pub slice_height: u32,
+    /// Coefficient quantizer for lossy encoding.
     pub quantization: QuantType,
+    /// Distribution of the rate budget across precincts and slices.
     pub rate_control: RateControl,
+    /// Placement and rate estimation of coefficient signs.
     pub signs: SignHandling,
+    /// Enable significance-group coding.
     pub significance: bool,
+    /// Prediction of bit-plane counts from the previous precinct.
     pub vertical_prediction: VerticalPrediction,
+    /// Disable raw packet coding for compatibility with decoders that lack it.
     pub raw_mode_disabled: bool,
+    /// Emit an empty CAP marker when no capability bit is required.
     pub cap_compat: bool,
+    /// Preserve input samples exactly, using variable frame sizes instead of the rate target.
     pub lossless: bool,
+    /// Read high-bit-depth input from the high bits of each u16; rejected in lossless mode.
     pub msb_aligned: bool,
+    /// Apply reversible RGB colour decorrelation; requires RGB and the LowLatency profile.
     pub color_transform: bool,
+    /// Encoder work scheduling. Zero vertical levels select LowLatency internally.
     pub cpu_profile: CpuProfile,
+    /// Worker budget; zero chooses available native parallelism. no_std and wasm use one.
     pub threads: usize,
+    /// Return header/slice packet ranges in the completed frame; rejected in lossless mode.
+    /// Encoding still completes the whole frame before returning.
     pub slice_packetization: bool,
+    /// PIH profile codeword; zero derives it from the input configuration.
     pub profile_override: u16,
+    /// PIH level/sublevel codeword; 0xffff derives it, while zero means unrestricted.
     pub level_override: u16,
 }
 impl Default for EncoderConfig {
@@ -77,7 +102,11 @@ impl Default for EncoderConfig {
 /// Encoded frame with optional packet boundaries (header, then slices).
 #[derive(Debug)]
 pub struct EncodedFrame {
+    /// Complete codestream, from SOC through EOC.
     pub data: Vec<u8>,
+    /// Header/slice byte ranges into `data` when slice packetization is enabled;
+    /// otherwise a single range covers the complete codestream.
+    /// These ranges borrow no encoder storage and remain valid with this frame's bytes.
     pub packets: Vec<Range<usize>>,
 }
 /// Encoder with validated, reusable configuration.

@@ -43,8 +43,8 @@ impl ColourFormat {
     }
 }
 
-/// Encoder threading and DWT scheduling. Output does not depend on the choice
-/// except where the C library's two paths differ; `PORTING.md` records any such cell.
+/// Encoder threading and DWT scheduling. Both schedules have the same encoded
+/// byte contract; differential tests compare them against the reference.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum CpuProfile {
     /// DWT runs precinct by precinct inside the packing of each slice.
