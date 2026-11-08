@@ -194,7 +194,12 @@ impl Encoder {
     /// Validate parameters and construct the codestream's fixed header.
     pub fn new(mut config: EncoderConfig) -> Result<Self> {
         let c = &mut config;
-        if c.width == 0 || c.height == 0 || !(8..=14).contains(&c.bit_depth) {
+        if c.width < 4
+            || c.width > 65535
+            || c.height == 0
+            || c.height > 65535
+            || !(8..=14).contains(&c.bit_depth)
+        {
             return Err(Error::BadParameter);
         }
         if c.lossless && c.color_transform && c.bit_depth > 12 {
@@ -241,9 +246,6 @@ impl Encoder {
         let original_profile = c.cpu_profile;
         if c.decom_v == 0 {
             c.cpu_profile = CpuProfile::LowLatency;
-        }
-        if c.width < 4 || c.width > 65535 || c.height > 65535 {
-            return Err(Error::BadParameter);
         }
         if matches!(
             c.format,

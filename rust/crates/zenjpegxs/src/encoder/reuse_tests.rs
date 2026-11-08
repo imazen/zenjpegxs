@@ -1,4 +1,20 @@
 use super::*;
+
+#[test]
+fn dimensions_are_rejected_before_rate_size_arithmetic() {
+    assert!(matches!(
+        Encoder::new(EncoderConfig {
+            width: u32::MAX,
+            height: u32::MAX,
+            bit_depth: 8,
+            format: ColourFormat::Yuv444,
+            bpp_numerator: u32::MAX,
+            threads: 1,
+            ..Default::default()
+        }),
+        Err(Error::BadParameter)
+    ));
+}
 use crate::test_input::TestInput;
 
 fn check_packets(encoder: &Encoder, frame: &EncodedFrame) {

@@ -13,6 +13,13 @@ Do not weaken an existing gate to make the port pass. Enumerate missing coverage
 
 ## Known Bugs / incomplete translation
 
+Adversarial public configuration exposed two arithmetic panics: usize row
+strides could overflow required-length arithmetic, and oversized encoder
+dimensions could overflow the rate-size product before dimension rejection.
+Both have failing-before/passing-after regressions. Validation now shares its
+checked row calculation with the private C boundary and rejects dimensions
+before calculating the rate size; all 21 product unit tests pass on ARM.
+
 Upstream's coefficient/output-size cases check rejection during decoder
 construction, before frame storage is allocated. Rust previously deferred its
 coefficient bound until decoding and omitted the construction-time output-byte
