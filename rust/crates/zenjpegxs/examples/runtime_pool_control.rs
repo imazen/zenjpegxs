@@ -2,6 +2,9 @@
 //! frames, C calls or the FFI boundary. This is not a codec correctness test.
 #![forbid(unsafe_code)]
 
+#[cfg(test)]
+use zenjpegxs::{Decoder, Encoder};
+
 #[allow(dead_code)]
 #[path = "../src/error.rs"]
 mod error;
