@@ -13,6 +13,7 @@
 extern "C" {
 #endif
 uint64_t xs_rust_calls(void);
+uint32_t xs_rust_each_tier(void (*)(void*), void*);
 void xs_rust_quant(uint16_t*, uint32_t, uint8_t*, uint32_t, uint8_t, QUANT_TYPE);
 void xs_rust_dequant(uint16_t*, uint32_t, uint8_t*, uint32_t, uint8_t, QUANT_TYPE);
 void xs_rust_dwt_h(int32_t*, int32_t*, const int32_t*, uint32_t);
@@ -45,15 +46,39 @@ void xs_rust_search_free(void*);
 int32_t xs_rust_search_next(void*, int32_t, uint32_t*);
 uint8_t xs_rust_read4(const uint8_t*, uint32_t, uint32_t*, uint32_t*);
 void xs_rust_update_bits(uint8_t*, uint32_t, uint32_t, uint32_t, uint8_t);
+int32_t xs_rust_dwt_validate(uint32_t, uint32_t, uint32_t, uint32_t);
+int32_t xs_rust_dwt_frame(const void*, uint32_t, uint32_t, uint32_t, uint8_t, uint32_t, uint32_t,
+                          uint8_t, uint8_t, uint8_t, uint8_t, uint16_t*, size_t);
+typedef struct {
+    uint32_t width, height, horizontal, vertical, components, depth, sd, cpih;
+    uint32_t bw, fq, tnlt, sigma, alpha, t1, t2, exponent, cf, e1, e2;
+    uint32_t sx[4], sy[4], xcrg[4], ycrg[4];
+} XsRustInverseConfig;
+int32_t xs_rust_inverse_validate(const XsRustInverseConfig*);
+int32_t xs_rust_inverse_frame(const XsRustInverseConfig*, const uint16_t* const*, const uint32_t*,
+                              void* const*, const uint32_t*, const uint32_t*);
+/* Legacy 2D records may have uninitialized padding/output storage. Only source
+ * active pixels must be initialized; output padding is preserved. */
+int32_t xs_rust_legacy_dwt_v(int32_t*, int32_t*, const int32_t*, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);
+int32_t xs_rust_legacy_dwt_h(int32_t*, int32_t*, const int32_t*, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);
+void xs_rust_legacy_idwt_v(const int32_t*, const int32_t*, int32_t*, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);
+void xs_rust_legacy_idwt_h(const int32_t*, const int32_t*, int32_t*, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);
 #ifdef __cplusplus
 }
 
 // Each added case proves that it reached Rust. C-only baseline cases do not
 // contribute to the Rust coverage report. This is test instrumentation, not
 // performance measurement; the adapter is unsuitable for benchmarking.
+template <class Callback> static uint32_t xs_rust_permutations(Callback callback) {
+    return xs_rust_each_tier([](void* context) { (*static_cast<Callback*>(context))(); }, &callback);
+}
 #define XS_RUST_CHECK(...) do { \
     const auto before = xs_rust_calls(); \
-    __VA_ARGS__; \
+    ::testing::Test::RecordProperty("xs_backend", "rust"); \
+    const auto permutations = xs_rust_permutations([&]() { __VA_ARGS__; }); \
     EXPECT_GT(xs_rust_calls(), before) << "fixture did not call Rust"; \
+    EXPECT_GT(permutations, 0u); \
+    ::testing::Test::RecordProperty("xs_rust_calls", std::to_string(xs_rust_calls() - before)); \
+    ::testing::Test::RecordProperty("xs_dispatch_permutations", std::to_string(permutations)); \
 } while (0)
 #endif

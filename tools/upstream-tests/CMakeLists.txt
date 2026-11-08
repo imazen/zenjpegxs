@@ -24,11 +24,13 @@ execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/gen
     "${XS_REFERENCE}" "${CMAKE_CURRENT_BINARY_DIR}"
     COMMAND_ERROR_IS_FATAL ANY)
 get_target_property(xs_sources SvtJpegxsUnitTests SOURCES)
-foreach(pair Decoder ReateControl BitstreamReadWrite)
+foreach(pair Decoder ReateControl BitstreamReadWrite DwtFrame InvDwtFrame DwtIdwt IDWT53)
     list(REMOVE_ITEM xs_sources "${XS_REFERENCE}/tests/UnitTests/Test${pair}.cc")
 endforeach()
 list(APPEND xs_sources "${CMAKE_CURRENT_BINARY_DIR}/RustDecoder.cc"
-    "${CMAKE_CURRENT_BINARY_DIR}/RustSearch.cc" "${CMAKE_CURRENT_BINARY_DIR}/RustBitstream.cc")
+    "${CMAKE_CURRENT_BINARY_DIR}/RustSearch.cc" "${CMAKE_CURRENT_BINARY_DIR}/RustBitstream.cc"
+    "${CMAKE_CURRENT_BINARY_DIR}/RustDwtFrame.cc" "${CMAKE_CURRENT_BINARY_DIR}/RustInvDwtFrame.cc"
+    "${CMAKE_CURRENT_BINARY_DIR}/RustDwtIdwt.cc" "${CMAKE_CURRENT_BINARY_DIR}/RustIdwt53.cc")
 set_property(TARGET SvtJpegxsUnitTests PROPERTY SOURCES "${xs_sources}")
 target_include_directories(SvtJpegxsUnitTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(SvtJpegxsUnitTests PRIVATE "${XS_RUST_LIBRARY}" ${CMAKE_DL_LIBS} pthread m)
