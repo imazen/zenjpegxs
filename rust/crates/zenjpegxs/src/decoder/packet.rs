@@ -37,7 +37,7 @@ impl PacketDecoder {
                 .checked_mul(if whole {
                     pi.precincts_line_num as usize
                 } else {
-                    pi.precincts_per_slice as usize + 2
+                    pi.precincts_per_slice.min(pi.precincts_line_num) as usize + 2
                 })
                 .ok_or(Error::OutOfMemory)?,
         )?;
@@ -224,4 +224,43 @@ pub(super) fn parse(bytes: &[u8]) -> Result<(HeaderConst, HeaderDynamic)> {
         return Err(Error::InvalidBitstream);
     }
     Ok((constant, dynamic))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn oversized_nominal_slice_height_does_not_allocate_nominal_rows() {
+        let mut encoder = crate::Encoder::new(crate::EncoderConfig {
+            width: 128,
+            height: 4,
+            bit_depth: 8,
+            format: crate::ColourFormat::Rgb,
+            bpp_numerator: 8,
+            slice_packetization: true,
+            threads: 1,
+            ..Default::default()
+        })
+        .unwrap();
+        let input = crate::test_input::TestInput::new(encoder.layout(), 19, false);
+        let frame = encoder.encode(input.planes()).unwrap();
+        let mut header = frame.data[frame.packets[0].clone()].to_vec();
+        let pih = header
+            .windows(2)
+            .position(|p| p == header::PIH.to_be_bytes())
+            .unwrap();
+        header[pih + 18..pih + 20].copy_from_slice(&u16::MAX.to_be_bytes());
+        let decoder = PacketDecoder::new(
+            &header,
+            DecoderConfig {
+                threads: 1,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert!(
+            decoder.coeff.data.len()
+                <= decoder.coeff.stride * (decoder.decoder.pi.precincts_line_num as usize + 2)
+        );
+    }
 }

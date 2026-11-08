@@ -155,7 +155,18 @@ impl<'a> PacketEncoder<'a> {
             low_coeff,
             ..
         } = scratch;
-        workers.run(count, Error::EncodeFrame, || {
+        // Keep a fixed pool budget for a short final batch. Resizing the pool
+        // there would join/recreate workers twice per subsequent frame.
+        let pool_threads = if slice == 0 {
+            1
+        } else {
+            encoder
+                .config
+                .threads
+                .max(1)
+                .min(encoder.pi.slice_num as usize)
+        };
+        workers.run(pool_threads, Error::EncodeFrame, || {
             encoder.encode_jobs(
                 &self.input,
                 slice,
