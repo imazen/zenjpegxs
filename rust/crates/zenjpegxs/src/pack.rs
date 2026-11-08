@@ -8,6 +8,42 @@ use crate::{
 };
 use archmage::prelude::*;
 
+#[cfg(zenjpegxs_internal_tests)]
+pub(crate) mod test_access {
+    use super::*;
+
+    pub(crate) fn data(
+        w: &mut BitWriter<'_>,
+        coeff: &[u16],
+        gcli: &[u8],
+        gtli: u8,
+        signs: SignHandling,
+    ) {
+        let mut run = w.run_writer();
+        super::pack_data(&mut run, coeff, gcli, gtli, signs);
+        run.finish();
+    }
+
+    pub(crate) fn single_group(w: &mut BitWriter<'_>, coeff: &[u16], gcli: u8, gtli: u8) {
+        // The C single-group primitive inserts data nibbles into its generic
+        // writer without a line-level accumulator flush. Serialize through the
+        // actual packer, then adapt that output through the actual generic
+        // writer, retaining the primitive's untouched-byte/cursor contract.
+        let mut bytes = [0; 8];
+        data(
+            &mut BitWriter::new(&mut bytes),
+            coeff,
+            &[gcli],
+            gtli,
+            SignHandling::Full,
+        );
+        let mut reader = crate::reader::BitReader::new(&bytes);
+        for _ in gtli..gcli {
+            w.bits4(reader.nibble());
+        }
+    }
+}
+
 /// Spread a coefficient's bits into the low bit of sixteen four-bit planes.
 #[attune(_v3)]
 #[inline]
