@@ -5,6 +5,7 @@
 
 extern crate alloc;
 
+mod stages;
 
 include!(concat!(env!("OUT_DIR"), "/codec_modules.rs"));
 
@@ -17,8 +18,10 @@ pub(crate) use error::Error;
 #[allow(unused_imports)]
 pub(crate) use header::{FrameInfo, probe_frame};
 #[allow(unused_imports)]
-pub(crate) use types::{ColourFormat, CpuProfile, ImageLayout, PlaneLayout, PlanesMut, PlanesRef,
-    ProxyMode, QuantType, RateControl, SignHandling, VerticalPrediction};
+pub(crate) use types::{
+    ColourFormat, CpuProfile, ImageLayout, PlaneLayout, PlanesMut, PlanesRef, ProxyMode, QuantType,
+    RateControl, SignHandling, VerticalPrediction,
+};
 
 use core::slice;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -51,6 +54,27 @@ unsafe fn output<'a, T>(p: *mut T, n: usize) -> &'a mut [T] {
 #[unsafe(no_mangle)]
 pub extern "C" fn xs_rust_calls() -> u64 {
     CALLS.load(Ordering::Relaxed)
+}
+
+/// # Safety
+/// The callback/context pair is valid for the duration of this call, may be
+/// invoked repeatedly, and must not unwind into Rust or retain stack pointers.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn xs_rust_each_tier(
+    callback: unsafe extern "C" fn(*mut core::ffi::c_void),
+    context: *mut core::ffi::c_void,
+) -> u32 {
+    let report = archmage::testing::for_each_token_permutation(
+        archmage::testing::CompileTimePolicy::Fail,
+        |_| {
+            // SAFETY: the C++ wrapper supplies a live stack closure and a
+            // nonthrowing trampoline, and this function retains neither.
+            unsafe {
+                callback(context);
+            }
+        },
+    );
+    report.permutations_run as u32
 }
 
 macro_rules! quant_export {
