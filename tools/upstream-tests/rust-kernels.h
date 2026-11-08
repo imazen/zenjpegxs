@@ -54,6 +54,38 @@ typedef struct {
     uint32_t bw, fq, tnlt, sigma, alpha, t1, t2, exponent, cf, e1, e2;
     uint32_t sx[4], sy[4], xcrg[4], ycrg[4];
 } XsRustInverseConfig;
+int32_t xs_rust_nlt_rows(const XsRustInverseConfig*,const int32_t*,uint32_t,void*,uint32_t,size_t,uint8_t);
+void xs_rust_forward_rct(int32_t*,int32_t*,int32_t*,uint32_t);
+void xs_rust_inverse_rct(int32_t*,int32_t*,int32_t*,uint32_t);
+void xs_rust_gcli(uint8_t*,uint16_t*,uint32_t,uint32_t);
+void xs_rust_gcli_groups(uint32_t,const uint16_t*,uint8_t*);
+void xs_rust_significance(uint8_t*,uint8_t*,uint32_t,uint32_t);
+void xs_rust_histogram(const uint8_t*,uint32_t,uint16_t*);
+void xs_rust_pack_groups(uint8_t*,uint32_t,uint32_t*,uint32_t*,const uint16_t*,const uint8_t*,uint32_t,uint8_t,uint8_t);
+void xs_rust_pack_single(uint8_t*,uint32_t,uint32_t*,uint32_t*,const uint16_t*,uint8_t,uint8_t);
+void xs_rust_accumulate(uint8_t*,uint32_t,uint32_t*,uint32_t*,const uint64_t*,const uint32_t*,uint32_t,uint32_t);
+/* params: encoder,nc,coefficient-group,significance-group,width,height,H,V,Sd,Cw,slice-height.
+ * Live immutable handles support shared ownership only on the C++ side. Proxy
+ * returns an independent clone; all owned handles must eventually be freed. */
+void* xs_rust_pi_new(const uint32_t*,const uint32_t*,const uint32_t*,int32_t*);
+void* xs_rust_pi_proxy(const void*,uint32_t,int32_t*);
+void xs_rust_pi_free(void*);
+void xs_rust_pi_visit(const void*,void (*)(void*,uint32_t,uint32_t,uint32_t,const uint32_t*),void*);
+/* Blocking codec sessions. Encoder params use the existing 25-word oracle
+ * config order; layout contains width,height,depth,plane-count,format followed
+ * by four width/height pairs. Encoder data is borrowed until next encode/free. */
+void* xs_rust_encoder_new(const uint32_t*,int32_t*,uint32_t*);
+int32_t xs_rust_encoder_encode(void*,const void* const*,const uint32_t*,const uint32_t*);
+const uint8_t* xs_rust_encoder_data(const void*,size_t*);
+void xs_rust_encoder_free(void*);
+void* xs_rust_decoder_new(const uint8_t*,size_t,uint32_t,uint32_t,uint32_t,int32_t*,uint32_t*);
+int32_t xs_rust_decoder_decode(void*,const uint8_t*,size_t,void* const*,const uint32_t*,const uint32_t*);
+void xs_rust_decoder_free(void*);
+uint16_t xs_rust_profile(uint32_t,uint8_t,uint32_t,uint32_t);
+uint16_t xs_rust_level(uint32_t,uint32_t,uint32_t,uint32_t,uint32_t);
+uint32_t xs_rust_format(uint32_t,const uint32_t*,const uint32_t*);
+uint32_t xs_rust_rgb_format(uint32_t,uint8_t);
+int32_t xs_rust_probe(const uint8_t*,size_t,uint32_t,uint32_t,uint32_t*,uint32_t*);
 int32_t xs_rust_inverse_validate(const XsRustInverseConfig*);
 int32_t xs_rust_inverse_frame(const XsRustInverseConfig*, const uint16_t* const*, const uint32_t*,
                               void* const*, const uint32_t*, const uint32_t*);
