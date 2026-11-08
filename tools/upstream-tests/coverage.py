@@ -65,6 +65,49 @@ NLT_CLASSES = ["image_shift", "test_inverse_sign", "Nlt_Linear_Input_8bit", "Nlt
 CLASS_BINDINGS = {("TestNlt.cc", cls, tier): "Rust" for cls in NLT_CLASSES for tier in ["AVX2", "AVX512", "NEON"]}
 
 
+# Every entry below names a binding verified against the unchanged upstream
+# body. New upstream tests are not accepted by filename or a suffix convention.
+BINDINGS["TestMctEnc.cc"] = {"ForwardRctIsExactInverseOfDecoderInverseRct": ["RustForward", "RustInverse"]}
+BINDINGS["TestPi.cc"] = {n:"Rust_"+n for n in ["Topology_Tests_resolutions","Topology_Tests420_5_2",
+    "Invalid_SliceHeight","proxy_mode_sampling_support","proxy_mode_resolutions"]}
+BINDINGS["TestGcStageProcess.cc"] = {
+    "gc_stage_scalar_avx2":"RustGcli", "gc_stage_scalar_avx512":"RustGcli",
+    "gc_stage_scalar_loop_neon":"RustGcliGroups",
+    **dict.fromkeys(["gc_precinct_sigflags_max_c","gc_precinct_sigflags_max_sse41",
+                     "gc_precinct_sigflags_max_neon"],"RustSignificance"),
+}
+BINDINGS["TestPack.cc"] = {"AVX2":"Rust","AVX512":"Rust","C":"Rust","NEON":"Rust",
+    "AVX2_BMI2":"Rust", "data_single_group_sse_matches_c":"RustSingle",
+    "matches_vlc_encode_pack_bits":"Rust"}
+# AVX2/AVX512 names in vpred-cost fixtures have a different meaning; bind by
+# fixture, overriding the single/group packer aliases above only where reviewed.
+for cls in ["rate_control_calc_vpred_cost_nosigf_","rate_control_calc_vpred_cost_sigf_nosigf_"]:
+    for tier in ["AVX2","AVX512"]:
+        CLASS_BINDINGS[("TestPack.cc",cls,tier)] = None
+for tier in ["C","NEON","AVX2","AVX512"]:
+    CLASS_BINDINGS[("TestReateControl.cc","gc_histogram_16",tier)] = "Rust"
+for cls,tier in [("Nlt_Linear_Output_8bit","8AVX2"),("Nlt_Linear_Output_16bit","AVX2"),
+                 ("Nlt_Inverse_Transform_Line_16bit_MSB","QuadraticAndExtended")]:
+    CLASS_BINDINGS[("TestNlt.cc",cls,tier)] = "Rust"
+for n in ["bit_writer_matches_write_N_bits","nibble_writer_matches_write_4_bits_align4",
+          "nibble_writer_batches_match_single_nibbles"]:
+    CLASS_BINDINGS[("TestBitstreamReadWrite.cc","BitstreamWriteAccumulators",n)] = "Rust_"+n
+BINDINGS["TestLossless.cc"] = {n:"Rust_"+n for n in ["EncodeDecodeBitExact",
+    "MultipleFramesDifferentCompressibilityBitExactAndVariableSize",
+    "NonPrecinctAlignedHeightDoesNotOverflowSliceWindow",
+    "AdversarialCheckerboardAtMaxDecompositionDoesNotOverflowCoefficients",
+    "RawDisableAdversarialNoiseDoesNotExceedWorstCaseBound","NoiseFitsWorstCaseBoundAndIsBitExact"]}
+BINDINGS["TestProfileLevel.cc"] = {n:"Rust_"+n for n in ["Yuv420","Yuv422LowBitDepthIsMain422",
+    "Yuv422HighBitDepthFallsBackToMain444","Gray400","Yuv444PlanarAndPacked","FourComponents","Yuv422Alpha",
+    "LosslessForcesMls12RegardlessOfColourFormat","NeverReturnsZero","SmallResolutionIs1k1","FullHdIs2k1",
+    "Uhd4kIs4k1","Square4096PicksHigherThroughput4k3","Uhd8kIs8k1","HugeResolutionFallsBackToUnrestrictedLevel",
+    "SublevelBucketsPickSmallestBoundThatCovers","LosslessForcesUnrestrictedSublevelRegardlessOfBpp",
+    "AutoDerivedYuv422MatchesDerivationFunction","AutoDerivedYuv420MatchesDerivationFunction",
+    "AutoDerivedYuv444_12bitMatchesDerivationFunction","ProfileOverrideIsUsedVerbatim","LevelOverrideIsUsedVerbatim",
+    "LevelOverrideCanExplicitlyForceUnrestricted"]}
+BINDINGS["TestProfileLevel.cc"]["DecodesSuccessfully"] = "Rust"
+
+
 def properties(case):
     return {p.get("name"): p.get("value") for p in case.findall("./properties/property")}
 
@@ -116,19 +159,24 @@ def audit(xml, supplements=()):
         binding = CLASS_BINDINGS.get((source, fixture, name), BINDINGS.get(source, {}).get(name))
         record = {"source": source, "case": fixture + "." + case.get("name"), "status": "unmapped"}
         if binding:
-            key = (fixture, binding + (slash + parameter if slash else ""))
-            counterpart = rust.get(key)
-            record["rust_case"] = key[0] + "." + key[1]
-            if counterpart is None:
-                record["status"] = "missing-rust-case"
-            elif case.get("value_param") != counterpart.get("value_param"):
-                record["status"] = "parameter-mismatch"
-            elif counterpart.get("status") != "run" or counterpart.find("skipped") is not None:
-                record["status"] = "rust-not-executed"
-            elif counterpart.find("failure") is not None:
-                record["status"] = "rust-failed"
-            else:
-                record["status"] = receipt(counterpart)
+            bindings = [binding] if isinstance(binding,str) else binding
+            keys = [(fixture, b + (slash + parameter if slash else "")) for b in bindings]
+            record["rust_cases"] = [f"{f}.{n}" for f,n in keys]
+            record["status"] = "mapped"
+            for key in keys:
+                counterpart = rust.get(key)
+                if counterpart is None:
+                    record["status"] = "missing-rust-case"
+                elif case.get("value_param") != counterpart.get("value_param"):
+                    record["status"] = "parameter-mismatch"
+                elif counterpart.get("status") != "run" or counterpart.find("skipped") is not None:
+                    record["status"] = "rust-not-executed"
+                elif counterpart.find("failure") is not None:
+                    record["status"] = "rust-failed"
+                else:
+                    record["status"] = receipt(counterpart)
+                if record["status"] != "mapped":
+                    break
         ledger.append(record)
     return ledger
 

@@ -82,6 +82,19 @@ class EvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"TestExample.cc"):
             check(ref,lock)
 
+    def test_both_colour_transform_directions_are_required(self):
+        self.original.set("file","/upstream/TestMctEnc.cc")
+        self.original.set("classname","MctEnc")
+        self.original.set("name","ForwardRctIsExactInverseOfDecoderInverseRct/0")
+        self.rust.set("classname","MctEnc")
+        self.rust.set("name","RustForward/0")
+        original=self.xml("original.xml",self.original)
+        forward=self.xml("forward.xml",self.rust)
+        self.assertEqual(audit(original,[forward])[0]["status"],"missing-rust-case")
+        self.rust.set("name","RustInverse/0")
+        inverse=self.xml("inverse.xml",self.rust)
+        self.assertEqual(audit(original,[forward,inverse])[0]["status"],"mapped")
+
 
 if __name__ == "__main__":
     unittest.main()

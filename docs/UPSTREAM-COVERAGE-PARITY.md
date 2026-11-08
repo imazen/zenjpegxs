@@ -18,14 +18,14 @@ This ledger accounts for fixture/assertion parity, not Rust line coverage.
 
 | Work | State |
 |---|---|
-| Entire registered upstream inventory and missing-case gate | Implementation in progress |
+| Entire registered upstream inventory and missing-case gate | Complete registry inventory and strict missing-proof gate implemented |
 | Shared private module graph and internal stage access | Verified shared modules and private reconstruction access |
 | Forward whole-frame DWT grids and both scheduling paths | 700/700 ARM cases pass across all 9 dispatch permutations |
 | Inverse whole-frame DWT, NLT and colour-transform grids | 3000/3000 ARM grid cases pass across all 9 dispatch permutations |
 | Legacy 2D DWT/IDWT and independent C reference comparisons | 848/848 ARM cases pass across all 9 dispatch permutations |
 | All packing, VLC/GCLI, sign and conversion assertions | Partial/missing Rust bindings |
-| Topology, proxy, profile/level, validation and header assertions | Partial/missing Rust bindings |
-| Encoder/decoder integration, lossless, MSB, alpha and packets | Partial/missing Rust bindings |
+| Topology, proxy, profile/level, validation and header assertions | Topology/proxy tables and profile/level codec assertions pass; validation/header coverage partial |
+| Encoder/decoder integration, lossless, MSB, alpha and packets | 18 lossless cases pass through real Rust sessions; MSB/alpha/packets incomplete |
 | C transport, logging, application-only assertions | Unclassified; no silent exclusion |
 | Disabled timing/printing tests and existing skips | Unclassified; preserve existing contracts |
 | Upstream test-update detection and sync procedure | Source lock detects drift in all 72 upstream test files; sync documentation in progress |
@@ -63,3 +63,21 @@ valid gray/chroma points now execute the independent C IDWT/NLT golden at Cpih=0
 The source snapshot, executable and static library are retained with the raw XML.
 Resource receipt: `run-heavy: done rc=0 1764s | peak-RSS 0.32GiB | min-avail
 27106MiB | peak-load 12.08`. This is a correctness run, not a speed benchmark.
+
+The [additional binding measurements](../benchmarks/upstream_additional_bindings_2026-11-08.json)
+record 121/121 further ARM cases passing with nine dispatch permutations each,
+including all 18 lossless cases, every original topology/proxy table assertion,
+and profile/level derivation and codec round trips. Seven evidence-gate tests
+verify rejection of missing/invalid execution receipts, changed parameters,
+failed/skipped candidates, changed existing goldens and a missing colour-transform
+direction. The original C lossless allocation bounds and header probes remain
+independent controls. The test-only blocking transport does not implement or
+claim Rust asynchronous queues, OS waits, callbacks or backpressure.
+
+Against the original x86 registry, the current audited bindings map **12129 of
+12385 registered C cases** to passing ARM Rust counterparts with matching
+parameter values and dispatch receipts. **256 cases remain unmapped**, including
+43 disabled diagnostics; this is not complete coverage. These are fixture/assertion
+bindings across architectures, not native x86 execution evidence. The strict
+`just upstream-parity` command must remain failing until every required
+assertion and architectural distinction has a verified disposition.
