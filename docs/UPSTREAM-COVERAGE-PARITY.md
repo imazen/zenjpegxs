@@ -20,15 +20,15 @@ This ledger accounts for fixture/assertion parity, not Rust line coverage.
 |---|---|
 | Entire registered upstream inventory and missing-case gate | Implementation in progress |
 | Shared private module graph and internal stage access | Verified shared modules and private reconstruction access |
-| Forward whole-frame DWT grids and both scheduling paths | 700/700 ARM cases pass; full dispatch sweep running |
-| Inverse whole-frame DWT, NLT and colour-transform grids | Bound to actual reconstruction; full grid running |
+| Forward whole-frame DWT grids and both scheduling paths | 700/700 ARM cases pass across all 9 dispatch permutations |
+| Inverse whole-frame DWT, NLT and colour-transform grids | 3000/3000 ARM grid cases pass across all 9 dispatch permutations |
 | Legacy 2D DWT/IDWT and independent C reference comparisons | 848/848 ARM cases pass across all 9 dispatch permutations |
 | All packing, VLC/GCLI, sign and conversion assertions | Partial/missing Rust bindings |
 | Topology, proxy, profile/level, validation and header assertions | Partial/missing Rust bindings |
 | Encoder/decoder integration, lossless, MSB, alpha and packets | Partial/missing Rust bindings |
 | C transport, logging, application-only assertions | Unclassified; no silent exclusion |
 | Disabled timing/printing tests and existing skips | Unclassified; preserve existing contracts |
-| Upstream test-update detection and sync procedure | Missing |
+| Upstream test-update detection and sync procedure | Source lock detects drift in all 72 upstream test files; sync documentation in progress |
 | Clean public API review and cross-platform execution | Missing |
 
 Every missing row must become a verified Rust assertion path or an individually
@@ -52,3 +52,14 @@ A real-stream regression compares ordinary and enlarged-Hsl streams against C
 and Rust at thread budgets one/four; all 17 native ARM product unit tests pass.
 The C decoder had the same condition, corrected only in its explicitly patched
 oracle copy. The pristine 686 upstream blobs remain unchanged.
+
+The complete native ARM transform selection passed **4548/4548** with zero skips
+or failures, and nine dispatch permutations recorded for every case: 700 forward
+frame points, 3000 inverse frame points, 810 legacy 2D points and 38 IDWT53
+points. Of the inverse points, 1274 are invalid geometries checked for explicit
+C/Rust rejection agreement; the remaining 1726 run pixel comparisons. The 1800
+points excluded by upstream's MCT helper include both valid and invalid geometry;
+valid gray/chroma points now execute the independent C IDWT/NLT golden at Cpih=0.
+The source snapshot, executable and static library are retained with the raw XML.
+Resource receipt: `run-heavy: done rc=0 1764s | peak-RSS 0.32GiB | min-avail
+27106MiB | peak-load 12.08`. This is a correctness run, not a speed benchmark.
