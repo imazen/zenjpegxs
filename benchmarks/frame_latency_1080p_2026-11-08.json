@@ -1,0 +1,174 @@
+{
+  "description": "2026-11-08 extraction of existing 2026-11-07 mean/median synchronous frame-call measurements; no new timing run.",
+  "codec_commit": "bebb7e3cb6e1d498dbf84883533ca72a437d81eb",
+  "binary_sha256": "1efeeb2f8125bc7901dd18951640e67b9472bc072c521c7f3722e28513ec1552",
+  "raw_run": "tower:/mnt/user/coefficient/output/zenjpegxs/current-vs-c-2026-11-07/full/",
+  "source_selection": "benchmarks/representative-selection.tsv, id 8201; RGB8 screen image, not a video sequence",
+  "cpu": "Ryzen 9 5900XT",
+  "affinity": "2,3,4,5; four physical cores",
+  "fixed_config": "H5/V2, 16-row slices, deadzone, per-precinct moved-padding rate control, significance on, signs off",
+  "profile_mapping": {
+    "p0": "LowLatency with RGB RCT",
+    "p1": "LowCpu with independent RGB planes"
+  },
+  "scope": "Warm persistent sessions, reused input/output, encode and decode measured separately. Excludes capture, network, queueing, layout conversion and display. Batched timing-round statistics are not streaming latency percentiles. Predates 2026-11-08 correctness/allocation-error fixes. No projection to other frame sizes or video formats.",
+  "resource_receipt": "run-heavy: done rc=0 3329s | peak-RSS 0.92GiB | min-avail 47545MiB | peak-load 2.63",
+  "rows": [
+    {
+      "case": "8201-1920x1080-b2-p0-t4",
+      "result_sha256": "0eab8d7e7b200b1b73e03972543493245f3e8a7dfab913481bbe1d99a17416ee",
+      "timings": {
+        "encode/Rust/reuse-output": {
+          "mean_ns": 7305977.600000001,
+          "median_ns": 7530559.0,
+          "rounds": 30
+        },
+        "encode/C/reuse-output": {
+          "mean_ns": 6432185.1,
+          "median_ns": 5983580.0,
+          "rounds": 30
+        },
+        "decode/C/reuse-output": {
+          "mean_ns": 4077458.533333333,
+          "median_ns": 3990072.0,
+          "rounds": 30
+        },
+        "decode/Rust/reuse-output": {
+          "mean_ns": 5515470.466666666,
+          "median_ns": 5739465.0,
+          "rounds": 30
+        }
+      }
+    },
+    {
+      "case": "8201-1920x1080-b2-p1-t4",
+      "result_sha256": "559ce72e46fb078f4fb56005dd8df4ad20100e723f6d13b81440c4889ec506fe",
+      "timings": {
+        "encode/Rust/reuse-output": {
+          "mean_ns": 6805918.133333335,
+          "median_ns": 6210055.0,
+          "rounds": 30
+        },
+        "encode/C/reuse-output": {
+          "mean_ns": 9407442.9,
+          "median_ns": 9298282.5,
+          "rounds": 30
+        },
+        "decode/C/reuse-output": {
+          "mean_ns": 3723641.9999999995,
+          "median_ns": 3576481.0,
+          "rounds": 30
+        },
+        "decode/Rust/reuse-output": {
+          "mean_ns": 4307752.966666666,
+          "median_ns": 4229590.5,
+          "rounds": 30
+        }
+      }
+    },
+    {
+      "case": "8201-1920x1080-b4-p0-t4",
+      "result_sha256": "55d73abae93b726d4f989fb7509f11629356383eeb7d4412cf6dc76af767e510",
+      "timings": {
+        "encode/Rust/reuse-output": {
+          "mean_ns": 6441227.866666666,
+          "median_ns": 5828129.0,
+          "rounds": 30
+        },
+        "encode/C/reuse-output": {
+          "mean_ns": 6180559.933333333,
+          "median_ns": 5990154.0,
+          "rounds": 30
+        },
+        "decode/C/reuse-output": {
+          "mean_ns": 4208161.233333333,
+          "median_ns": 4161670.0,
+          "rounds": 30
+        },
+        "decode/Rust/reuse-output": {
+          "mean_ns": 5386005.200000001,
+          "median_ns": 5737643.5,
+          "rounds": 30
+        }
+      }
+    },
+    {
+      "case": "8201-1920x1080-b4-p1-t4",
+      "result_sha256": "2517c2f57e582fb24e512366fb2346a13b6e62d9e2f56193e6409b2e6f78564e",
+      "timings": {
+        "encode/Rust/reuse-output": {
+          "mean_ns": 7396819.466666666,
+          "median_ns": 6626126.0,
+          "rounds": 30
+        },
+        "encode/C/reuse-output": {
+          "mean_ns": 10608361.533333333,
+          "median_ns": 10597845.0,
+          "rounds": 30
+        },
+        "decode/C/reuse-output": {
+          "mean_ns": 4228529.133333333,
+          "median_ns": 4192315.0,
+          "rounds": 30
+        },
+        "decode/Rust/reuse-output": {
+          "mean_ns": 4661253.5,
+          "median_ns": 4287420.0,
+          "rounds": 30
+        }
+      }
+    },
+    {
+      "case": "8201-1920x1080-b8-p0-t4",
+      "result_sha256": "96c8aa2e3280f1991b7da531b9c218a91712bca5b2efe16104bc7743377aec08",
+      "timings": {
+        "encode/Rust/reuse-output": {
+          "mean_ns": 7574154.233333333,
+          "median_ns": 6708938.0,
+          "rounds": 30
+        },
+        "encode/C/reuse-output": {
+          "mean_ns": 7020588.233333332,
+          "median_ns": 6985103.0,
+          "rounds": 30
+        },
+        "decode/C/reuse-output": {
+          "mean_ns": 5007828.566666666,
+          "median_ns": 4921484.0,
+          "rounds": 30
+        },
+        "decode/Rust/reuse-output": {
+          "mean_ns": 5355441.933333333,
+          "median_ns": 4886679.0,
+          "rounds": 30
+        }
+      }
+    },
+    {
+      "case": "8201-1920x1080-b8-p1-t4",
+      "result_sha256": "1d110f19e8eced6620ffcb897a334204c72f457aa8e33c2139a03da2d23f0861",
+      "timings": {
+        "encode/Rust/reuse-output": {
+          "mean_ns": 8749652.933333334,
+          "median_ns": 7243142.5,
+          "rounds": 30
+        },
+        "encode/C/reuse-output": {
+          "mean_ns": 12333043.76666667,
+          "median_ns": 12281514.0,
+          "rounds": 30
+        },
+        "decode/C/reuse-output": {
+          "mean_ns": 6306332.199999999,
+          "median_ns": 5033061.5,
+          "rounds": 30
+        },
+        "decode/Rust/reuse-output": {
+          "mean_ns": 7648629.333333333,
+          "median_ns": 6865209.5,
+          "rounds": 30
+        }
+      }
+    }
+  ]
+}

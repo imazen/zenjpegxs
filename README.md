@@ -3,30 +3,70 @@
 A safe Rust translation of [SVT-JPEG-XS](https://github.com/OpenVisualCloud/SVT-JPEG-XS), pinned to
 `01bc7cc7123d2e4a3e330632fabec873f3cee62b` (0.10.0).
 
-The encoder and decoder match the pinned C oracle in the enumerated differential suites, including
-1,728/1,728 CPU-profile cells and 38/38 WASI runtime fixtures. Native ARM, AVX-512 emulation,
-and the original 128/128 special-stream cases on x86/ARM also pass. With both explicit
-[Sd row corrections](reference/patches/README.md), the expanded gate passes 200/200 on x86 and native ARM;
-Rust includes the same corrections.
-This is an unpublished port in progress. See [PORTING.md](PORTING.md) for coverage and verification.
+This is an unpublished port in progress. External SDK integration-fixture coverage and Windows/macOS
+execution remain incomplete. The API processes complete frames; incremental video reconstruction is
+still missing. See [PORTING.md](PORTING.md) for the translation map and verification history.
 
 The product crate forbids unsafe code and uses archmage/magetypes 0.9.31-beta.2 with attune dispatch.
 The separate `zenjpegxs-cref` crate is reserved for the test-only C oracle.
-An unpublished [C ABI adapter](docs/UPSTREAM-TESTS.md) also runs selected original
-upstream C++ fixtures against Rust while preserving their assertions.
+An unpublished [C ABI adapter](docs/UPSTREAM-COVERAGE-PARITY.md) runs original upstream C++ fixtures
+against the actual Rust implementation while preserving their assertions and goldens.
+
+## Verification
+
+The [upstream coverage record](docs/UPSTREAM-COVERAGE-PARITY.md) separates Rust execution from
+C infrastructure controls. Results verified on 2026-11-08:
+
+| Gate | Result and scope |
+|---|---|
+| Registered upstream unit inventory | 12,332 Rust mappings + 53 individually approved, mandatory C controls = 12,385 cases accounted for; this is assertion parity, not line coverage |
+| Final strict native x86 rerun | 4,923/4,923 selected cases pass: 4,870 Rust cases across seven available dispatch permutations, plus 53 C controls; zero skips/failures |
+| Originally disabled cases | All 43 have passing Rust bindings; original repetition counts retained |
+| Original allocation-failure sweep | 14/14 Rust encoder/decoder configurations pass, with 1,218 injected failures; exposed allocation-error handling was corrected |
+| Post-fix Valgrind | 48 selected fixtures and both original bounded fuzz replays: zero errors or definite/indirect loss; possible-loss reports retained, no suppressions |
+| Portable runtime fixtures | 38/38 C byte/pixel fixture sets pass under WASI and actual i686 execution through `cross` |
+| Differential frame suites | Matrix 1,488/1,488; CPU profiles 1,728/1,728; coding knobs 1,404/1,404; geometry 728/728; lossless 816/816 |
+
+The [final native receipt](benchmarks/upstream_final_native_2026-11-08.json) records source/binary
+identities and resource logs. The [allocation-failure receipt](benchmarks/upstream_oomify_2026-11-08.json)
+records its separate bounded sweep. These results do not establish every platform, malformed input
+or allocation-failure configuration. Native AVX-512 verification covers a focused 45-case adapter
+selection and 16 product units; it is not a full frame/performance matrix.
+
+The test oracle uses the pinned C source plus [three explicit reconstruction corrections](reference/patches/README.md).
+The expanded Sd special-stream gate passes 200/200 on x86 and native ARM.
+Upstream update guards verify all 686 pristine source blobs offline before and after execution and
+track 72 test files plus 26 build/workflow files. Unknown or changed cases fail the coverage gate;
+the [sync procedure](docs/UPSTREAM-COVERAGE-PARITY.md) preserves upstream assertions.
+
+## Performance and video latency
 
 Run `just check` or `just special` from the repository root. Builds require Rust 1.89 or newer.
 The C test oracle also requires CMake, Ninja, a C compiler, and `patch`.
 The [performance protocol](benchmarks/README.md) compares persistent C and Rust frame calls on frozen real-image inputs.
 The [2026-11-06 RGB8 measurements](benchmarks/performance_2026-11-06.md) record the measured baseline.
-The [current RGB8 comparison](benchmarks/current_vs_c_2026-11-07.md) measures
-all 468 configurations after the decoder loop changes: aggregate Rust/C time
-ratios are 0.870 encode and 1.078 decode on the measured host.
+The [latest RGB8 timing comparison](benchmarks/current_vs_c_2026-11-07.md) measures
+468/468 configurations after the decoder loop changes on Ryzen 9 5900XT.
+Geometric-mean Rust/C time ratios are **0.870 encode / 1.078 decode** overall and
+**0.703 / 1.124** on four physical cores; below one means Rust takes less time.
+Four-core native-size RGB8 rates are **311.8 MP/s encode / 383.9 MP/s decode**.
+The report defines native-size, the frozen content selection and timing variation.
+These timings predate the subsequent correctness/allocation-error fixes.
 The [CPU, allocation and causal profiles](benchmarks/profiling_2026-11-06.md) identify targets for optimization.
 The [decoder inner-loop update](benchmarks/inner_loops_2026-11-07.md) records C-style
 bitplane, scaling and inverse-wavelet loops, with a four-configuration timing refresh.
 Use [`Encoder::encode_into`](docs/ENCODER-OUTPUT-REUSE.md) to reuse encoded bytes
 and packet storage across frames.
+
+For one measured 1920×1080 RGB8 input, four-core LowLatency frame calls average
+**6.44–7.57 ms encode / 5.36–5.52 ms decode** across 2/4/8 bpp. These are separate
+warm frame calls, not end-to-end video latency. Packet ranges are returned after the complete
+encode; the private packet test adapter reassembles a complete frame before Rust decoding.
+First-packet/first-row latency, sustained video deadlines and transport latency remain unmeasured.
+The [video streaming assessment](docs/VIDEO-STREAMING.md) gives exact C/Rust timings and the
+implementation work required for incremental delivery.
+
+## Licence
 
 Code is available under AGPL-3.0-only or an Imazen commercial licence. Translated upstream code retains
 the [BSD-2-Clause-Patent notice](LICENSE-UPSTREAM-BSD-2-Clause-Patent.md).

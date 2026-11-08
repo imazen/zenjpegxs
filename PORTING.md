@@ -7,7 +7,7 @@ The product crate forbids unsafe code. `zenjpegxs-cref` is test-only and unpubli
 ## Deterministic oracle revision
 
 The current oracle is the pinned base **plus**
-[the two explicit Sd patches](reference/patches/README.md). The build applies them
+[the three explicit reconstruction patches](reference/patches/README.md). The build applies them
 with zero fuzz to an isolated source copy; the pristine 686-blob reference remains unchanged.
 The patch and Rust copy `min(precinct_height, height - first_row)` rows for each Sd precinct.
 This reconstructs the full last precinct when its height divides evenly, instead of leaving
@@ -34,6 +34,9 @@ precinct prediction metadata retains separate reusable storage. Reconstruction d
 accounting for the IDWT delay of one row at V1 and three at V2. RCT components stay coupled within each
 job; independent components reconstruct in separate jobs.
 Whole-frame colour transforms retain their serial path. WASI and no_std use one worker.
+The public API still requires complete input/output frames. Its internal slice
+workers do not expose incremental row delivery. See the [video streaming
+assessment](docs/VIDEO-STREAMING.md) for current barriers and measured frame-call times.
 The oracle is CMake Release/NDEBUG with JPEGXS_LTO=OFF. All 686 reference blobs match the pinned Git tree.
 No threshold or established expectation may be loosened.
 

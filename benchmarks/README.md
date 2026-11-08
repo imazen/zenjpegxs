@@ -1,5 +1,23 @@
 # C / Rust frame-call comparison
 
+The latest complete [timing report](current_vs_c_2026-11-07.md) passes all 468
+configuration cells and byte/pixel audits on Ryzen 9 5900XT. Rust/C geometric-mean
+time ratios are 0.870 encode / 1.078 decode overall; on four physical cores they
+are 0.703 / 1.124. Below one means Rust takes less time. Four-core rates for the
+largest preparation bucket are 311.8 MP/s encode / 383.9 MP/s decode. This bucket
+keeps original dimensions up to a 4096-pixel long edge; it is not a fixed video
+resolution. These measurements precede the later correctness/allocation-error
+fixes and do not cover subsampled or high-bit-depth video.
+
+The [streaming assessment](../docs/VIDEO-STREAMING.md) extracts the exact 1080p
+frame-call timings, with [raw-result hashes and statistics](frame_latency_1080p_2026-11-08.json).
+The product takes complete frames; packet boundaries in a completed output do
+not establish first-packet or first-row latency. No sustained-video or transport
+latency measurement has been made. The [upstream test results](../docs/UPSTREAM-COVERAGE-PARITY.md)
+are correctness evidence and must not be interpreted as latency measurements.
+
+## Frozen protocol
+
 `representative-selection.tsv` freezes 12 imazen-26 PNG-v3 sources: three each
 from photos, screens, line/document, and mixed content. It retains original URLs
 and file hashes. Inputs come from the validation-only collection whose source
@@ -23,12 +41,15 @@ control with moved padding, significance enabled, and sign handling off are fixe
 Coverage is RGB8; subsampled YCbCr, higher bit depths, other coding knobs, ARM,
 and AVX-512 are outside this comparison.
 
-The executable is a test-only example in zenjpegxs-cref. C uses the pinned
+The executable is a test-only example in zenjpegxs-cref. The dated timing runs use the pinned
 reference plus its two documented Sd-row patches, CMake Release, NATIVE=OFF,
 LTO=OFF, and runtime CPU_FLAGS_ALL. Rust uses workspace release settings (thin
 LTO, one codegen unit), default features and runtime dispatch. Neither uses
 `target-cpu=native`. Both implementations live in the same executable. This
 compares the available release builds, rather than forcing identical compilers.
+The current oracle additionally applies the short-first-slice correction;
+see [the ordered patch list](../reference/patches/README.md). Do not attribute
+that later oracle revision to the preserved timing executable.
 
 One- and four-core budgets pin the calling thread before C session creation;
 C workers must inherit that affinity. The C API's threads_num and Rust's threads
