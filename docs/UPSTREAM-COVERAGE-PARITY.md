@@ -191,3 +191,22 @@ files fail verification without requiring GitHub credentials. A staged source
 tree can generate a proposed lock without changing the active reference pin.
 All 22 evidence-gate regressions pass, including workflow drift, source changes,
 unlisted files and staged-candidate isolation.
+
+The [final native receipt](../benchmarks/upstream_final_native_2026-11-08.json)
+reruns the complete strict gate after the allocation fixes: **4923/4923 selected
+tests**, comprising 4870 Rust cases and all 53 C controls, with zero failures or
+skips. Its registered ledger is **12332 Rust mappings + 53 C controls**. Every
+Rust case records seven available hardware dispatch permutations on the tested
+x86 host; compiling AVX-512 does not establish native AVX-512 execution there.
+Resource receipt: `rc=0 1009s | peak-RSS 0.38GiB | min-avail 47956MiB |
+peak-load 5.08`.
+
+The same codec passes 48 selected fixture cases and both original fuzz replays
+under Valgrind, with zero errors and no definite/indirect loss. Possible-loss
+reports remain unsuppressed: the replay totals are 6912 bytes for encoder and
+4608 for decoder; the fixture process reports 6960 bytes. Their stacks remain
+runtime thread/epoch storage. The 48-case resource receipt is `rc=0 122s |
+peak-RSS 0.34GiB | min-avail 48218MiB | peak-load 2.87`.
+The i686 runtime also passes all 38 C byte/pixel fixture sets through `cross`.
+Its wrapper RSS excludes the container workload; the report makes no container
+peak-memory claim. Windows and macOS execution remain outside these results.

@@ -116,6 +116,10 @@ passing Rust counterparts, with matching parameters and dispatch receipts. The
 contracts run as individually approved mandatory C controls. All 43 disabled cases have passing native x86
 Rust bindings, including the 38 repeated wavelet pixel assertions.
 The full run and focused supplements retain their separate source identities.
+The final strict native rerun passes all 4923 selected tests (4870 Rust and 53 C
+controls), with no skips or failures, after the allocation-error fixes. All 48
+selected post-fix memory checks and both original fuzz replays pass Valgrind;
+the i686 runtime passes 38 C byte/pixel fixture sets through `cross`.
 The [coverage gate](docs/UPSTREAM-COVERAGE-PARITY.md) owns current scope and
 missing assertions; [the initial adapter record](docs/UPSTREAM-TESTS.md)
 preserves the earlier 45-case native x86/ARM and Memcheck result.
