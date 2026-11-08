@@ -2,6 +2,42 @@ use super::*;
 use crate::{Encoder, EncoderConfig};
 use alloc::vec;
 
+#[test]
+fn short_first_slice_uses_actual_precinct_count() {
+    for vertical in [1u8, 2] {
+        let precinct_height = 1u32 << vertical;
+        for height in [precinct_height, precinct_height + 1, 2 * precinct_height] {
+            for depth in [8, 10] {
+                for rct in [false, true] {
+                    let mut encoder = Encoder::new(EncoderConfig {
+                        width: 32, height, bit_depth: depth,
+                        format: if rct { ColourFormat::Rgb } else { ColourFormat::Yuv444 },
+                        decom_h: 2, decom_v: vertical, slice_height: 16,
+                        lossless: true, color_transform: rct, threads: 1,
+                        ..Default::default()
+                    }).unwrap();
+                    let original = encode(&mut encoder, 17);
+                    let expected = zenjpegxs_cref::decode(&original, 1, false, 0, false, 7).unwrap().planes;
+                    // With one slice, increasing its advertised maximum changes
+                    // neither its precincts nor the represented pixels.
+                    let mut larger_capacity = original.clone();
+                    let pih = original.windows(2).position(|v| v == header::PIH.to_be_bytes()).unwrap();
+                    larger_capacity[pih+18..pih+20].copy_from_slice(&16u16.to_be_bytes());
+                    assert_eq!(zenjpegxs_cref::decode(&larger_capacity, 1, false, 0, false, 7).unwrap().planes,
+                        expected, "C short-slice control V={vertical} height={height} depth={depth} RCT={rct}");
+                    for threads in [1, 4] {
+                        let mut decoder = Decoder::new(&larger_capacity, DecoderConfig {
+                            threads, ..Default::default()
+                        }).unwrap();
+                        assert_eq!(decode(&mut decoder, &larger_capacity).unwrap(), expected,
+                            "V={vertical} height={height} depth={depth} RCT={rct} threads={threads}");
+                    }
+                }
+            }
+        }
+    }
+}
+
 fn encode(encoder: &mut Encoder, seed: u32) -> Vec<u8> {
     let input = crate::test_input::TestInput::new(encoder.layout(), seed, false);
     encoder.encode(input.planes()).unwrap().data

@@ -80,6 +80,7 @@ fn main() {
     let patches: Vec<_> = [
         "0001-copy-full-final-sd-precinct.patch",
         "0002-copy-all-sd-precinct-rows.patch",
+        "0003-reconstruct-short-first-slice.patch",
     ]
     .map(|name| root.join("reference/patches").join(name))
     .into();
@@ -89,7 +90,7 @@ fn main() {
         println!("cargo:rerun-if-changed={}", patch.display());
     }
     println!(
-        "cargo:metadata=oracle_revision={BASE_REVISION}+0001-copy-full-final-sd-precinct.patch+0002-copy-all-sd-precinct-rows.patch"
+        "cargo:metadata=oracle_revision={BASE_REVISION}+0001-copy-full-final-sd-precinct.patch+0002-copy-all-sd-precinct-rows.patch+0003-reconstruct-short-first-slice.patch"
     );
     let build = out.join(format!(
         "cmake-{}",

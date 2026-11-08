@@ -13,6 +13,14 @@ Do not weaken an existing gate to make the port pass. Enumerate missing coverage
 
 ## Known Bugs / incomplete translation
 
+The inverse upstream sweep exposes unwritten pixels when a first/only slice
+contains at most two precincts but advertises a larger nominal capacity. Both
+Rust schedules now use the actual count, as does explicit C oracle patch 0003.
+A real-stream regression changes only PIH Hsl and checks against the ordinary
+stream's C pixels. Rust and the old oracle both failed before correction; all
+17 product unit tests pass after correction. The full inverse-grid rerun remains
+in progress.
+
 Upstream `TestBitstreamReadWrite.cc` exposed an incomplete `read_4_bits` port:
 `BitReader::nibble` formerly handled only positions 0/4. It now retains those
 fast paths and also handles positions 1–3/5–7 across byte boundaries. A Rust

@@ -14,6 +14,10 @@ use alloc::vec::Vec;
 #[path = "decoder/reuse_tests.rs"]
 mod reuse_tests;
 
+#[cfg(zenjpegxs_internal_tests)]
+#[path = "decoder/test_access.rs"]
+pub(crate) mod test_access;
+
 /// Decoder output and scheduling configuration.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct DecoderConfig {
@@ -263,6 +267,10 @@ impl Decoder {
         let mut h = HeaderConst::default();
         let mut d = HeaderDynamic::default();
         header::get_header(&mut BitReader::new(bitstream), &mut h, &mut d)?;
+        Self::from_header(h, config)
+    }
+
+    fn from_header(h: HeaderConst, config: DecoderConfig) -> Result<Self> {
         // The public C frame scan rejects a frame with no decomposed component.
         if h.sd >= h.comps_num as i32 {
             return Err(Error::InvalidBitstream);
@@ -731,7 +739,7 @@ impl Decoder {
                     }
                 }
             }
-            if (slice == 0 && pi.precincts_per_slice > 2) || pi.decom_v == 0 {
+            if (slice == 0 && count > 2) || pi.decom_v == 0 {
                 continue;
             }
             if self.rct_precinct {
@@ -870,7 +878,7 @@ impl Decoder {
                     }
                 }
             }
-            if (slice == 0 && pi.precincts_per_slice > 2) || pi.decom_v == 0 {
+            if (slice == 0 && count > 2) || pi.decom_v == 0 {
                 continue;
             }
             overlap.initialize(pi, coeff, c, 0, first, d.fq as u32);

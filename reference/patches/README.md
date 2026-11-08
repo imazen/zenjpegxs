@@ -41,7 +41,7 @@ through the existing one-row scratch buffer, preserving output stride and MSB ha
 Patch SHA256: `8540a16e4ce58e598c667d7495c3c989b58b9666173de137ba2c4512fdc14ab1`.
 It is the C change from [fork commit e877ad14](https://github.com/lilith/SVT-JPEG-XS/commit/e877ad14277e),
 applied to the pinned source with zero fuzz. All 686 pristine reference blobs remain unchanged.
-The build cache key includes the ordered contents of both patches.
+The build cache key includes the ordered contents of all listed patches.
 
 Before correcting Rust, the second patched oracle exposed 32 pixel failures in the 48 new
 non-Cpih tail cases (16/48 passed). Correcting all serial, parallel, and slice-overlap output
@@ -52,3 +52,21 @@ The earlier 128/128 ARM measurement used patch 0001 only; it is historical evide
 The upstream fork's `fix-final-sd-precinct` branch contains the first correction and its regression.
 The `fix-memory-checks` branch adds this row-copy correction, sanitizer startup and logging-test fixes.
 No upstream issue, comment, or pull request was posted.
+
+## 0003-reconstruct-short-first-slice.patch
+
+A first/only slice with one or two actual precincts and a larger advertised Hsl
+left pixels unwritten: the slice worker deferred them, while final overlap
+reconstruction returned early based on nominal capacity. The correction checks
+the actual first-slice precinct count. Rust uses the same bound in both its
+serial and component-parallel reconstruction schedules.
+
+Patch SHA256: `2ead2edeace520fe7437af5640dc018365a0b8eb735ebc4f54f026bcd34dd598`.
+The original 686 reference blobs remain untouched. A real-stream regression
+changes only PIH Hsl on short lossless frames, keeping coefficients and slice
+markers intact, and compares decoded pixels against the ordinary stream's C
+output. It covers V1/V2, 8/10 bits, RCT off/on, and Rust worker budgets 1/4.
+Both Rust and the previous C oracle failed the V1, height-2, 8-bit non-RCT case
+before correction. All 17 product unit tests pass after correcting both sides.
+The upstream whole-frame IDWT fixtures independently exposed 80 numerical
+short-frame failures before this correction; their complete rerun is in progress.

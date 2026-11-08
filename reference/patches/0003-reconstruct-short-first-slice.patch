@@ -1,0 +1,14 @@
+--- a/Source/Lib/Decoder/Codec/Decoder.c
++++ b/Source/Lib/Decoder/Codec/Decoder.c
+@@ -840,9 +840,9 @@
+                                                          uint32_t slice_idx) {
+     pi_t* pi = &ctx->dec_common->pi;
+ 
+-    //First slice does not require recalculation
++    // A short first slice still needs reconstruction; use its actual precinct count.
+     // 0 vertical decomposition case is done in slice-thread
+-    if ((slice_idx == 0 && pi->precincts_per_slice > 2) || (pi->decom_v == 0)) {
++    if ((slice_idx == 0 && MIN(pi->precincts_per_slice, pi->precincts_line_num) > 2) || (pi->decom_v == 0)) {
+         return SvtJxsErrorNone;
+     }
+ 
