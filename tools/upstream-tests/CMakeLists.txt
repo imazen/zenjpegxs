@@ -41,8 +41,14 @@ execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/gen
 execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/generate_vlc.py"
     "${XS_REFERENCE}" "${CMAKE_CURRENT_BINARY_DIR}"
     COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/generate_unpack.py"
+    "${XS_REFERENCE}" "${CMAKE_CURRENT_BINARY_DIR}"
+    COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/generate_validation.py"
+    "${XS_REFERENCE}" "${CMAKE_CURRENT_BINARY_DIR}"
+    COMMAND_ERROR_IS_FATAL ANY)
 get_target_property(xs_sources SvtJpegxsUnitTests SOURCES)
-foreach(pair Decoder ReateControl BitstreamReadWrite DwtFrame InvDwtFrame DwtIdwt IDWT53 MctEnc GcStageProcess Pi Pack Lossless ProfileLevel FourComponentAlpha MsbAligned ColorTransform VariableLengthCoding)
+foreach(pair Decoder ReateControl BitstreamReadWrite DwtFrame InvDwtFrame DwtIdwt IDWT53 MctEnc GcStageProcess Pi Pack Lossless ProfileLevel FourComponentAlpha MsbAligned ColorTransform VariableLengthCoding SliceSync ApiValidation)
     list(REMOVE_ITEM xs_sources "${XS_REFERENCE}/tests/UnitTests/Test${pair}.cc")
 endforeach()
 list(APPEND xs_sources "${CMAKE_CURRENT_BINARY_DIR}/RustDecoder.cc"
@@ -54,7 +60,8 @@ list(APPEND xs_sources "${CMAKE_CURRENT_BINARY_DIR}/RustDecoder.cc"
     "${CMAKE_CURRENT_BINARY_DIR}/RustTopology.cc" "${CMAKE_CURRENT_BINARY_DIR}/RustPack.cc"
     "${CMAKE_CURRENT_BINARY_DIR}/RustLossless.cc" "${CMAKE_CURRENT_BINARY_DIR}/RustProfile.cc"
     "${CMAKE_CURRENT_BINARY_DIR}/RustAlpha.cc" "${CMAKE_CURRENT_BINARY_DIR}/RustMsb.cc"
-    "${CMAKE_CURRENT_BINARY_DIR}/RustColour.cc" "${CMAKE_CURRENT_BINARY_DIR}/RustVlc.cc")
+    "${CMAKE_CURRENT_BINARY_DIR}/RustColour.cc" "${CMAKE_CURRENT_BINARY_DIR}/RustVlc.cc"
+    "${CMAKE_CURRENT_BINARY_DIR}/RustSliceSync.cc" "${CMAKE_CURRENT_BINARY_DIR}/RustValidation.cc")
 set_property(TARGET SvtJpegxsUnitTests PROPERTY SOURCES "${xs_sources}")
 target_include_directories(SvtJpegxsUnitTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}")
 target_link_libraries(SvtJpegxsUnitTests PRIVATE "${XS_RUST_LIBRARY}" ${CMAKE_DL_LIBS} pthread m)

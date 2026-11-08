@@ -7,3 +7,4 @@ static SvtJxsErrorType_t rust_unpack(bitstream_reader_t* r, uint16_t* dst, uint3
                                                        dst, n, gcli, gtli, signs, leftover, budget));
 }
 TEST(unpack_data_test, Rust) { XS_RUST_CHECK(unpack_test(rust_unpack)); }
+#include "RustUnpackExtra.inc"
