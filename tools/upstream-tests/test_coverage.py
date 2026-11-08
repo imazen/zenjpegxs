@@ -71,6 +71,31 @@ class EvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"Conflicting parameter receipts"):
             audit(baseline,[selected,conflicting])
 
+    def test_corrupt_input_contract_requires_both_grid_and_exact_witness(self):
+        self.original.set("file","/upstream/TestUnPack.cc")
+        self.original.set("classname","unpack_data_test")
+        self.original.set("name","unpack_data_out_of_range_gcli")
+        self.original.attrib.pop("value_param")
+        self.rust.set("classname","unpack_data_test")
+        self.rust.set("name","RustOutOfRangeScalar")
+        self.rust.attrib.pop("value_param")
+        witness=copy.deepcopy(self.rust);witness.set("name","RustCorruptLaneControl")
+        original=self.xml("original.xml",self.original)
+        grid=self.xml("grid.xml",self.rust)
+        self.assertEqual(audit(original,[grid])[0]["status"],"missing-rust-case")
+        proof=self.xml("proof.xml",witness)
+        self.assertEqual(audit(original,[grid,proof])[0]["status"],"corruption-contract-missing-proof")
+        for name,value in [("corruption_contract","scalar-c"),("scalar_c","65532,65532,65532,65532,"),
+                ("vector_c","65532,65533,65533,65533,"),("rust","65532,65532,65532,65532,")]:
+            ET.SubElement(witness.find("properties"),"property",name=name,value=value)
+        proof=self.xml("proof.xml",witness)
+        result=audit(original,[grid,proof])[0]
+        self.assertEqual(result["status"],"mapped")
+        self.assertIn("vector-C differs",result["contract"])
+        witness.find("./properties/property[@name='vector_c']").set("value","other")
+        self.assertEqual(audit(original,[grid,self.xml("changed.xml",witness)])[0]["status"],
+                         "corruption-contract-missing-proof")
+
     def test_changed_existing_golden_requires_review(self):
         ref=self.root / "reference"
         tests=ref / "tests"

@@ -25,13 +25,16 @@ BINDINGS = {
         "VERTICAL_IDWT_AVX2": "RustInverseV", "HORIZONTAL_IDWT_AVX2": "RustInverseH",
         "VERTICAL_ALL_C": "RustRoundTripV", "HORIZONTAL_ALL_C": "RustRoundTripH",
     },
-    "TestIDWT53.cc": {"vertical_AVX2": "RustVertical", "horizontal_AVX2": "RustHorizontal"},
+    "TestIDWT53.cc": {"vertical_AVX2": "RustVertical", "horizontal_AVX2": "RustHorizontal",
+        "DISABLED_speed_vertical_AVX2":"RustRepeatedVertical",
+        "DISABLED_speed_horizontal_AVX2":"RustRepeatedHorizontal"},
     "TestQuant.cc": dict.fromkeys([
         "corectness_test_c", "corectness_test_sse41", "corectness_test_avx2",
         "corectness_test_avx512", "corectness_test_neon"], "Rust"),
     "TestDequant.cc": {
         "Uniform_SSE4_1": "RustUniform", "Uniform_AVX512": "RustUniform", "Uniform_NEON": "RustUniform",
         "Deadzone_SSE4_1": "RustDeadzone", "Deadzone_AVX512": "RustDeadzone", "Deadzone_NEON": "RustDeadzone",
+        "DISABLED_speed_SSE4_1":"RustRepeated", "DISABLED_speed_NEON":"RustRepeated",
     },
     "TestDwtLine.cc": dict.fromkeys(["C", "AVX2", "AVX512", "NEON"], "Rust"),
     "TestDwtVerticalLine.cc": dict.fromkeys(["C", "AVX2", "AVX512", "NEON"], "Rust"),
@@ -119,6 +122,7 @@ BINDINGS["TestColorTransform.cc"] = {n:"Rust_"+n for n in [
     "EncodeDecodeSignalsCpihAndIsVisuallyPlausible"]}
 BINDINGS["TestFormatConvert.cc"] = {"AVX2":"Rust","AVX512":"Rust"}
 BINDINGS["TestVariableLengthCoding.cc"] = {"VariableLenghtCoding":["RustEncode","RustDecode"]}
+BINDINGS["TestVariableLengthCoding.cc"]["DISABLED_VariableLenghtCodingPrintMatrix"]="RustPrintMatrix"
 for family in ["unpack_pred_zero_gclis_no_significance","unpack_pred_zero_gclis_significance",
                "unpack_verical_pred_gclis_no_significance","unpack_verical_pred_gclis_significance"]:
     for suffix in ["compare_old","invalid_Read_FF","11_short_bitstream_error"]:
@@ -127,6 +131,41 @@ for family in ["unpack_pred_zero_gclis_no_significance","unpack_pred_zero_gclis_
 BINDINGS["TestVariableLengthCoding.cc"]["unpack_pred_zero_gclis_no_significance_run_vs_c"] = \
     "Rust_unpack_pred_zero_gclis_no_significance_run_vs_c"
 BINDINGS["TestBitstreamReadWrite.cc"]["read_to_first_negative_bit"] = "Rust_read_to_first_negative_bit"
+BINDINGS["TestSliceSync.cc"]={"MultithreadedDecodeBitExact":"Rust"}
+BINDINGS["TestApiValidation.cc"]={n:"Rust_"+n for n in [
+    "InvalidSlicePacketizationModeReturnsError","SingleComponentFormatsReturnError",
+    "WidthAbove65535ReturnsError","HeightAbove65535ReturnsError","MaximumWidthAndHeightInitialize",
+    "ColorTransformRequiresLowLatencyProfileReturnsError",
+    "ColorTransformWithCpuProfileRejectedEvenWhenNdecompVZeroForcesLowLatency",
+    "ColorTransformRequiresPlanar444FormatReturnsError","ColorTransformRejectsPlanarYuv444",
+    "ColorTransformRejectsDeprecatedYuv444OrRgb","ColorTransformRejectsPlanarRgba",
+    "PlanarRgbAndRgbaWithoutColorTransformInitialize","LosslessRejectsMsbAlignedInput",
+    "LosslessRejectsSlicePacketizationMode","LosslessRejectsRctAboveBitDepth12",
+    "LosslessAcceptsRctAtBitDepth12","LosslessAcceptsPlainConfiguration","LosslessRejectsZeroResolution",
+    "PackedInputRejectsBufferShorterThanLastRow8Bit","PackedInputRejectsBufferShorterThanLastRow10Bit",
+    "StrideOverflowRejected","PackedStrideOverflowRejected","CpuProfileStrideAbove65535",
+    "InvalidProxyModeReturnsError","CoeffSizeOverflowReturnsError","ByteSizeOverflowReturnsError"]}
+# Only the encoder stride fixture is bound above; the decoder fixture with the
+# same name has its own transport and output-buffer contract.
+CLASS_BINDINGS[("TestApiValidation.cc","DecoderFrameMode","StrideOverflowRejected")]="Rust_StrideOverflowRejected"
+CLASS_BINDINGS[("TestApiValidation.cc","DecoderPacketMode","StrideOverflowRejected")]=None
+for n in ["planes_word_matches_reference","nonempty_mask_matches_reference",
+          "groups_masked_matches_reference","data_groups_sse_matches_reference"]:
+    BINDINGS["TestPack.cc"][n]="Rust_"+n
+for cls,tier in [("rate_control_calc_vpred_cost_nosigf_","AVX2"),
+                 ("rate_control_calc_vpred_cost_nosigf_","AVX512"),
+                 ("rate_control_calc_vpred_cost_sigf_nosigf_","AVX512")]:
+    CLASS_BINDINGS[("TestPack.cc",cls,tier)]="Rust"
+for n in ["unpack_sign","load_nibbles_matches_one_nibble","svt_first_set_bit",
+          "vlc_leading_run","budget_precheck_does_not_wrap","single_group_plane_read_is_bounded"]:
+    BINDINGS["TestUnPack.cc"][n]="Rust_"+n
+BINDINGS["TestUnPack.cc"]["unpack_data_common"]="Rust"
+BINDINGS["TestPackUnpackHelpers_avx512.cc"]={n:"Rust_"+n for n in [
+    "avx512_matches_sse_and_reference","matches_reference","matches_pack_groups_masked"]}
+BINDINGS["TestSample.cc"]={"sample_test":"Rust_sample_test"}
+for name in ["unpack_data_out_of_range_gcli","unpack_data_out_of_range_gcli_NEON"]:
+    BINDINGS["TestUnPack.cc"][name]=["RustOutOfRangeScalar","RustCorruptLaneControl"]
+BINDINGS["TestUnPack.cc"]["AVX512_matches_AVX2"]=["RustScalarContract"]
 
 
 def properties(case):
@@ -198,6 +237,20 @@ def audit(xml, supplements=()):
                     record["status"] = receipt(counterpart)
                 if record["status"] != "mapped":
                     break
+            if source=="TestUnPack.cc" and name in (
+                    "unpack_data_out_of_range_gcli","unpack_data_out_of_range_gcli_NEON","AVX512_matches_AVX2"):
+                record["contract"]="reviewed scalar-C corrupt-input parity; vector-C differs"
+                witness=rust.get(("unpack_data_test","RustCorruptLaneControl"))
+                if record["status"]=="mapped":
+                    if witness is None or witness.get("status")!="run" or witness.find("failure") is not None or witness.find("skipped") is not None or receipt(witness)!="mapped":
+                        record["status"]="corruption-contract-missing-proof"
+                        ledger.append(record)
+                        continue
+                    proof=properties(witness)
+                    expected={"corruption_contract":"scalar-c","scalar_c":"65532,65532,65532,65532,",
+                              "vector_c":"65532,65533,65533,65533,","rust":"65532,65532,65532,65532,"}
+                    if any(proof.get(key)!=value for key,value in expected.items()):
+                        record["status"]="corruption-contract-missing-proof"
         ledger.append(record)
     return ledger
 
