@@ -130,9 +130,11 @@ preserves the earlier 45-case native x86/ARM and Memcheck result.
 Historical full C/C++ native and Memcheck runs exercise C only. The separate
 `zenjpegxs-cref` oracle still builds with `BUILD_TESTING=OFF`; its Rust kernel
 and frame differential gates remain distinct evidence. Upstream CLI conformance
-scripts still have incomplete external video-fixture coverage. Private packet
-input reassembles complete frames before invoking the actual Rust decoder; it
-does not implement product incremental reconstruction.
+scripts still have incomplete external video-fixture coverage. The packet adapter now
+invokes product incremental slice reconstruction; all 35 selected original
+packet/decoder controls pass, including under Valgrind. Their separate receipt
+is [streaming_packet_assertions_2026-11-08.json](benchmarks/streaming_packet_assertions_2026-11-08.json).
+This focused run does not refresh the preceding full native ledger.
 
 ## Original identity suites (2026-11-06, pristine oracle)
 

@@ -14,6 +14,16 @@ clippy:
     df -h /home
     cd rust && TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo clippy --workspace --all-targets 2>&1 | tee "$HOME/tmp/zenjpegxs-clippy.log"
 
+streaming-latency-build:
+    cd rust && TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo build --release -p zenjpegxs-cref --example streaming_latency
+
+streaming-test:
+    cd rust && TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo test -p zenjpegxs --all-targets
+
+streaming-latency binary input width height bpp threads cpus rounds output runtime="separate":
+    test ! -e '{{output}}'
+    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- '{{binary}}' '{{input}}' '{{width}}' '{{height}}' '{{bpp}}' '{{threads}}' '{{cpus}}' '{{rounds}}' '{{runtime}}' > '{{output}}' 2>&1
+
 view-c path first="1" last="99999":
     python3 tools/view-c.py {{path}} {{first}} {{last}}
 

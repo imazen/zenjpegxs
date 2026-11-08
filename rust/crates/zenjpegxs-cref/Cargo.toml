@@ -5,6 +5,7 @@ edition.workspace = true
 publish = false
 
 [dev-dependencies]
+rayon-core = "=1.13.0"
 zenjpegxs = { path = "../zenjpegxs" }
 zenbench = { version = "=0.1.11", default-features = false, features = ["precise-timing"] }
 

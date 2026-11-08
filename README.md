@@ -58,13 +58,16 @@ bitplane, scaling and inverse-wavelet loops, with a four-configuration timing re
 Use [`Encoder::encode_into`](docs/ENCODER-OUTPUT-REUSE.md) to reuse encoded bytes
 and packet storage across frames.
 
-For one measured 1920×1080 RGB8 input, four-core LowLatency frame calls average
-**6.44–7.57 ms encode / 5.36–5.52 ms decode** across 2/4/8 bpp. These are separate
-warm frame calls, not end-to-end video latency. Packet ranges are returned after the complete
-encode; the private packet test adapter reassembles a complete frame before Rust decoding.
-First-packet/first-row latency, sustained video deadlines and transport latency remain unmeasured.
-The [video streaming assessment](docs/VIDEO-STREAMING.md) gives exact C/Rust timings and the
-implementation work required for incremental delivery.
+The draft [ordered packet API](docs/PACKET-API.md) releases compressed slices
+and reconstructs caller-owned strided row strips before frame completion.
+The private adapter now exercises this path in original C assertions.
+A 30-round 1080p RGB8 pilot measures median first-row delivery at **0.504 ms**
+and combined encode→decode completion at **10.457 ms Rust / 7.117 ms C**,
+with Rust stages sharing four workers on four physical cores. The combined
+pipeline still trails C; isolated decode is much closer. This repeated-image
+pilot does not establish changing-video deadlines or framework latency.
+The [streaming assessment](docs/VIDEO-STREAMING.md) separates current results,
+API review, earlier frame measurements and remaining integration work.
 
 ## Licence
 

@@ -31,9 +31,10 @@ x86 passes all 47 selected repeated/boundary cases, and Valgrind reports zero
 errors in both original fuzz replays and 22 selected fixture cases. The current
 native x86 coverage ledger maps 12332/12385 registered cases to Rust; 53
 individually approved C infrastructure controls also pass, including on ARM
-under Valgrind. Keep their counts separate. Private packet input reassembles complete frames
-before invoking Rust, with separate execution receipts; product incremental
-reconstruction and external video-fixture coverage remain open.
+under Valgrind. Keep their counts separate. The packet adapter now invokes incremental Rust
+slice reconstruction, with separate execution receipts. All 35 selected original
+packet/decoder controls pass, including under Valgrind; this does not refresh
+the older full native ledger. External video-fixture coverage remains open.
 
 Adversarial public configuration exposed two arithmetic panics: usize row
 strides could overflow required-length arithmetic, and oversized encoder

@@ -1,11 +1,50 @@
 # Video streaming and latency
 
-As of 2026-11-08, the codec supports repeated synchronous frame calls with
-retained workers, scratch storage and caller-owned strided planes. It does not
-yet expose compressed slices or decoded rows before a complete frame call
-finishes. The private upstream packet adapter collects a complete compressed
-frame before calling Rust. Passing its packet assertions establishes transport
-compatibility, not incremental decoding latency.
+The draft [packet API](PACKET-API.md) now emits ordered header/slice packets,
+frames arbitrarily chunked concatenated codestreams, and reconstructs strided
+row strips before EOC. API review is [PR 2](https://github.com/imazen/zenjpegxs/pull/2).
+The private upstream adapter invokes incremental reconstruction directly;
+35 selected original cases pass, including Valgrind with zero errors and zero
+definite/indirect leaks. These focused results do not refresh the older full
+upstream ledger or prove every malformed-stream path.
+
+## Incremental latency pilot
+
+A 30-round interleaved C/Rust pilot uses the same 1920×1080 RGB8 input 8201,
+4 bpp, LowLatency/RCT, H5/V2 and 16-row slices on Ryzen 9 5900XT. Both codecs
+are restricted to four physical cores. Median milliseconds:
+
+| Operation | Rust | C |
+|---|---:|---:|
+| Encode first slice | 0.346 | 0.197 |
+| Encode final packet | 6.420 | 5.895 |
+| Burst decode final rows | 4.151 | 4.104 |
+| Combined pipeline first rows | 0.504 | not exposed by C's public packet API |
+| Combined pipeline final rows | 10.457 | 7.117 |
+
+Rust's combined stages share one four-worker Rayon pool. Its default separate
+pools instead measure 11.902 ms, versus a 6.821 ms C control in that separate
+launch. Do not combine those launches. The shared-pool control is an application
+runtime choice supported by the codec; it is not the default session runtime.
+
+Every encoded packet matches independent C bytes and every completed frame
+matches C pixels, including padding. The pipeline transports packets through
+bounded reusable buffers, allows one frame in flight, and waits for final rows.
+Constructors and two warmup frames are outside timing. C's packet decoder only
+reports complete frames, so no C first-row time is inferred.
+
+The [pilot receipt](../benchmarks/streaming_latency_pilot_2026-11-08.json)
+retains log hashes, medians, nearest-rank p95/p99 and resource lines. It is
+preliminary evidence: the build preceded the final lint-only benchmark edits,
+and has no sealed source archive. A reproducible frozen cohort, changing-video
+pacing, queue-depth/deadline statistics, additional formats/resolutions and
+framework transport measurements remain required. Do not extrapolate to 4K,
+10-bit 4:2:2 or network/display latency. Both launches report:
+
+```text
+run-heavy: done rc=0 2s | peak-RSS 0.09GiB | min-avail 48926MiB | peak-load 0.85
+run-heavy: done rc=0 2s | peak-RSS 0.09GiB | min-avail 48913MiB | peak-load 0.78
+```
 
 ## Measured frame processing
 
@@ -55,57 +94,20 @@ Its whole-run resource receipt, covering both implementations and setup, is:
 run-heavy: done rc=0 3329s | peak-RSS 0.92GiB | min-avail 47545MiB | peak-load 2.63
 ```
 
-## Current barriers
+## Remaining work
 
-| Stage | Existing implementation | Missing for incremental delivery |
-|---|---|---|
-| Encoder input | `PlanesRef` validates complete strided planes; LowLatency transforms precincts while packing slices | Incremental row ownership and bounded transform lookahead |
-| Encoder output | Slice jobs write disjoint windows, then join; `EncodedFrame::packets` is populated afterward | Ordered slice release while later slices are still processing, with output backpressure |
-| Decoder input | Scans all slice ranges and validates EOC before unpacking | Resumable partial-header/precinct parsing and slice submission before EOC |
-| Decoder reconstruction | Unpacks into frame coefficients, joins entropy work, then reconstructs rows | Overlap entropy/reconstruction, retain bounded coefficient/IDWT state and expose completed rows |
-| Colour transforms | Per-precinct RCT has row reconstruction; other colour-transform paths retain whole-frame storage | Define and test which modes can emit rows incrementally; retain explicit frame buffering where required |
-| Flow control | Synchronous complete-frame calls | A SansIO state machine for consumed input, output readiness, backpressure, end-of-input, errors and frame reset |
-
-The relevant code is the product
-[encoder](../rust/crates/zenjpegxs/src/encoder.rs),
-[decoder](../rust/crates/zenjpegxs/src/decoder.rs),
-[profile definitions](../rust/crates/zenjpegxs/src/types.rs) and the
-[private packet collector](../rust/crates/zenjpegxs-test-ffi/src/stages/packet.rs).
-`CpuProfile::LowLatency` describes internal DWT scheduling; it is not a promise
-that the public API emits slices before a frame completes. `LowCpu` currently
-precomputes whole-frame component coefficients before packing.
-
-## Completion criteria
-
-Initial implementation controls on 2026-11-08 validate two prerequisites, still
-test-only: a pull encoder computes one slice per request and matches independent
-C bytes across 48 configurations with changed/repeated input and abandoned-frame
-recovery; a decoder reconstruction control retains only the current slice and
-two previous precincts of coefficients and matches C pixels across 36 RGB8
-V0/V1/V2, RCT and tail-height configurations. All 23 product unit tests pass on
-native x86 after these controls. This is not yet a public incremental API or a
-latency result. The bounded coefficient window is a storage-shape control, not
-a measured peak-memory claim. Native wrapper receipt:
-
-```text
-run-heavy: done rc=0 8s | peak-RSS 0.35GiB | min-avail 48682MiB | peak-load 1.12
-```
-
-The next implementation step is to connect the existing slice/precinct work
-to incremental input and ordered output, preserving bit-exact boundaries and
-explicit mode restrictions. This needs an API review; the current assessment
-adds no public API. Small slice heights alone do not remove the frame barriers.
-
-Correctness must compare incremental and complete-frame bytes/pixels against
-the independent C oracle across arbitrary chunk boundaries, strided output,
-slice edges, vertical decomposition, partial final slices, errors and reuse.
-Tests must exercise output stalls and end-of-input, and report a later frame
-error explicitly if earlier output has already been delivered. Bounded working
-storage must be measured rather than inferred from the API shape.
-
-Latency validation then needs paced, changing video at actual resolution,
-subsampling and bit depth. Record first input to first compressed slice,
-first received bytes to first decoded rows, final-row completion, p50/p95/p99,
-deadline misses and queue depth. Compare C and Rust under the same input pacing,
-core budget and output backpressure. First-packet/first-row and end-to-end video
-latency remain unmeasured; there is no evidence yet for a sub-millisecond claim.
+- Reduce the measured combined pipeline gap; isolated codec throughput alone
+  does not establish pipeline parity.
+- Refresh full upstream, corruption, portability and memory gates after the
+  final streaming changes. Preserve all existing assertions and restrictions.
+- Measure paced changing video at its actual format and size, first rows,
+  final completion, queue occupancy and deadline misses against C.
+- Add the C project's container/framework integrations after core streaming:
+  FFmpeg MP4/Matroska/MPEG-TS, GStreamer and MTL ST 2110-22. Their C wrappers
+  currently submit complete frames, so their latency baseline differs from the
+  SDK's slice packet interface. Independent container and pixel checks are
+  required in both directions.
+- Incremental input row submission is separate from the current complete
+  borrowed-plane submission model. Whole-frame colour transforms still retain
+  frame storage and release rows at completion. Lossless packet framing works;
+  packet decoding retains C's lossless/variable-size restriction.
