@@ -110,12 +110,12 @@ refreshes the full 468-cell timing grid with the same final decoder binary.
 ### Upstream test-suite reuse
 
 The complete upstream GoogleTest suite has not been redirected to Rust. The
-retained audit maps 12316 of the original 12385 registered C cases to passing
-ARM Rust counterparts, with matching parameters and dispatch receipts. The
-69 remaining entries include C transport/application contracts and two SIMD
-representation/safety helpers. All 43 disabled cases now have passing native x86
+retained native x86 audit maps 12331 of the original 12385 registered C cases to
+passing Rust counterparts, with matching parameters and dispatch receipts. The
+54 remaining entries concern C ABI/allocator, transport, logging, application
+formatting and framework contracts. All 43 disabled cases have passing native x86
 Rust bindings, including the 38 repeated wavelet pixel assertions.
-These cross-architecture bindings do not replace native x86 execution.
+The full run and focused supplements retain their separate source identities.
 The [coverage gate](docs/UPSTREAM-COVERAGE-PARITY.md) owns current scope and
 missing assertions; [the initial adapter record](docs/UPSTREAM-TESTS.md)
 preserves the earlier 45-case native x86/ARM and Memcheck result.
@@ -123,7 +123,9 @@ preserves the earlier 45-case native x86/ARM and Memcheck result.
 Historical full C/C++ native and Memcheck runs exercise C only. The separate
 `zenjpegxs-cref` oracle still builds with `BUILD_TESTING=OFF`; its Rust kernel
 and frame differential gates remain distinct evidence. Upstream CLI conformance
-scripts still have incomplete packet-input and external video-fixture coverage.
+scripts still have incomplete external video-fixture coverage. Private packet
+input reassembles complete frames before invoking the actual Rust decoder; it
+does not implement product incremental reconstruction.
 
 ## Original identity suites (2026-11-06, pristine oracle)
 

@@ -23,9 +23,9 @@ This ledger accounts for fixture/assertion parity, not Rust line coverage.
 | Forward whole-frame DWT grids and both scheduling paths | 700/700 ARM cases pass across all 9 dispatch permutations |
 | Inverse whole-frame DWT, NLT and colour-transform grids | 3000/3000 ARM grid cases pass across all 9 dispatch permutations |
 | Legacy 2D DWT/IDWT and independent C reference comparisons | 848/848 ARM cases pass across all 9 dispatch permutations |
-| All packing, VLC/GCLI, sign and conversion assertions | Partial/missing Rust bindings |
+| Packing, VLC/GCLI, sign and conversion assertions | Passing bindings, including the actual Rust writer's sign nibble and reader's bounded word guard; C register representation remains an explicit control |
 | Topology, proxy, profile/level, validation and header assertions | Topology/proxy tables and profile/level codec assertions pass; validation/header coverage partial |
-| Encoder/decoder integration, lossless, MSB, alpha and packets | Lossless, MSB and alpha assertions pass through real Rust sessions; packets incomplete |
+| Encoder/decoder integration, lossless, MSB, alpha and packets | Passing bindings through real Rust sessions; private packet input uses complete-frame reassembly |
 | C transport, logging, application-only assertions | Unclassified; no silent exclusion |
 | Disabled timing/printing tests and existing skips | All 43 disabled cases have passing native x86 Rust bindings: 38 repeated IDWT pixel assertions, four dequantization diagnostics and one VLC print matrix; original repetition counts preserved |
 | Upstream test-update detection and sync procedure | Source lock detects drift in all 72 upstream test files; sync documentation in progress |
@@ -82,13 +82,14 @@ finishes that row before rejecting without committing the cursor/budget. All
 18 product unit tests pass after the correction. The two invalid geometries
 skipped by the original alpha fixture additionally check real Rust rejection.
 
-Against the original x86 registry, the retained audit maps **12316 of
-12385 registered C cases** to passing ARM Rust counterparts with matching
-parameter values and dispatch receipts. **69 cases remain unmapped**: 22 API
+Against the original x86 registry, the retained native x86 audit maps **12331 of
+12385 registered C cases** to passing Rust counterparts with matching
+parameter values and dispatch receipts. **54 cases remain unmapped**: 11 API
 validation cases, 23 wait-policy cases, 13 CLI cases, three logging cases, two
-profile-name formatting cases, two framework samples, two slice-warning cases
-and two C SIMD representation/safety helpers. This is not complete coverage. These are fixture/assertion
-bindings across architectures, not native x86 execution evidence. The strict
+profile-name formatting cases and two framework samples. This is not complete
+coverage. The baseline full run and focused supplements retain distinct source
+and binary identities; the audit is fixture/assertion evidence across those
+runs. The strict
 `just upstream-parity` command must remain failing until every required
 assertion and architectural distinction has a verified disposition.
 
@@ -125,7 +126,8 @@ results, not coverage-guided fuzzing duration, and predate the packet-input
 transport. Cloned C descriptors initialize unused metadata before the private
 transport copies them; no original expected pixel or assertion changes.
 
-The packet-input transport passes all 47 selected native x86 API cases across
+The [packet transport receipts](../benchmarks/upstream_packet_transport_2026-11-08.json)
+record all 47 selected native x86 API cases passing across
 seven dispatch permutations, including the original partial-input, end-of-stream,
 200-frame close and three-frame slice-warning assertions. Separate execution
 receipts identify calls to the actual Rust decoder after reassembly; the
@@ -135,6 +137,11 @@ All 47 also pass Valgrind with zero errors and no definite or indirect loss;
 runtime thread/epoch possible-loss reports remain visible without suppressions.
 Resource receipt: `rc=0 167s | peak-RSS 0.38GiB | min-avail 47245MiB |
 peak-load 2.82`. This extends the private test bridge and adds no product API.
+The updated original decoder fuzz replay reaches 1989 actual Rust frame calls,
+including 413 after packet reassembly, and passes Valgrind with zero errors and
+no definite/indirect loss. Its possible-loss total remains 4656 bytes, without
+suppressions. Resource receipt: `rc=0 5s | peak-RSS 0.19GiB | min-avail
+48342MiB | peak-load 1.45`. Thirteen evidence-gate regressions pass.
 
 Valgrind 3.26.0 reports zero errors and no definite/indirect loss for both fuzz
 replays and 22 selected fixture cases. Possible-loss totals are 6960 bytes for
