@@ -7,6 +7,7 @@ fixtures and C reference paths are included verbatim and remain reviewable.
 import re
 import sys
 from pathlib import Path
+from source_lock import check as check_source_lock
 
 
 def notice(source):
@@ -266,6 +267,7 @@ def legacy(reference, output):
 
 if __name__ == "__main__":
     root, output = Path(sys.argv[1]), Path(sys.argv[2])
+    check_source_lock(root)
     decoder(root, output / "RustDecoder.cc")
     search(root, output / "RustSearch.cc")
     bitstream(root, output / "RustBitstream.cc")

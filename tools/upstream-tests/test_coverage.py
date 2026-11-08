@@ -1,0 +1,87 @@
+"""Regression tests for coverage evidence, not codec correctness substitutes."""
+import copy
+import json
+from pathlib import Path
+import tempfile
+import unittest
+import xml.etree.ElementTree as ET
+
+from coverage import audit
+from source_lock import check, snapshot, ROOT
+
+
+class EvidenceTests(unittest.TestCase):
+    def setUp(self):
+        self.scratch = tempfile.TemporaryDirectory(dir=Path.home() / "tmp")
+        self.root = Path(self.scratch.name)
+        self.original = ET.Element("testcase", classname="QuantTest",name="corectness_test_c/0",
+                                   file="/upstream/tests/UnitTests/TestQuant.cc",value_param="4")
+        self.rust = ET.Element("testcase",classname="QuantTest",name="Rust/0",
+                              file="/adapter/Quant.cc",value_param="4",status="run")
+        props=ET.SubElement(self.rust,"properties")
+        for name,value in [("xs_backend","rust"),("xs_rust_calls","9"),("xs_dispatch_permutations","9")]:
+            ET.SubElement(props,"property",name=name,value=value)
+
+    def tearDown(self):
+        self.scratch.cleanup()
+
+    def xml(self,filename,*cases):
+        root=ET.Element("testsuites")
+        root.extend(copy.deepcopy(cases))
+        path=self.root / filename
+        ET.ElementTree(root).write(path)
+        return path
+
+    def status(self,rust):
+        return audit(self.xml("combined.xml",self.original,rust))[0]["status"]
+
+    def test_execution_receipts_and_parameter_identity(self):
+        self.assertEqual(self.status(self.rust),"mapped")
+        self.rust.set("value_param","8")
+        self.assertEqual(self.status(self.rust),"parameter-mismatch")
+
+    def test_names_alone_are_not_proof(self):
+        self.rust.remove(self.rust.find("properties"))
+        # A known adapter source is recognized, but lacks an execution receipt.
+        self.rust.set("file","/adapter/upstream-tests/Quant.cc")
+        self.assertEqual(self.status(self.rust),"rust-missing-backend-receipt")
+
+    def test_failures_skips_and_empty_calls_never_count(self):
+        for child,status in [("failure","rust-failed"),("skipped","rust-not-executed")]:
+            rust=copy.deepcopy(self.rust)
+            ET.SubElement(rust,child)
+            self.assertEqual(self.status(rust),status)
+        self.rust.find("./properties/property[@name='xs_rust_calls']").set("value","0")
+        self.assertEqual(self.status(self.rust),"rust-empty-receipt")
+
+    def test_upstream_rust_named_case_remains_inventory(self):
+        self.original.set("name","RustFutureTest")
+        result=audit(self.xml("inventory.xml",self.original,self.rust))
+        self.assertEqual(len(result),1)
+        self.assertEqual(result[0]["status"],"unmapped")
+
+    def test_supplementary_receipts(self):
+        baseline=self.xml("baseline.xml",self.original)
+        selected=self.xml("selected.xml",self.rust)
+        self.assertEqual(audit(baseline,[selected])[0]["status"],"mapped")
+        self.rust.set("value_param","other")
+        conflicting=self.xml("conflicting.xml",self.rust)
+        with self.assertRaisesRegex(ValueError,"Conflicting parameter receipts"):
+            audit(baseline,[selected,conflicting])
+
+    def test_changed_existing_golden_requires_review(self):
+        ref=self.root / "reference"
+        tests=ref / "tests"
+        tests.mkdir(parents=True)
+        source=tests / "TestExample.cc"
+        source.write_text("ASSERT_EQ(actual,1);")
+        lock=self.root / "lock.json"
+        lock.write_text(json.dumps(snapshot(ref,(ROOT / "reference/upstream-revision.txt").read_text().strip())))
+        check(ref,lock)
+        source.write_text("ASSERT_EQ(actual,2);")
+        with self.assertRaisesRegex(ValueError,"TestExample.cc"):
+            check(ref,lock)
+
+
+if __name__ == "__main__":
+    unittest.main()
