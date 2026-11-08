@@ -109,6 +109,20 @@ these differential gates.
 `just check`, `just fmt`, `just clippy`. `just identity smoke`, `just identity matrix`, `just identity knobs`, `just verify-reference`.
 `cargo check --workspace` and the identity gates below pass; counts cover enumerated inputs.
 
+### Upstream test-suite reuse
+
+The upstream GoogleTest suite has not been run against Rust implementations.
+Its C/C++ native and Memcheck results in the validation records exercise C only.
+The test-oracle Cargo build explicitly sets `BUILD_TESTING=OFF`; Rust kernel
+tests call actual C scalar exports through `zenjpegxs-cref`, while the frame
+suites compare Rust encoder bytes and decoder pixels with C. These differential
+tests do not establish coverage of upstream's original test vectors, parameter
+grids or assertions. Adapting those cases to call Rust remains missing coverage.
+For example, `tests/UnitTests/TestQuant.cc` contains fixed expected-output arrays
+that are distinct from the generated-input C-kernel differential gate. Upstream
+CLI conformance scripts have likewise not been redirected to a Rust executable;
+the separately listed ISO edition 3 archive remains pending.
+
 ## Original identity suites (2026-11-06, pristine oracle)
 
 - Smoke: 38/38.
