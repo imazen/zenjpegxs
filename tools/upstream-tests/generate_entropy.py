@@ -49,6 +49,17 @@ TEST(pack_data_groups,Rust) { XS_RUST_CHECK(pack_data_groups_test(rust_pack_grou
         {"pack_data_single_group_avx2":"rust_pack_single"}))
     text.append(clone(source,"pack_group_helper","data_single_group_sse_matches_c","RustSingle",
         {"pack_data_single_group_sse":"rust_pack_single"}))
+    body=clone(source,"pack_group_helper","load_reversed_and_nibble","RustSignNibble",{})
+    old="pack_group_nibble(reversed)"
+    if old not in body:raise ValueError("Original sign-nibble assertion changed")
+    # Keep the original C register-lane assertions as independent controls.
+    # Rust has no reversed-register representation; its actual full group
+    # writer supplies the same first (sign) nibble from the original samples.
+    body=body.replace(old,"(xs_rust_pack_all_planes(buf) >> 60)",1)
+    body=body.replace("XS_RUST_CHECK(",'''XS_RUST_CHECK(
+        ::testing::Test::RecordProperty("c_only_assertion","C SIMD register lane reversal");
+        ::testing::Test::RecordProperty("rust_numeric_assertion","first sign nibble from actual group writer");''',1)
+    text.extend(['#ifdef ARCH_X86_64',body,'#endif'])
     text.append(clone(source,"vlc_put_unary","matches_vlc_encode_pack_bits","Rust",{
         "bit_writer_t":"RustAccumulator","bitw_init":"rust_bitw_init",
         "vlc_put_unary":"rust_vlc_put","bitw_finish":"rust_writer_finish"}))

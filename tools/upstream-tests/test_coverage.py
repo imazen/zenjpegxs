@@ -115,6 +115,23 @@ class EvidenceTests(unittest.TestCase):
         self.original.set("name","ValidStreamLogsNoSizeWarning/1")
         self.assertEqual(self.status(self.rust),"unmapped")
 
+    def test_register_distinction_requires_actual_writer_and_explicit_scope(self):
+        self.original.set("file","/upstream/TestPack.cc")
+        self.original.set("classname","pack_group_helper")
+        self.original.set("name","load_reversed_and_nibble")
+        self.original.attrib.pop("value_param")
+        self.rust.set("classname","pack_group_helper")
+        self.rust.set("name","RustSignNibble")
+        self.rust.attrib.pop("value_param")
+        self.assertEqual(self.status(self.rust),"missing-representation-distinction-proof")
+        props=self.rust.find("properties")
+        for name,value in [("c_only_assertion","C SIMD register lane reversal"),
+                ("rust_numeric_assertion","first sign nibble from actual group writer")]:
+            ET.SubElement(props,"property",name=name,value=value)
+        self.assertEqual(self.status(self.rust),"mapped")
+        self.rust.find("./properties/property[@name='xs_rust_calls']").set("value","0")
+        self.assertEqual(self.status(self.rust),"rust-empty-receipt")
+
     def test_changed_existing_golden_requires_review(self):
         ref=self.root / "reference"
         tests=ref / "tests"

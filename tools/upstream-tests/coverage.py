@@ -81,7 +81,7 @@ BINDINGS["TestGcStageProcess.cc"] = {
 }
 BINDINGS["TestPack.cc"] = {"AVX2":"Rust","AVX512":"Rust","C":"Rust","NEON":"Rust",
     "AVX2_BMI2":"Rust", "data_single_group_sse_matches_c":"RustSingle",
-    "matches_vlc_encode_pack_bits":"Rust"}
+    "matches_vlc_encode_pack_bits":"Rust","load_reversed_and_nibble":"RustSignNibble"}
 # AVX2/AVX512 names in vpred-cost fixtures have a different meaning; bind by
 # fixture, overriding the single/group packer aliases above only where reviewed.
 for cls in ["rate_control_calc_vpred_cost_nosigf_","rate_control_calc_vpred_cost_sigf_nosigf_"]:
@@ -247,6 +247,13 @@ def audit(xml, supplements=()):
                         record["status"]="missing-child-decode-proof"
                 if record["status"] != "mapped":
                     break
+            if source=="TestPack.cc" and name=="load_reversed_and_nibble":
+                record["c_only_assertion"]="C SIMD register lane reversal"
+                record["rust_numeric_assertion"]="first sign nibble from actual group writer"
+                if record["status"]=="mapped":
+                    proof=properties(rust[keys[0]])
+                    if any(proof.get(k)!=record[k] for k in ("c_only_assertion","rust_numeric_assertion")):
+                        record["status"]="missing-representation-distinction-proof"
             if source=="TestUnPack.cc" and name in (
                     "unpack_data_out_of_range_gcli","unpack_data_out_of_range_gcli_NEON","AVX512_matches_AVX2"):
                 record["contract"]="reviewed scalar-C corrupt-input parity; vector-C differs"
