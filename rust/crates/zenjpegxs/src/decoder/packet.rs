@@ -18,16 +18,23 @@ pub struct PacketDecoder {
     failed: bool,
     whole: [Vec<i32>; 4],
     whole_buffers: Option<TransformBuffers>,
+    header_scratch: Vec<u8>,
+    workers: crate::execution::Workers,
+    packed: Vec<u8>,
+    ranges: Vec<(Range<usize>, usize)>,
+    unpack: Vec<Vec<DecPrecinct>>,
+    transforms: Vec<Reconstruction>,
 }
 impl PacketDecoder {
     /// Construct from the header packet, excluding the first slice marker.
     /// Lossless/variable-size packet framing follows the C packet API rejection.
     pub fn new(header: &[u8], config: DecoderConfig) -> Result<Self> {
-        let (constant, dynamic) = parse(header)?;
+        let mut header_scratch = Vec::new();
+        let (_, dynamic) = parse_into(header, &mut header_scratch)?;
         if dynamic.fq == 0 || dynamic.lcod == 0 {
             return Err(Error::BadParameter);
         }
-        let decoder = Decoder::from_header(constant, config)?;
+        let decoder = Decoder::new(&header_scratch, config)?;
         let whole = decoder.header.cpih != 0 && !decoder.rct_precinct;
         let pi = &decoder.pi;
         let mut coeff = Coefficients::metadata(pi)?;
@@ -65,6 +72,12 @@ impl PacketDecoder {
             failed: false,
             whole: Default::default(),
             whole_buffers,
+            header_scratch,
+            workers: Default::default(),
+            packed: Vec::new(),
+            ranges: Vec::new(),
+            unpack: Vec::new(),
+            transforms: Vec::new(),
         })
     }
     /// Full decoded image geometry.
@@ -103,14 +116,212 @@ impl PacketDecoder {
     /// The final packet includes EOC. Returns true only for a complete frame.
     /// Any error poisons this frame; begin another frame with `start_frame`.
     pub fn decode_packet(&mut self, packet: &[u8], output: PlanesMut<'_>) -> Result<bool> {
+        self.decode_packets(core::slice::from_ref(&packet), output)
+    }
+    /// Global output ranges for a bounded batch of consecutive slice packets.
+    /// The batch must fit the configured worker budget and remaining slices.
+    pub fn rows_for_packets(&self, count: usize) -> Result<[Range<u32>; 4]> {
+        let pi = &self.decoder.pi;
+        if count == 0
+            || count > self.decoder.config.threads.max(1)
+            || self
+                .next
+                .checked_add(count)
+                .is_none_or(|n| n > pi.slice_num as usize)
+        {
+            return Err(Error::BadParameter);
+        }
+        let mut rows = self.rows();
+        for (c, row) in rows.iter_mut().enumerate().take(pi.comps_num as usize) {
+            if self.whole_buffers.is_some() {
+                *row = if self.next + count == pi.slice_num as usize {
+                    0..pi.components[c].height
+                } else {
+                    0..0
+                };
+            } else {
+                row.end = if self.next + count == pi.slice_num as usize {
+                    pi.components[c].height
+                } else {
+                    self.decoder.slice_output_start(c, self.next + count) as u32
+                };
+            }
+        }
+        Ok(rows)
+    }
+    /// Decode a bounded batch of consecutive slice packets into a strided strip.
+    /// Entropy and reconstruction jobs share the retained worker pool. Call
+    /// `rows_for_packets(packets.len())` before providing the output buffers.
+    pub fn decode_packets(&mut self, packets: &[&[u8]], output: PlanesMut<'_>) -> Result<bool> {
         if self.failed || self.next >= self.decoder.pi.slice_num as usize {
             return Err(Error::BadParameter);
         }
-        let result = self.decode_inner(packet, output);
+        self.rows_for_packets(packets.len())?;
+        let result = if packets.len() == 1 {
+            self.decode_inner(packets[0], output)
+        } else {
+            self.decode_batch(packets, output)
+        };
         if result.is_err() {
             self.failed = true;
         }
         result
+    }
+    fn decode_batch(&mut self, packets: &[&[u8]], output: PlanesMut<'_>) -> Result<bool> {
+        let rows = self.rows_for_packets(packets.len())?;
+        let pi = &self.decoder.pi;
+        if matches!(output, PlanesMut::U8(_)) != (self.decoder.layout.bit_depth <= 8) {
+            return Err(Error::BadParameter);
+        }
+        for (c, row) in rows.iter().enumerate().take(pi.comps_num as usize) {
+            output.check(c, pi.components[c].width, row.end - row.start)?;
+        }
+        self.packed.clear();
+        self.ranges.clear();
+        self.ranges
+            .try_reserve(packets.len())
+            .map_err(|_| Error::OutOfMemory)?;
+        let mut consumed = self.consumed;
+        for (i, packet) in packets.iter().enumerate() {
+            let slice = self.next + i;
+            let last = slice + 1 == pi.slice_num as usize;
+            consumed = consumed
+                .checked_add(packet.len())
+                .ok_or(Error::InvalidBitstream)?;
+            if consumed > self.dynamic.lcod as usize {
+                return Err(Error::InvalidBitstream);
+            }
+            let payload = if last {
+                if packet.len() < 2 {
+                    return Err(Error::BitstreamTooShort);
+                }
+                if packet[packet.len() - 2..] != header::EOC.to_be_bytes()
+                    || consumed != self.dynamic.lcod as usize
+                {
+                    return Err(Error::InvalidBitstream);
+                }
+                &packet[..packet.len() - 2]
+            } else {
+                packet
+            };
+            let start = self.packed.len();
+            self.packed
+                .try_reserve(payload.len())
+                .map_err(|_| Error::OutOfMemory)?;
+            self.packed.extend_from_slice(payload);
+            let count = (pi.precincts_line_num as usize - slice * pi.precincts_per_slice as usize)
+                .min(pi.precincts_per_slice as usize);
+            self.ranges.push((start..self.packed.len(), count));
+        }
+        let first = self.next * pi.precincts_per_slice as usize;
+        let count = self.ranges.iter().map(|(_, n)| *n).sum::<usize>();
+        let offset = first - self.coeff.first_precinct;
+        let end = (offset + count)
+            .checked_mul(self.coeff.stride)
+            .ok_or(Error::OutOfMemory)?;
+        if self.coeff.data.len() < end {
+            crate::unpack::resize(&mut self.coeff.data, end)?;
+        }
+        while self.unpack.len() < packets.len() {
+            self.unpack.try_reserve(1).map_err(|_| Error::OutOfMemory)?;
+            let mut context = Vec::new();
+            context
+                .try_reserve_exact(pi.precincts_col_num as usize + 1)
+                .map_err(|_| Error::OutOfMemory)?;
+            for _ in 0..=pi.precincts_col_num {
+                context.push(DecPrecinct::new(pi)?);
+            }
+            self.unpack.push(context);
+        }
+        let threads = self
+            .decoder
+            .config
+            .threads
+            .max(1)
+            .min(pi.slice_num as usize);
+        self.workers.run(threads, Error::InvalidBitstream, || {
+            unpack_jobs(
+                pi,
+                &self.dynamic,
+                &self.packed,
+                self.next,
+                &self.ranges,
+                &mut self.coeff.data[offset * self.coeff.stride..end],
+                self.coeff.stride,
+                &self.coeff.offsets,
+                &mut self.unpack[..packets.len()],
+            )
+        })?;
+        let last = self.next + packets.len() == pi.slice_num as usize;
+        let mut output = Output {
+            planes: output,
+            first_y: rows.each_ref().map(|r| r.start as usize),
+        };
+        if let Some(buffers) = &mut self.whole_buffers {
+            if last {
+                self.decoder.whole_frame(
+                    &self.coeff,
+                    &self.dynamic,
+                    &mut output,
+                    buffers,
+                    &mut self.whole,
+                )?;
+            }
+        } else {
+            while self.transforms.len() < packets.len() {
+                self.transforms
+                    .try_reserve(1)
+                    .map_err(|_| Error::OutOfMemory)?;
+                self.transforms
+                    .push(Reconstruction::new(pi, self.decoder.rct_precinct)?);
+            }
+            // Slice workers initialize their boundary state from the retained
+            // coefficients. Clear arenas at frame reset, not once per batch.
+            #[cfg(feature = "std")]
+            self.workers.run(threads, Error::InvalidBitstream, || {
+                match &mut output.planes {
+                    PlanesMut::U8(planes) => self.decoder.slice_jobs(
+                        &self.coeff,
+                        &self.dynamic,
+                        self.next,
+                        self.next + packets.len(),
+                        core::mem::take(planes),
+                        output.first_y,
+                        &mut self.transforms[..packets.len()],
+                        byte_output,
+                    ),
+                    PlanesMut::U16(planes) => self.decoder.slice_jobs(
+                        &self.coeff,
+                        &self.dynamic,
+                        self.next,
+                        self.next + packets.len(),
+                        core::mem::take(planes),
+                        output.first_y,
+                        &mut self.transforms[..packets.len()],
+                        word_output,
+                    ),
+                }
+            })?;
+            #[cfg(not(feature = "std"))]
+            self.decoder.slices_range(
+                &self.coeff,
+                &self.dynamic,
+                self.next,
+                self.next + packets.len(),
+                &mut output,
+                &mut self.state,
+            )?;
+            let next = first + count;
+            let retain = next.min(2);
+            let start = (next - retain - self.coeff.first_precinct) * self.coeff.stride;
+            self.coeff
+                .data
+                .copy_within(start..start + retain * self.coeff.stride, 0);
+            self.coeff.first_precinct = next - retain;
+        }
+        self.next += packets.len();
+        self.consumed = consumed;
+        Ok(last)
     }
     fn decode_inner(&mut self, packet: &[u8], output: PlanesMut<'_>) -> Result<bool> {
         let pi = &self.decoder.pi;
@@ -193,7 +404,7 @@ impl PacketDecoder {
     /// Reuse this session for a later header with the same constant configuration.
     pub fn start_frame(&mut self, header: &[u8]) -> Result<()> {
         self.failed = true;
-        let (constant, dynamic) = parse(header)?;
+        let (constant, dynamic) = parse_into(header, &mut self.header_scratch)?;
         if constant != self.decoder.header {
             return Err(Error::ConfigChange);
         }
@@ -205,12 +416,15 @@ impl PacketDecoder {
         self.consumed = header.len();
         self.coeff.first_precinct = 0;
         self.state.reset();
+        for state in &mut self.transforms {
+            state.reset();
+        }
         self.failed = false;
         Ok(())
     }
 }
-pub(super) fn parse(bytes: &[u8]) -> Result<(HeaderConst, HeaderDynamic)> {
-    let mut buffer = Vec::new();
+fn parse_into(bytes: &[u8], buffer: &mut Vec<u8>) -> Result<(HeaderConst, HeaderDynamic)> {
+    buffer.clear();
     buffer
         .try_reserve_exact(bytes.len().checked_add(2).ok_or(Error::OutOfMemory)?)
         .map_err(|_| Error::OutOfMemory)?;
@@ -218,7 +432,7 @@ pub(super) fn parse(bytes: &[u8]) -> Result<(HeaderConst, HeaderDynamic)> {
     buffer.extend_from_slice(&header::SLH.to_be_bytes());
     let mut constant = HeaderConst::default();
     let mut dynamic = HeaderDynamic::default();
-    let mut r = BitReader::new(&buffer);
+    let mut r = BitReader::new(buffer);
     header::get_header(&mut r, &mut constant, &mut dynamic)?;
     if r.offset as usize != bytes.len() {
         return Err(Error::InvalidBitstream);

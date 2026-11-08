@@ -4,7 +4,16 @@ use super::*;
 fn pull_packets_match_c_and_aborted_frame_reuse() {
     for profile in [CpuProfile::LowLatency, CpuProfile::LowCpu] {
         for v in 0..=2 {
-            for (depth, threads) in [(8, 1), (12, 1), (8, 4), (12, 4)] {
+            for (depth, threads) in [
+                (8, 1),
+                (10, 1),
+                (12, 1),
+                (14, 1),
+                (8, 4),
+                (10, 4),
+                (12, 4),
+                (14, 4),
+            ] {
                 for rate in [
                     RateControl::PerPrecinct,
                     RateControl::PerPrecinctMovePadding,

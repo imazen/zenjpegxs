@@ -25,7 +25,7 @@ requires. Input currently consists of complete borrowed frame planes, matching
 the C SDK's picture submission model; incremental row submission is separate.
 
 `PacketFramer::new(max_packet_bytes)` splits arbitrarily chunked concatenated
-CBR codestreams into borrowed `PacketKind::Header` and `PacketKind::Slice`
+codestreams into borrowed `PacketKind::Header` and `PacketKind::Slice`
 units. The limit bounds a header/slice allocation, not the combined video size.
 `feed(input)` returns the exact number of bytes consumed and stops at a ready
 packet. Retain the unconsumed input, use `packet()` to read the unit, then call
@@ -33,6 +33,10 @@ packet. Retain the unconsumed input, use `packet()` to read the unit, then call
 `finish()` rejects a truncated header, slice or frame; call it after releasing
 the last ready packet. A malformed stream poisons this framer; construct a new
 one to restart at a known frame boundary.
+It also frames lossless streams and streams with unspecified Lcod, using the
+declared precinct structure and EOC. These units can be collected for the frame
+decoder when the C-compatible packet decoder rejects that coding mode. Marker
+bytes inside comments are payload, not frame boundaries.
 
 `PacketDecoder::new(header, config)` initializes from the header packet.
 Before each `decode_packet(packet, output)`, `rows()` gives four global row
@@ -41,23 +45,34 @@ widths, using U8 or U16 samples according to the decoded bit depth. The decoder
 writes into these strips directly; it does not require a full output image.
 The call returns true only after the final slice and EOC are validated.
 
+`rows_for_packets(n)` and `decode_packets(&packets, output)` handle consecutive
+slice batches bounded by the configured worker budget. A caller can decode the
+first slice immediately and use parallel batches afterward. Entropy jobs and
+disjoint row reconstruction use the retained pool; a short tail does not change
+its thread budget. Batch input and output are both borrowed only for that call.
+
 After completion or an error, `start_frame(header)` reuses storage for a frame
 with the same constant configuration. A configuration change returns
 `ConfigChange`. Any slice error poisons the current frame, including rows already
 delivered; consumers must mark that frame invalid. There is no promise that a
 late error can retract previously consumed rows.
 
-Line reconstruction retains coefficient storage for one slice and two previous
-precincts. Whole-frame colour-transform paths retain frame coefficients and
+Line reconstruction retains coefficient storage for the active slice batch and
+two previous precincts. Nominal Hsl cannot allocate more precincts than actually
+exist in the frame. Header storage and transform arenas are reused across frames.
+Whole-frame colour-transform paths retain frame coefficients and
 return empty row ranges until their final packet, then deliver the whole output.
-That mode distinction preserves the existing numerical paths. Decoder packet
-calls currently execute synchronously on the calling thread; the frame API's
-parallel schedule is separate. Lossless/variable-size packet framing is rejected,
+That mode distinction preserves the existing numerical paths. Single packet
+calls execute on the calling thread; batches use the configured workers.
+Lossless/variable-size packet decoding is rejected,
 matching the C SDK packet interface. Use the frame API for those streams.
 
 The current controls compare encoder bytes and each delivered decoder strip
 against the independent C oracle, including strided padding, changed/repeated
 frames and aborted encoder sessions. Concatenated framing controls cover
 one-byte and larger input chunks, held-output backpressure and every truncated
-prefix of a three-frame stream. These are bounded correctness controls, not
+prefix of a three-frame stream, plus lossless/unspecified-Lcod streams and
+marker-like comment contents. Strip controls include 8/10/12/14-bit samples,
+valid full/half/quarter proxies, both MSB modes, and one/four workers.
+These are bounded correctness controls, not
 proof of exhaustive malformed-stream behavior or end-to-end video deadlines.

@@ -71,6 +71,7 @@ impl PacketFramer {
     }
     fn take_to(&mut self, target: usize, input: &[u8], used: &mut usize) -> Result<bool> {
         if !self.header
+            && self.expected != 0
             && self
                 .frame_bytes
                 .checked_add(target)
@@ -115,17 +116,22 @@ impl PacketFramer {
                     return Ok(used);
                 }
                 if self.bytes[self.at..self.at + 2] == header::SLH.to_be_bytes() {
-                    let (constant, dynamic) = super::packet::parse(&self.bytes[..self.at])?;
-                    if dynamic.lcod == 0 || dynamic.fq == 0 {
-                        return Err(Error::BadParameter);
+                    let mut constant = header::HeaderConst::default();
+                    let mut dynamic = header::HeaderDynamic::default();
+                    let mut reader = BitReader::new(&self.bytes);
+                    header::get_header(&mut reader, &mut constant, &mut dynamic)?;
+                    if reader.offset as usize != self.at {
+                        return Err(Error::InvalidBitstream);
                     }
-                    self.decoder = Some(Decoder::from_header(
-                        constant,
-                        DecoderConfig {
-                            threads: 1,
-                            ..Default::default()
-                        },
-                    )?);
+                    if self.decoder.as_ref().is_none_or(|d| d.header != constant) {
+                        self.decoder = Some(Decoder::from_header(
+                            constant,
+                            DecoderConfig {
+                                threads: 1,
+                                ..Default::default()
+                            },
+                        )?);
+                    }
                     self.expected = dynamic.lcod as usize;
                     self.frame_bytes = self.at;
                     self.bytes.truncate(self.at);
@@ -180,7 +186,10 @@ impl PacketFramer {
                             return Err(Error::InvalidBitstream);
                         }
                     }
-                    if last && self.frame_bytes + self.bytes.len() != self.expected {
+                    if last
+                        && self.expected != 0
+                        && self.frame_bytes + self.bytes.len() != self.expected
+                    {
                         return Err(Error::InvalidBitstream);
                     }
                     self.ready = Some(PacketKind::Slice { last });
@@ -206,7 +215,13 @@ impl PacketFramer {
     pub fn advance(&mut self) -> Result<()> {
         let kind = self.ready.take().ok_or(Error::BadParameter)?;
         if matches!(kind, PacketKind::Slice { .. }) {
-            self.frame_bytes += self.bytes.len();
+            self.frame_bytes = match self.frame_bytes.checked_add(self.bytes.len()) {
+                Some(n) => n,
+                None => {
+                    self.failed = true;
+                    return Err(Error::InvalidBitstream);
+                }
+            };
         }
         self.bytes.clear();
         self.at = 0;
@@ -219,7 +234,7 @@ impl PacketFramer {
             }
             PacketKind::Slice { last: true } => {
                 self.header = true;
-                self.decoder = None;
+
                 self.slice = 0;
             }
             PacketKind::Slice { last: false } => {
