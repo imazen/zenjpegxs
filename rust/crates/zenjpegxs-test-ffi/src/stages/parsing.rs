@@ -1,6 +1,22 @@
 use crate::reader::BitReader;
 
 #[unsafe(no_mangle)]
+pub extern "C" fn xs_rust_safe_starts(size: u32) -> u32 {
+    crate::called();
+    assert!(size <= 100);
+    let bytes = [0; 100];
+    let mut reader = BitReader::new(&bytes[..size as usize]);
+    // Count successful uses of the exact bounded word view consumed by the
+    // shipping reader, rather than duplicating the C window-count formula.
+    (0..=size)
+        .filter(|&offset| {
+            reader.offset = offset;
+            reader.plane_word().is_some()
+        })
+        .count() as u32
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn xs_rust_unpack_planes(acc: u64, gtli: u8) -> u64 {
     crate::called();
     assert!(gtli <= 15);

@@ -27,6 +27,7 @@ static uint32_t rust_one_nibble(const uint8_t* mem,uint32_t nib) {
         ("unpack_data_test","unpack_sign",{"unpack_sign":"rust_sign"}),
         ("unpack_common","load_nibbles_matches_one_nibble",{
             "unpack_one_nibble":"rust_one_nibble","unpack_load_nibbles":"xs_rust_planes"}),
+        ("unpack_common","safe_byte_count",{"unpack_safe_byte_count":"xs_rust_safe_starts"}),
         ("bit_scan","svt_first_set_bit",{"svt_first_set_bit":"xs_rust_first_group"}),
         ("bit_scan","vlc_leading_run",{"vlc_leading_run":"xs_rust_leading_run"}),
         ("unpack_data_common","budget_precheck_does_not_wrap",{"unpack_data_avx2":"rust_unpack"}),

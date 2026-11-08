@@ -158,7 +158,7 @@ for cls,tier in [("rate_control_calc_vpred_cost_nosigf_","AVX2"),
                  ("rate_control_calc_vpred_cost_sigf_nosigf_","AVX512")]:
     CLASS_BINDINGS[("TestPack.cc",cls,tier)]="Rust"
 for n in ["unpack_sign","load_nibbles_matches_one_nibble","svt_first_set_bit",
-          "vlc_leading_run","budget_precheck_does_not_wrap","single_group_plane_read_is_bounded"]:
+          "vlc_leading_run","budget_precheck_does_not_wrap","single_group_plane_read_is_bounded","safe_byte_count"]:
     BINDINGS["TestUnPack.cc"][n]="Rust_"+n
 BINDINGS["TestUnPack.cc"]["unpack_data_common"]="Rust"
 BINDINGS["TestPackUnpackHelpers_avx512.cc"]={n:"Rust_"+n for n in [

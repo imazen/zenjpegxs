@@ -21,6 +21,8 @@ uint8_t xs_rust_encoder_packet(const void*,size_t,size_t*,size_t*);
 int32_t xs_rust_sign(const uint8_t*,uint32_t,uint32_t*,uint32_t*,uint16_t*,uint32_t,uint8_t,int32_t*);
 uint64_t xs_rust_planes(const uint8_t*,uint32_t,uint32_t);
 uint32_t xs_rust_first_group(uint64_t);
+/* size<=100: count bounded word views in the real Rust reader. */
+uint32_t xs_rust_safe_starts(uint32_t);
 int8_t xs_rust_leading_run(uint32_t);
 uint64_t xs_rust_pack_word(const uint16_t*,uint8_t,uint8_t);
 uint64_t xs_rust_pack_nonempty(const uint8_t*,uint32_t,uint8_t);

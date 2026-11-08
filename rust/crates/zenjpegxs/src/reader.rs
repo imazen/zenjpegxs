@@ -126,6 +126,11 @@ impl<'a> BitReader<'a> {
         }
     }
 
+    #[inline]
+    pub(crate) fn plane_word(&self) -> Option<&[u8; 8]> {
+        self.mem.get(self.offset as usize..)?.first_chunk::<8>()
+    }
+
     /// Read 1–15 nibble-aligned bitplanes with a single word load. The short
     /// window path preserves the reader's existing zero padding at EOF.
     #[inline]
@@ -133,7 +138,7 @@ impl<'a> BitReader<'a> {
         debug_assert!((4..=60).contains(&bits) && bits.is_multiple_of(4));
         debug_assert!(self.bits_used == 0 || self.bits_used == 4);
         let at = self.offset as usize;
-        let word = if let Some(bytes) = self.mem.get(at..).and_then(|s| s.first_chunk::<8>()) {
+        let word = if let Some(bytes) = self.plane_word() {
             u64::from_be_bytes(*bytes)
         } else {
             u64::from_be_bytes(core::array::from_fn(|i| self.at(at.saturating_add(i))))
