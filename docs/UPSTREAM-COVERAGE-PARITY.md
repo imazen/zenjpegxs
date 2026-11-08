@@ -25,7 +25,7 @@ This ledger accounts for fixture/assertion parity, not Rust line coverage.
 | Legacy 2D DWT/IDWT and independent C reference comparisons | 848/848 ARM cases pass across all 9 dispatch permutations |
 | All packing, VLC/GCLI, sign and conversion assertions | Partial/missing Rust bindings |
 | Topology, proxy, profile/level, validation and header assertions | Topology/proxy tables and profile/level codec assertions pass; validation/header coverage partial |
-| Encoder/decoder integration, lossless, MSB, alpha and packets | 18 lossless cases pass through real Rust sessions; MSB/alpha/packets incomplete |
+| Encoder/decoder integration, lossless, MSB, alpha and packets | Lossless, MSB and alpha assertions pass through real Rust sessions; packets incomplete |
 | C transport, logging, application-only assertions | Unclassified; no silent exclusion |
 | Disabled timing/printing tests and existing skips | Unclassified; preserve existing contracts |
 | Upstream test-update detection and sync procedure | Source lock detects drift in all 72 upstream test files; sync documentation in progress |
@@ -74,9 +74,17 @@ direction. The original C lossless allocation bounds and header probes remain
 independent controls. The test-only blocking transport does not implement or
 claim Rust asynchronous queues, OS waits, callbacks or backpressure.
 
-Against the original x86 registry, the current audited bindings map **12129 of
+The [alpha, format and VLC evidence](../benchmarks/upstream_alpha_format_vlc_2026-11-08.json)
+adds 53 alpha/alignment/colour cases, two packed-row conversion cases and 16
+VLC/bit-reader cases, each across nine dispatch permutations. The upstream
+corruption assertion found a retained-GCLI-row mismatch on error; Rust now
+finishes that row before rejecting without committing the cursor/budget. All
+18 product unit tests pass after the correction. The two invalid geometries
+skipped by the original alpha fixture additionally check real Rust rejection.
+
+Against the original x86 registry, the current audited bindings map **12201 of
 12385 registered C cases** to passing ARM Rust counterparts with matching
-parameter values and dispatch receipts. **256 cases remain unmapped**, including
+parameter values and dispatch receipts. **184 cases remain unmapped**, including
 43 disabled diagnostics; this is not complete coverage. These are fixture/assertion
 bindings across architectures, not native x86 execution evidence. The strict
 `just upstream-parity` command must remain failing until every required

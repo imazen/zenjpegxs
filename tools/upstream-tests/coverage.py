@@ -106,6 +106,27 @@ BINDINGS["TestProfileLevel.cc"] = {n:"Rust_"+n for n in ["Yuv420","Yuv422LowBitD
     "AutoDerivedYuv444_12bitMatchesDerivationFunction","ProfileOverrideIsUsedVerbatim","LevelOverrideIsUsedVerbatim",
     "LevelOverrideCanExplicitlyForceUnrestricted"]}
 BINDINGS["TestProfileLevel.cc"]["DecodesSuccessfully"] = "Rust"
+BINDINGS["TestFourComponentAlpha.cc"] = {n:"Rust_"+n for n in [
+    "Yuv422AlphaOddWidthRejected","Yuv444EvenOrOddWidthAccepted","Yuv444FourComponents",
+    "Yuv422Alpha","UnrecognizedSamplingShapeIsInvalid","EncodesSuccessfully",
+    "DecodesSuccessfullyAndReportsCorrectFormat","MutatedCompsNumRejected"]}
+BINDINGS["TestMsbAligned.cc"] = {n:"Rust_"+n for n in ["EncodeMsbDecodeMsbRoundTrip",
+    "MsbAndLsbInputProduceIdenticalBitstream","DefaultIsZeroAndUnchanged","RejectsInvalidValues"]}
+BINDINGS["TestColorTransform.cc"] = {n:"Rust_"+n for n in [
+    "MultipleFramesWithDifferentContentEachDecodePlausibly",
+    "PlanarRgbWithoutTransformIsIdenticalToPlanarYuv444","DecoderReportsRgbOnlyForCpih1",
+    "GetSingleFrameSizeReportsSameFormatAsDecoderInit","RgbFormatMapping",
+    "EncodeDecodeSignalsCpihAndIsVisuallyPlausible"]}
+BINDINGS["TestFormatConvert.cc"] = {"AVX2":"Rust","AVX512":"Rust"}
+BINDINGS["TestVariableLengthCoding.cc"] = {"VariableLenghtCoding":["RustEncode","RustDecode"]}
+for family in ["unpack_pred_zero_gclis_no_significance","unpack_pred_zero_gclis_significance",
+               "unpack_verical_pred_gclis_no_significance","unpack_verical_pred_gclis_significance"]:
+    for suffix in ["compare_old","invalid_Read_FF","11_short_bitstream_error"]:
+        name=family+"_"+suffix
+        BINDINGS["TestVariableLengthCoding.cc"][name]="Rust_"+name
+BINDINGS["TestVariableLengthCoding.cc"]["unpack_pred_zero_gclis_no_significance_run_vs_c"] = \
+    "Rust_unpack_pred_zero_gclis_no_significance_run_vs_c"
+BINDINGS["TestBitstreamReadWrite.cc"]["read_to_first_negative_bit"] = "Rust_read_to_first_negative_bit"
 
 
 def properties(case):
