@@ -59,6 +59,12 @@ memcheck-pool-control output pools="256":
     cd rust && TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo build --release -p zenjpegxs --example runtime_pool_control
     TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- valgrind --error-exitcode=99 --leak-check=full --show-leak-kinds=all --errors-for-leak-kinds=definite,indirect '--log-file={{output}}-memcheck.log' rust/target/release/examples/runtime_pool_control '{{pools}}' 2>&1 | tee '{{output}}.log'
 
+memcheck-dispatch-control library output repetitions="4096":
+    test ! -e '{{output}}'
+    mkdir -p '{{output}}'
+    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- c++ -O2 -std=c++17 tools/upstream-tests/dispatch-control.cc '{{library}}' -ldl -lpthread -lm -o '{{output}}/control' 2>&1 | tee '{{output}}/build.log'
+    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- valgrind --error-exitcode=99 --leak-check=full --show-leak-kinds=all --errors-for-leak-kinds=definite,indirect '--log-file={{output}}/memcheck.log' '{{output}}/control' '{{repetitions}}' 2>&1 | tee '{{output}}/run.log'
+
 oracle:
     df -h /home
     free -h
