@@ -33,6 +33,11 @@ upstream-rust-checked output features="" filter="*Rust*":
 upstream-rust-apps output features="" filter="*Rust*":
     TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/run-upstream-tests.py '{{output}}' --features '{{features}}' --filter '{{filter}}' --apps 2>&1 | tee '{{output}}.log'
 
+upstream-fuzz-replay binary output input="--self-test":
+    test ! -e '{{output}}'
+    mkdir -p '{{output}}'
+    TMPDIR="$HOME/tmp" XS_RUST_RECEIPT='{{output}}/receipt.json' flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- '{{binary}}' '{{input}}' 2>&1 | tee '{{output}}/replay.log'
+
 # Strict acceptance gate; unknown cases, missing receipts and skips fail closed.
 upstream-parity output features="":
     TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/run-upstream-tests.py '{{output}}' --features '{{features}}' --require-parity 2>&1 | tee '{{output}}.log'

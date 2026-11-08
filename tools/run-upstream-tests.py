@@ -89,7 +89,8 @@ def main():
          "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", f"-DXS_REFERENCE={reference}",
          f"-DXS_RUST_LIBRARY={saved_library}",f"-DXS_RUST_APPS={'ON' if args.apps else 'OFF'}"], "configure")
     targets=["SvtJpegxsUnitTests"]+(["SvtJpegxsEncApp","SvtJpegxsDecApp",
-        "SvtJpegxsEncAppCControl","SvtJpegxsDecAppCControl"] if args.apps else [])
+        "SvtJpegxsEncAppCControl","SvtJpegxsDecAppCControl",
+        "SvtJpegxsRustEncoderFuzzReplay","SvtJpegxsRustDecoderFuzzReplay"] if args.apps else [])
     run(["cmake", "--build", str(output / "build"), "--target", *targets,"--parallel", str(args.jobs)], "cxx-build")
     matches = list((output / "build").rglob("SvtJpegxsUnitTests"))
     binaries = [p for p in matches if p.is_file() and os.access(p, os.X_OK)]
