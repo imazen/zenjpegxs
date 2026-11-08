@@ -503,7 +503,8 @@ pub unsafe extern "C" fn xs_rust_scale_out16_msb(
 
 /// # Safety
 /// C reader fields describe a valid input allocation. All other buffers are
-/// disjoint; dst has n elements, gcli ceil(n/4), and scalar pointers one each.
+/// disjoint; dst has n writable (possibly uninitialized) elements, gcli
+/// ceil(n/4) initialized elements, and initialized scalar pointers one each.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn xs_rust_unpack(
     mem: *const u8,
@@ -526,14 +527,19 @@ pub unsafe extern "C" fn xs_rust_unpack(
             offset: *offset,
             bits_used: *bits,
         };
+        let mut coefficients = unpack::zeros::<u16>(n as usize).expect("fixture allocation");
         let result = unpack::unpack_data(
             &mut r,
-            output(dst, n as usize),
+            &mut coefficients,
             input(gcli, n.div_ceil(4) as usize),
             gtli,
             signs != 0,
             &mut *budget,
         );
+        if n != 0 {
+            assert!(!dst.is_null());
+            core::ptr::copy_nonoverlapping(coefficients.as_ptr(), dst, n as usize);
+        }
         *offset = r.offset;
         *bits = r.bits_used;
         match result {

@@ -8,5 +8,6 @@ mod format;
 mod forward;
 mod inverse;
 mod legacy;
+mod parsing;
 mod topology;
 mod vlc;

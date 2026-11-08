@@ -376,6 +376,25 @@ pub(crate) fn unpack_data(
     )
 }
 
+pub(crate) fn unpack_sign(
+    r: &mut BitReader<'_>,
+    dst: &mut [u16],
+    leftover: u8,
+    left: &mut i32,
+) -> Result<()> {
+    for v in dst.iter_mut() {
+        if *v != 0 {
+            spend(left, 1)?;
+            *v |= (r.bit() as u16) << 15;
+        }
+    }
+    if !dst.len().is_multiple_of(4) {
+        spend(left, leftover as u32)?;
+        r.skip_bits(leftover as u32);
+    }
+    Ok(())
+}
+
 fn read_gcli(
     r: &mut BitReader<'_>,
     band: &mut BandData<'_>,
@@ -676,16 +695,12 @@ pub(crate) fn unpack_precinct(
                 let bi = info.b_info[c][b];
                 let band = p.data_mut(c, b, coefficients, pi)?;
                 let off = y * pi.components[c].bands[b].width as usize;
-                for v in &mut band.coeff[off..off + bi.width as usize] {
-                    if *v != 0 {
-                        spend(&mut left, 1)?;
-                        *v |= (r.bit() as u16) << 15;
-                    }
-                }
-                if !bi.width.is_multiple_of(4) {
-                    spend(&mut left, band.leftover[y] as u32)?;
-                    r.skip_bits(band.leftover[y] as u32);
-                }
+                unpack_sign(
+                    r,
+                    &mut band.coeff[off..off + bi.width as usize],
+                    band.leftover[y],
+                    &mut left,
+                )?;
             }
             finish_subpacket(r, start, sign_len, &mut left)?;
         }
