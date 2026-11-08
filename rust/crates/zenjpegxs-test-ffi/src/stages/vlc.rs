@@ -7,17 +7,17 @@ pub extern "C" fn xs_rust_vlc_bits(delta: i32, prediction: i32, gtli: i32) -> u8
 }
 
 /// # Safety
-/// Initialized disjoint writer allocation and cursor scalars. count <=31.
+/// Initialized disjoint writer allocation and cursor scalars. The diagnostic
+/// print grid includes lengths above the codec's legal 0..=31 range.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn xs_rust_vlc_write(
     mem: *mut u8,
     size: u32,
     offset: *mut u32,
     used: *mut u32,
-    count: u8,
+    mut count: u8,
 ) {
     crate::called();
-    assert!(count <= 31);
     // SAFETY: caller supplies initialized output and exclusive cursor storage.
     unsafe {
         let mut writer = BitWriter {
@@ -26,6 +26,12 @@ pub unsafe extern "C" fn xs_rust_vlc_write(
             bits_used: *used,
         };
         let mut run = writer.run_writer();
+        // Keep each real writer operation within its 32-bit contract. This
+        // defines long diagnostic codes without C's oversized integer shifts.
+        while count > 31 {
+            run.put(u64::from(u32::MAX), 32);
+            count -= 32;
+        }
         run.unary(count);
         run.finish();
         *offset = writer.offset;

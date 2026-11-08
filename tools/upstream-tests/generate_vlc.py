@@ -15,6 +15,9 @@ def generate(reference,output):
     text.append(clone(source,"VLC","VariableLenghtCoding","RustDecode",{
         "vlc_decoder_old":"rust_vlc_decode","vlc_decoder_vertical_old":"rust_vlc_decode",
         "vlc_decoder_pred_zero_old":"rust_vlc_zero_decode"}))
+    text.append(clone(source,"VLC","DISABLED_VariableLenghtCodingPrintMatrix","RustPrintMatrix",{
+        "vlc_encode":"rust_vlc_encode","vlc_encode_get_bits":"xs_rust_vlc_bits",
+        "vlc_encode_pack_bits":"rust_vlc_pack","vlc_encode_simple":"rust_vlc_simple"}))
     bindings={"unpack_pred_zero_gclis_no_significance":"rust_gcli_zero",
         "unpack_pred_zero_gclis_significance":"rust_gcli_zero_sig",
         "unpack_verical_pred_gclis_no_significance":"rust_gcli_vertical",
