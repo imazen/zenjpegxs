@@ -11,8 +11,10 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
+import tarfile
 import xml.etree.ElementTree as ET
 
 
@@ -72,9 +74,19 @@ def main():
         if hashlib.sha256((root / name).read_bytes()).hexdigest() != expected:
             fail(f"Source changed during Rust build: {name}")
     library = root / "rust/target/release/libzenjpegxs_test_ffi.a"
+    # Keep the exact library/source identity even when a later run rebuilds the
+    # shared Cargo target directory. Failed C++/test runs retain these too.
+    saved_library=output/"rust-library.a"
+    shutil.copy2(library,saved_library)
+    library_hash=hashlib.sha256(saved_library.read_bytes()).hexdigest()
+    if hashlib.sha256(library.read_bytes()).hexdigest()!=library_hash:
+        fail("Rust library changed while preserving its snapshot")
+    with tarfile.open(output/"source-snapshot.tar.gz","x:gz") as snapshot:
+        for name in sorted(manifest):
+            snapshot.add(root/name,arcname=name,recursive=False)
     run(["cmake", "-S", str(root / "tools/upstream-tests"), "-B", str(output / "build"),
          "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", f"-DXS_REFERENCE={reference}",
-         f"-DXS_RUST_LIBRARY={library}"], "configure")
+         f"-DXS_RUST_LIBRARY={saved_library}"], "configure")
     run(["cmake", "--build", str(output / "build"), "--target", "SvtJpegxsUnitTests", "--parallel", str(args.jobs)], "cxx-build")
     matches = list((output / "build").rglob("SvtJpegxsUnitTests"))
     binaries = [p for p in matches if p.is_file() and os.access(p, os.X_OK)]
@@ -82,7 +94,7 @@ def main():
         fail(f"Expected one test binary, found {binaries}")
     binary = binaries[0]
     meta.update(stage="test", binary=str(binary), binary_sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),
-                library_sha256=hashlib.sha256(library.read_bytes()).hexdigest())
+                library_sha256=library_hash)
     run([str(binary), f"--xs_inventory={output / 'inventory.xml'}"], "inventory")
     run([str(binary), f"--gtest_filter={args.filter}", f"--gtest_output=xml:{output / 'results.xml'}"], "tests")
     suites = ET.parse(output / "results.xml").getroot()
@@ -115,6 +127,9 @@ def main():
         if any(receipt(c) != "mapped" for c in checked):
             fail("Memcheck has missing Rust execution receipts")
         meta["memcheck_rust_executed"] = len(checked)
+    for name,expected in manifest.items():
+        if hashlib.sha256((root/name).read_bytes()).hexdigest()!=expected:
+            fail(f"Source changed during C++ build/tests: {name}")
     meta.update(stage="complete", total_cases=len(cases),
                 executed_cases=sum(c.get("status") == "run" and c.find("skipped") is None for c in cases),
                 skipped_cases=sum(c.find("skipped") is not None for c in cases),
