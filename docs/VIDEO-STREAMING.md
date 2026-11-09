@@ -8,7 +8,36 @@ The private upstream adapter invokes incremental reconstruction directly;
 definite/indirect leaks. These focused results do not refresh the older full
 upstream ledger or prove every malformed-stream path.
 
-## Incremental latency pilot
+## Sustained changing-video control
+
+The [2026-11-09 receipt](../benchmarks/streaming_sequence_2026-11-09.json)
+retains all nine balanced burst/paced runs on four physical Ryzen 9 5900XT
+cores. Source is the first 60 native 1920×1080 8-bit YUV422 frames from the
+public [touchdown clip](https://media.xiph.org/video/derf/y4m/touchdown_pass_1080p.y4m),
+with frozen input and binary hashes, 4bpp, 16-row slices and two-packet decoder
+batches. Source timing is 30000/1001 fps; the paced experiment replays at 60 Hz.
+Complete source planes and independent scalar-C pixels are prepared before
+timing. Every emitted byte and completed pixel is checked.
+
+Each paced arm has 1,200 frames per launch, three launches, with C/Rust order
+alternated. Rust final-row medians are 8.846/8.794/8.756 ms; C controls are
+6.424/6.165/6.128 ms. Across 3,600 paced frames, Rust misses three deadlines
+and C misses zero. Arrival lateness contributes to the deadline test; queued
+work is retained rather than dropped. Rust's combined first-row median is
+0.4117825 ms. The C API exposes frame completion, so there is no measured
+C first-row comparison. Earlier short zero-miss controls do not establish
+sustained deadline parity.
+
+This is a persistent encode-to-decode packet pipeline, not capture-to-display
+latency or a framework/transport measurement. Both endpoints share a four-worker
+pool; five reusable transport buffers allow one frame in flight. The resource
+receipt includes preloaded inputs and goldens, not isolated codec working memory:
+
+```text
+run-heavy: done rc=0 199s | peak-RSS 0.56GiB | min-avail 48147MiB | peak-load 2.95
+```
+
+## Earlier incremental latency pilot
 
 A 30-round interleaved C/Rust pilot uses the same 1920×1080 RGB8 input 8201,
 4 bpp, LowLatency/RCT, H5/V2 and 16-row slices on Ryzen 9 5900XT. Both codecs

@@ -4,8 +4,9 @@ A safe Rust translation of [SVT-JPEG-XS](https://github.com/OpenVisualCloud/SVT-
 `01bc7cc7123d2e4a3e330632fabec873f3cee62b` (0.10.0).
 
 This is an unpublished port in progress. External SDK integration-fixture coverage and Windows/macOS
-execution remain incomplete. The API processes complete frames; incremental video reconstruction is
-still missing. See [PORTING.md](PORTING.md) for the translation map and verification history.
+execution remain incomplete. The draft packet API supports incremental reconstruction;
+encoder input still requires complete frame planes. See [PORTING.md](PORTING.md)
+for the translation map and verification history.
 
 The product crate forbids unsafe code and uses archmage/magetypes 0.9.31-beta.2 with attune dispatch.
 The separate `zenjpegxs-cref` crate is reserved for the test-only C oracle.
@@ -74,8 +75,14 @@ format/depth configurations through the original FFmpeg 8.1 frontend with C and
 Rust backends, checking encoded bytes, decoded pixels and MP4/Matroska/MPEG-TS
 interoperability. These correctness results do not establish framework latency;
 GStreamer also passes its nine advertised progressive YUV format/depth controls.
-Interlaced/callback transport, MTL and immediate native fragment release remain
-in progress.
+GStreamer interlaced controls, MTL progressive UDP loopback and immediate native
+MP4/Matroska frame publication also pass their documented correctness gates.
+Transport stalls and framework latency remain unqualified.
+
+The [weakness and interoperability audit](docs/INTEROPERABILITY.md) records the
+measured gaps against SVT, broader format limits, and actual tests against
+oxideav-jpegxs 0.0.9 and ticoraw 0.2.0. Default-stream interoperability with
+those crates is not established; declaration and pixel disagreements remain.
 
 ## Licence
 

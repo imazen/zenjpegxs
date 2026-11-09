@@ -58,7 +58,7 @@ This ledger accounts for fixture/assertion parity, not Rust line coverage.
 | Legacy 2D DWT/IDWT and independent C reference comparisons | 848/848 ARM cases pass across all 9 dispatch permutations |
 | Packing, VLC/GCLI, sign and conversion assertions | Passing bindings, including the actual Rust writer's sign nibble and reader's bounded word guard; C register representation remains an explicit control |
 | Topology, proxy, profile/level, validation and header assertions | Topology/proxy tables and profile/level codec assertions pass; validation/header coverage partial |
-| Encoder/decoder integration, lossless, MSB, alpha and packets | Passing bindings through real Rust sessions; private packet input uses complete-frame reassembly |
+| Encoder/decoder integration, lossless, MSB, alpha and packets | Passing bindings through real Rust sessions; the packet adapter uses product incremental slice reconstruction, with its focused gate reported separately |
 | C transport, logging, application-only assertions | 53 individually approved mandatory C controls, separately reported; new or changed cases fail closed |
 | Disabled timing/printing tests and existing skips | All 43 disabled cases have passing native x86 Rust bindings: 38 repeated IDWT pixel assertions, four dequantization diagnostics and one VLC print matrix; original repetition counts preserved |
 | Upstream test-update detection and sync procedure | Locks cover 72 test files and 26 build/workflow files; all 686 reference blobs verified offline before/after execution; immutable candidate review documented |

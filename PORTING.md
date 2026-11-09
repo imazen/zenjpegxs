@@ -34,9 +34,11 @@ precinct prediction metadata retains separate reusable storage. Reconstruction d
 accounting for the IDWT delay of one row at V1 and three at V2. RCT components stay coupled within each
 job; independent components reconstruct in separate jobs.
 Whole-frame colour transforms retain their serial path. WASI and no_std use one worker.
-The public API still requires complete input/output frames. Its internal slice
-workers do not expose incremental row delivery. See the [video streaming
-assessment](docs/VIDEO-STREAMING.md) for current barriers and measured frame-call times.
+The draft packet API releases compressed slices and reconstructs caller-owned
+strided row strips before frame completion. Encoder input still requires complete
+borrowed frame planes. Whole-frame colour-transform paths release their rows on
+the final packet. See the [video streaming assessment](docs/VIDEO-STREAMING.md)
+for the measured pipeline gap and remaining capture/framework qualification.
 The oracle is CMake Release/NDEBUG with JPEGXS_LTO=OFF. All 686 reference blobs match the pinned Git tree.
 No threshold or established expectation may be loosened.
 

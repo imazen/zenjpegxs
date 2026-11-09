@@ -13,6 +13,15 @@ Do not weaken an existing gate to make the port pass. Enumerate missing coverage
 
 ## Known Bugs / incomplete translation
 
+Independent interoperability (2026-11-09): published oxideav-jpegxs 0.0.9 rejects
+all 133 default streams from our/SVT encoders in the measured matrix at
+declaration validation. Declaration-only copies yield 87 exact decodes and 46
+lossless pixel disagreements. Both our/SVT decoders reject all 213 published
+peer streams (Br=8 versus our Br=4 restriction). Private diagnostics remain
+separate. Nikon HE/HE* vendor streams are unsupported; ticoraw 0.2.0 passes all
+13 public frozen CFA controls while our/SVT/OxideAV reject their strips.
+See docs/INTEROPERABILITY.md and the pinned standalone test workspace.
+
 The original OOMify suite exposed infallible encoder weight-table, header and
 slice-size allocations, plus allocation handling in the private C adapter.
 Product construction now returns OutOfMemory at those sites; the adapter

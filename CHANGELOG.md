@@ -8,6 +8,8 @@
 
 ### Added
 
+- Standalone pinned oxideav-jpegxs/ticoraw interoperability assessment, public camera hash controls, and separately labelled declaration/encoder diagnostics (72e83fd6, 49e76499).
+
 - Native container interoperability tool using zencodec-media, zenmp4 and zenwebm, plus JPEG XS MPEG-TS muxing (09ae212c).
 - Private bounded frame worker ABI for framework interoperability controls (e49535c2).
 
