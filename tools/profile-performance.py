@@ -13,6 +13,7 @@ p.add_argument('--bpp', type=int, default=4)
 p.add_argument('--profile', type=int, choices=[0, 1], default=0)
 p.add_argument('--threads', type=int, choices=[1, 4], default=1)
 p.add_argument('--frames', type=int, default=300)
+p.add_argument('--cpus', help='Explicit CPU affinity for the workload')
 p.add_argument('--tag', required=True)
 p.add_argument('--coz')
 p.add_argument('--stream', type=pathlib.Path, help='Explicit previously parity-gated stream')
@@ -30,7 +31,7 @@ fixture = a.output / 'fixtures' / f"{row['id']}-{row['width']}x{row['height']}-b
 fixture.parent.mkdir(parents=True, exist_ok=True)
 d = a.output / f'{case}-{a.arm}-{a.tool}-{a.tag}'
 d.mkdir()
-args = [str(a.binary.resolve()), str(a.baseline / 'inputs' / row['path']), row['width'], row['height'], str(a.bpp), str(a.profile), str(a.threads), '2' if a.threads == 1 else '2,3,4,5', str(d / 'result.json'), str(a.stream.resolve() if a.stream else a.baseline / 'full-v5' / case / 'stream.jxs')]
+args = [str(a.binary.resolve()), str(a.baseline / 'inputs' / row['path']), row['width'], row['height'], str(a.bpp), str(a.profile), str(a.threads), a.cpus or ('2' if a.threads == 1 else '2,3,4,5'), str(d / 'result.json'), str(a.stream.resolve() if a.stream else a.baseline / 'full-v5' / case / 'stream.jxs')]
 env = os.environ.copy()
 if a.uniform:
     env['XS_BENCH_UNIFORM'] = '1'
@@ -67,7 +68,7 @@ if a.tool in ['stat', 'cpu', 'memory']:
     elif a.tool == 'cpu':
         command = sudo + ['perf', 'record', *options, '-F', '997', '-e', 'cycles:u', '--call-graph', 'dwarf,16384', '-o', str(d / 'perf.data'), '--', *args]
     else:
-        command = sudo + ['perf', 'mem', 'record', '-a', '-C', '2' if a.threads == 1 else '2-5', '-c', '100000', *options, '-o', str(d / 'perf.data'), '--', *args]
+        command = sudo + ['perf', 'mem', 'record', '-a', '-C', a.cpus or ('2' if a.threads == 1 else '2-5'), '-c', '100000', *options, '-o', str(d / 'perf.data'), '--', *args]
 elif a.tool == 'heap':
     command = ['heaptrack', '-o', str(d / 'heaptrack.zst'), *args]
 elif a.tool == 'coz':

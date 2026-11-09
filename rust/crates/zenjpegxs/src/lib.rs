@@ -25,6 +25,7 @@ mod quant;
 mod rc;
 mod reader;
 mod types;
+mod unary;
 mod unpack;
 mod weights;
 mod writer;

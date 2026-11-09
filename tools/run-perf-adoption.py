@@ -21,6 +21,9 @@ def main():
     p.add_argument("--cpuset", action="store_true", help="Enforce a per-cell systemd CPU scope on hybrid CPUs")
     p.add_argument("--quantizer", choices=["uniform", "deadzone", "lossless"], default="uniform")
     p.add_argument("--baseline-commit", default="66127e152257")
+    p.add_argument("--one-cpu", default="2")
+    p.add_argument("--four-cpus", default="2,3,4,5")
+    p.add_argument("--memory", default="12G")
     a = p.parse_args()
     a.output.mkdir(parents=True, exist_ok=False)
     meta = dict(stage='prepare', pid=os.getpid(), baseline_product_commit=a.baseline_commit, quantizer=a.quantizer,
@@ -39,7 +42,7 @@ def main():
                 source = a.inputs / f'{input_id}-{w}x{h}.rgb'
                 assert source.stat().st_size == w * h * 3
                 for threads in [1, 4]:
-                    cpus = '2' if threads == 1 else '2,3,4,5'
+                    cpus = a.one_cpu if threads == 1 else a.four_cpus
                     order = ['before', 'after'] if pair == 0 else ['after', 'before']
                     for arm in order:
                         name = f'p{pair}-{input_id}-t{threads}-{arm}'
@@ -62,7 +65,7 @@ def main():
                             # manager has no delegated cpuset controller. Keep a
                             # hard memory cap here and run the workload as caller.
                             command = ['sudo', '-n', preserve, 'systemd-run', '--scope', '--quiet',
-                                       '-p', 'AllowedCPUs='+cpus, '-p', 'MemoryMax=12G',
+                                       '-p', 'AllowedCPUs='+cpus, '-p', 'MemoryMax='+a.memory,
                                        '-p', 'MemorySwapMax=0', '--', 'sudo', '-n',
                                        '-u', getpass.getuser(), preserve, '--', *command]
                         meta.update(stage=name, command=command)
