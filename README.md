@@ -69,6 +69,12 @@ pilot does not establish changing-video deadlines or framework latency.
 The [streaming assessment](docs/VIDEO-STREAMING.md) separates current results,
 API review, earlier frame measurements and remaining integration work.
 
+The [container/framework controls](docs/FRAMEWORK-INTEGRATION.md) pass 22/22
+format/depth configurations through the original FFmpeg 8.1 frontend with C and
+Rust backends, checking encoded bytes, decoded pixels and MP4/Matroska/MPEG-TS
+interoperability. These correctness results do not establish framework latency;
+GStreamer, MTL and immediate native fragment release remain in progress.
+
 ## Licence
 
 Code is available under AGPL-3.0-only or an Imazen commercial licence. Translated upstream code retains

@@ -1,0 +1,103 @@
+{
+  "scope": "Additional generated-fixture interoperability controls; not the upstream sample-pack suite or a latency result",
+  "date": "2026-11-09",
+  "stage": "complete",
+  "completed_cases": [
+    "rgb-8",
+    "rgb-10",
+    "rgb-12",
+    "rgb-14",
+    "420-8",
+    "420-10",
+    "420-12",
+    "420-14",
+    "422-8",
+    "422-10",
+    "422-12",
+    "422-14",
+    "444-8",
+    "444-10",
+    "444-12",
+    "444-14",
+    "444a-8",
+    "444a-10",
+    "444a-12",
+    "422a-8",
+    "422a-10",
+    "422a-12"
+  ],
+  "selected_cases": [
+    "420-10",
+    "420-12",
+    "420-14",
+    "420-8",
+    "422-10",
+    "422-12",
+    "422-14",
+    "422-8",
+    "422a-10",
+    "422a-12",
+    "422a-8",
+    "444-10",
+    "444-12",
+    "444-14",
+    "444-8",
+    "444a-10",
+    "444a-12",
+    "444a-8",
+    "rgb-10",
+    "rgb-12",
+    "rgb-14",
+    "rgb-8"
+  ],
+  "frames_per_case": 4,
+  "dimensions": [
+    64,
+    48
+  ],
+  "threads": 4,
+  "containers": [
+    "fragmented MP4",
+    "Matroska VFW jxsm",
+    "MPEG-TS JPEG XS"
+  ],
+  "checks": [
+    "FFmpeg C/Rust encoded bytes match native Rust codestreams",
+    "FFmpeg C/Rust decoded pixels match native Rust controls",
+    "Native containers decode through C and Rust FFmpeg backends",
+    "C ffprobe codec, dimensions, pixel format and four packet assertions",
+    "FFmpeg MP4/Matroska demux through native Rust preserves every byte",
+    "FFmpeg-produced containers decode through Rust frame ABI"
+  ],
+  "rust_process_receipts": 176,
+  "rust_frame_calls": {
+    "encode_frames": 88,
+    "decode_frames": 770,
+    "packet_slices": 0
+  },
+  "binaries_sha256": {
+    "ffmpeg": "f07c31401b649505d8bae0f549d1c4302c73a508a59082649900398a975936ef",
+    "ffprobe": "f805579a2d6934b023228af69e2e2d0dfe600bfc991e19deb3c4c668b2e50dd2",
+    "libzenjpegxs-framework.so": "8e8f17c6c3e716fbc64da83c365ec3efb29db29fea5c35751ae671abbffc3465",
+    "zenjpegxs-media-gate": "be6e8fb8747215cdbfad9850f6a174c020141728ca0703b9cd8c44cfc676896a"
+  },
+  "proof_sha256": {
+    "progress.json": "371866b45365af9f2374b216e5dccef000ddad6a29f75ce94c104ba52a594296",
+    "framework-test-03-source.tar.gz": "62aedcdaf98fc4cb6734be28c88b79729c8505b398e25dc7a2823e9054888938"
+  },
+  "source_files_sha256": {
+    "tools/media-gate/src/fixture.rs": "bc0fbf06351b13bc97583fb6627c3f9cca4eb84480f10abcfdcfe2cc5b49029a",
+    "tools/media-gate/src/main.rs": "d9fa630990ab06cdbcc447dd5f9042b6319980d37e2f4e76b8044d9d956769ed",
+    "tools/media-gate/src/ts.rs": "fd9e766622cf98c03a530617eaa2d516746056dd7b35ffa94fd5ce2e3f6a09fd",
+    "tools/framework-ffi/CMakeLists.txt": "33bd7a87d4aa1b46198e08d313e61426954ed7ec9b85d76c149631fec2a22193",
+    "tools/framework-ffi/bridge.cc": "05bcce7f163dc3337107a670024301b773aca3ee770dcba215042525d293ddf2",
+    "tools/framework-ffi/generate-transport.py": "c97eea0a66e9d96a41409adecd9ec0c0cf90a65439b0c1a782dbd5e27d3da8ee",
+    "tools/media-gate/Cargo.toml": "cf3dbeaa71af3109f8d735a343323a76c9154fec6ae901d1cf39263864016013",
+    "tools/media-gate/Cargo.lock": "9fabf731127ada63db94ebe7c0972c74412629644755a4fac6c51bdd83cd92da",
+    "tools/test-framework-oracle.py": "93febcba9aab4be17bd3abbecf6b675258c11e1ab504c7b796fcd6cccd158dbc",
+    "tools/build-framework-oracle.py": "0b7cf359dd050d289d16f39de848c41fe3491f78288f24ded73a7df227f4d1a5",
+    "tools/upstream-tests/blocking-api.h": "a01a15c4b4c31d295a507e1833021a7e9cf2c62a9de07c405a958ef6e542edb2",
+    "tools/upstream-tests/rust-kernels.h": "a89fca4e1243174ecfbee625e85205d8577cd07b5f079b56179aa91964207b46"
+  },
+  "resources": "run-heavy: done rc=0 8s | peak-RSS 0.03GiB | min-avail 48839MiB | peak-load 0.89"
+}

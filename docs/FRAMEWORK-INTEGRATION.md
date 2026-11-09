@@ -1,0 +1,74 @@
+# Framework and container integration
+
+The current independently tested frontend is FFmpeg 8.1, pinned at
+[a35157abb96167fd7308edc92b55408d5bb084b0](https://github.com/FFmpeg/FFmpeg/commit/a35157abb96167fd7308edc92b55408d5bb084b0),
+with the SDK's fifteen explicit integration patches. The C SDK uses the same
+pinned source and three explicit oracle patches as the codec tests. Neither
+pristine SDK source nor an installed FFmpeg is modified.
+
+The [native container tool](../tools/media-gate/README.md) writes fragmented MP4,
+Matroska and single-program MPEG-TS. Its MP4/Matroska readers use zencodec SansIO
+range drivers, with a bounded compressed replay window for pipe input. MPEG-TS
+muxing follows the C integration's stream type and descriptor mapping. Native
+MPEG-TS demux is not implemented. MP4/Matroska muxing currently holds a fragment
+or cluster until a subsequent packet closes it; removing that frame hold is
+part of the realtime work, not an established latency result.
+
+The [private frame ABI](../tools/framework-ffi/README.md) lets the unchanged C
+frontend call Rust through a bounded worker queue. Core Rust has no C dependency.
+The bridge retains C SDK headers, configuration/allocation helpers and the
+frontend's muxers/demuxers. It accepts frame-mode clients; the native Rust ordered
+packet API is the separate incremental path. This test/tool interface does not
+establish every C SDK infrastructure contract.
+
+## Measured correctness controls
+
+The [2026-11-09 receipt](../benchmarks/framework_interop_2026-11-09.json) passes
+22/22 generated configurations, each with four changed/repeated 64×48 frames:
+RGB, 4:2:0, 4:2:2 and 4:4:4 at 8/10/12/14 bits; 4:4:4:4 and 4:2:2 plus alpha
+at the frontend's supported 8/10/12-bit precisions.
+
+- FFmpeg's C and Rust backends produce exactly the native Rust codestreams.
+- Both backends decode native codestreams and native MP4/Matroska/MPEG-TS files
+  to exactly the native Rust pixel controls.
+- Independent C ffprobe checks JPEG XS identification, dimensions, pixel format
+  and all four packets in each native container.
+- Rust demuxes FFmpeg-produced MP4/Matroska files without changing a byte.
+- FFmpeg-produced containers also decode correctly through the Rust frame ABI.
+
+All 176 Rust frontend processes retain execution receipts: 88 encoder and 770
+decoder frame calls. Decoder totals include frontend probing, beyond the four
+frames delivered per process. Source and binary hashes, raw results and an
+archived source snapshot are retained. Resource receipt:
+
+```text
+run-heavy: done rc=0 8s | peak-RSS 0.03GiB | min-avail 48839MiB | peak-load 0.89
+```
+
+Native ARM container controls also pass changed/repeated frame preservation,
+truncation rejection, and delivery before input EOF under one-byte, seven-byte
+and ordinary reads. Strict tool Clippy passes. These are additional generated
+fixtures, not the upstream SDK sample pack or a changing-video latency cohort.
+No frozen upstream expectation is replaced by these controls.
+
+## Reproduction
+
+On an eligible idle host, use `just framework-oracle output rust_library` with
+an immutable `zenjpegxs-test-ffi` static library, then `just media-reference`,
+`just media-build` and `just framework-test oracle media_binary new_output`.
+Every output directory is fresh. A named `cases` subset is explicit in its
+receipt; omitting it runs all 22 cases. The builder can resume a frontend build
+with `--resume-frontends`, preserving prior logs, metadata and binaries.
+
+The builder verifies that the required JPEG XS pipe demuxer was actually built;
+FFmpeg's configure selector is `image_jpegxs_pipe`, while its runtime name is
+`jpegxs_pipe`. The first attempt without that component remains a failed control.
+
+## Still required
+
+- Frame/packet latency against C under the same pacing, CPU budget and stalls.
+- Immediate fragment/cluster release and measured native container buffering.
+- GStreamer and MTL plugin execution, callbacks, format and transport controls.
+- Lossless/proxy/interlaced framework controls and the other C-supported FFmpeg
+  versions. Only FFmpeg 8.1 is established by this receipt.
+- Final memory/corruption refreshes for the new bridge and batch packet paths.

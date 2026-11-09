@@ -24,6 +24,21 @@ streaming-latency binary input width height bpp threads cpus rounds output runti
     test ! -e '{{output}}'
     TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- '{{binary}}' '{{input}}' '{{width}}' '{{height}}' '{{bpp}}' '{{threads}}' '{{cpus}}' '{{rounds}}' '{{runtime}}' > '{{output}}' 2>&1
 
+framework-test oracle media output cases="":
+    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/test-framework-oracle.py '{{oracle}}' '{{media}}' '{{output}}' {{if cases == "" { "" } else { "--cases '" + cases + "'" }}}
+
+framework-oracle output rust_library:
+    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/build-framework-oracle.py '{{output}}' --rust-library '{{rust_library}}'
+
+media-reference:
+    scripts/fetch-media-deps.sh
+
+media-test:
+    cd tools/media-gate && TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo test
+
+media-build:
+    cd tools/media-gate && TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo build --release
+
 view-c path first="1" last="99999":
     python3 tools/view-c.py {{path}} {{first}} {{last}}
 

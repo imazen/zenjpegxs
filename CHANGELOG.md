@@ -8,6 +8,9 @@
 
 ### Added
 
+- Native container interoperability tool using zencodec-media, zenmp4 and zenwebm, plus JPEG XS MPEG-TS muxing (09ae212c).
+- Private bounded frame worker ABI for framework interoperability controls (e49535c2).
+
 - Strict registered-unit accounting with 12332 Rust mappings and 53 separately reported mandatory C infrastructure controls (e2018b33).
 - Offline verification of all reference blobs and review locks for upstream test/build/workflow changes (e478228b).
 - Test-only C ABI and external CMake overlay for original upstream kernel, decoder-corruption, binary-search and bitstream fixtures, with per-case Rust-call checks.
