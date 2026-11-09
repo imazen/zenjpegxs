@@ -24,7 +24,10 @@ def main():
     parser.add_argument('--rust-library', required=True, type=Path)
     parser.add_argument('--jobs', default=4, type=int)
     parser.add_argument('--resume-frontends', action='store_true', help='Preserve the prior attempt, then rebuild existing frontends')
+    parser.add_argument('--frontend-oracle',type=Path,help='Reuse verified immutable frontend/SDK artifacts in a fresh bridge build')
     args = parser.parse_args()
+    if args.frontend_oracle and args.resume_frontends:
+        parser.error('frontend reuse requires a fresh output directory')
     output = args.output.resolve()
     if not args.resume_frontends:
         output.mkdir(parents=True, exist_ok=False)
@@ -67,7 +70,21 @@ def main():
     prefix = output/'c-install'
     ffmpeg = output/'ffmpeg-source'
     sdk = output/'sdk-source'
-    if not args.resume_frontends:
+    if args.frontend_oracle:
+        parent=args.frontend_oracle.resolve()
+        prior=json.loads((parent/'progress.json').read_text())
+        assert prior['stage']=='complete' and prior['ffmpeg_revision']==FFMPEG_REVISION
+        for name,expected in prior['artifacts_sha256'].items():
+            assert hashlib.sha256((parent/name).read_bytes()).hexdigest()==expected, name
+        for name in ['sdk-source','c-install','ffmpeg-source']:
+            (output/name).symlink_to(parent/name,target_is_directory=True)
+        meta['frontend_parent']=str(parent)
+        meta['frontend_parent_progress_sha256']=hashlib.sha256((parent/'progress.json').read_bytes()).hexdigest()
+        meta['verified_parent_artifacts_sha256']=prior['artifacts_sha256']
+        meta['sdk_patches_sha256']=prior['sdk_patches_sha256']
+        meta['ffmpeg_patches_sha256']=prior['ffmpeg_patches_sha256']
+        save()
+    if not args.resume_frontends and not args.frontend_oracle:
         run('verify-reference', [sys.executable, ROOT/'tools/verify-reference.py'])
         sdk = output/'sdk-source'
         shutil.copytree(ROOT/'reference/SVT-JPEG-XS', sdk,
@@ -121,15 +138,16 @@ def main():
                 shutil.copy2(file,prior/file.name)
     env = os.environ.copy()
     env['PKG_CONFIG_PATH'] = str(pcs[0].parent)+os.pathsep+env.get('PKG_CONFIG_PATH','')
-    run('ffmpeg-configure', [ffmpeg/'configure','--disable-everything','--disable-autodetect',
+    if not args.frontend_oracle:
+        run('ffmpeg-configure', [ffmpeg/'configure','--disable-everything','--disable-autodetect',
         '--disable-doc','--disable-debug','--disable-network','--enable-ffmpeg','--enable-ffprobe',
         '--enable-libsvtjpegxs','--enable-decoder=libsvtjpegxs,rawvideo',
         '--enable-encoder=libsvtjpegxs,rawvideo,wrapped_avframe',
         '--enable-parser=jpegxs','--enable-demuxer=mov,matroska,mpegts,image_jpegxs_pipe,rawvideo',
         '--enable-muxer=mp4,mov,matroska,mpegts,image2,image2pipe,rawvideo,framecrc',
         '--enable-protocol=file,pipe','--enable-filter=buffer,buffersink,format,null,scale',
-        '--enable-swscale',f'--extra-ldflags=-Wl,-rpath,{libdir}'], ffmpeg, env)
-    run('ffmpeg-build', ['make',f'-j{args.jobs}'], ffmpeg, env)
+            '--enable-swscale',f'--extra-ldflags=-Wl,-rpath,{libdir}'], ffmpeg, env)
+        run('ffmpeg-build', ['make',f'-j{args.jobs}'], ffmpeg, env)
     run('ffmpeg-required-demuxer', [ffmpeg/'ffmpeg','-hide_banner','-demuxers'])
     feature_log = output/(('attempt-'+str(attempt)+'-' if attempt>1 else '')+'ffmpeg-required-demuxer.log')
     if 'jpegxs_pipe' not in feature_log.read_text():
@@ -142,7 +160,8 @@ def main():
     meta['artifacts_sha256'] = {str(p.relative_to(output)):hashlib.sha256(p.read_bytes()).hexdigest() for p in artifacts}
     meta['stage']='complete'
     save()
-    (ffmpeg/'.workongoing').unlink()
+    if not args.frontend_oracle:
+        (ffmpeg/'.workongoing').unlink()
     print(json.dumps(meta, indent=2))
 
 
