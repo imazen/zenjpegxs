@@ -32,8 +32,21 @@ cells with the existing agreeing-rejection checks. no_std aarch64/i686/wasm32 an
 optional AVX-512 checks pass. The [full upstream parity run](alignment_upstream_i270_2026-11-09.json) passes
 4924/4924 selected executions: 4871 Rust-bound cases and 53 mandatory C controls,
 with zero failures or skips. Its strict audit maps 12332/12385 original cases to
-Rust and retains the other 53 as C infrastructure controls. Paired wall-clock
-frames and memory-stall counters are still being collected separately.
+Rust and retains the other 53 as C infrastructure controls. All 16 paired frame-stage comparisons meet the existing quiet-load gate;
+[frame results](alignment_frames_i270_2026-11-09.json) retain all 30 rounds in
+each before/after window. Screen one-worker encoding improves 1.024× / 1.025×,
+and photo four-worker decoding improves 1.092× / 1.043× across the two orders.
+Other pairs include mixed changes (photo one-worker decoding 1.052× / 0.924×);
+these two inputs do not establish a broad throughput result.
+
+[Split-load and memory-stall counters](alignment_stalls_i270_2026-11-09.json)
+show 74.707% / 74.867% fewer retired cache-line-split loads during decoding.
+L2-wait stall cycles fall 23.188% / 6.066%; memory-wait stall changes have mixed
+signs. These counters support the intended alignment effect without attributing
+every cycle difference to memory stalls. The added counter pairs take 6 seconds
+with peak RSS 0.03 GiB (min available 26155 MiB, peak load 1.62). The paired
+frame run takes 44 seconds with peak RSS 0.14 GiB (min available 26059 MiB,
+peak load 1.83).
 
 The backing Vec initializes its elements explicitly. This does not adopt C's
 later calloc zero-page allocation change. Fallible zeroed Box allocation remains

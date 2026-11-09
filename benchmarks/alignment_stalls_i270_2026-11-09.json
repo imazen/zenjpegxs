@@ -1,0 +1,203 @@
+{
+  "host": "i270",
+  "observed_utc": "2026-11-09T12:25:21.851554+00:00",
+  "scope": "Aligned decoder photo 1024x768 uniform 4bpp one core 300 frames; split-load and memory-stall counters; i270",
+  "cases": {
+    "1003-1024x768-b4-p0-t1-rust-decode-stat-pair-0-after": {
+      "frames": 300,
+      "arm": "rust-decode",
+      "counters": {
+        "cpu_core/cpu-cycles/u": {
+          "value": 6476235325,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "cpu_core/mem_inst_retired.split_loads/u": {
+          "value": 63886200,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "cpu_core/memory_stalls.l2/u": {
+          "value": 7771209,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "cpu_core/memory_stalls.mem/u": {
+          "value": 88150,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "task-clock": {
+          "value": 1201.49,
+          "unit": "msec",
+          "running_pct": 100.0
+        },
+        "context-switches": {
+          "value": 12,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "page-faults": {
+          "value": 0,
+          "unit": "",
+          "running_pct": 100.0
+        }
+      },
+      "binary_sha256": "82156bf95812dfa2ddae0bf619363c2a2250c4d01cbdc109db6e73b5be0e838a",
+      "stream_sha256": "51f47fd4e1fe8581d0364be7736876b8b03c7a6a3e885cc16a2d3bf998bcf433",
+      "counters_sha256": "881d75e2f57072a76926027fe4905f41c66c5cb93732084562c117a1ac480327",
+      "command_sha256": "6857712ad7a564d7084e3bfe15b46f6d87bb318cbdd30f32569c2c35ed3137cd",
+      "result_sha256": "495ee05df99b8e5f038dd53f6bb62b546b03c123aac5fa793a4cf74983130488",
+      "artifact_directory": "/mnt/v/output/zenjpegxs/perf-adoption-20261109-i270/alignment-stalls-profile-01/1003-1024x768-b4-p0-t1-rust-decode-stat-pair-0-after"
+    },
+    "1003-1024x768-b4-p0-t1-rust-decode-stat-pair-0-before": {
+      "frames": 300,
+      "arm": "rust-decode",
+      "counters": {
+        "cpu_core/cpu-cycles/u": {
+          "value": 6623277688,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "cpu_core/mem_inst_retired.split_loads/u": {
+          "value": 252586200,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "cpu_core/memory_stalls.l2/u": {
+          "value": 10117175,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "cpu_core/memory_stalls.mem/u": {
+          "value": 57013,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "task-clock": {
+          "value": 1228.88,
+          "unit": "msec",
+          "running_pct": 100.0
+        },
+        "context-switches": {
+          "value": 15,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "page-faults": {
+          "value": 0,
+          "unit": "",
+          "running_pct": 100.0
+        }
+      },
+      "binary_sha256": "a899f069c993124475d6faeaeda18319dcef7ad5a52c474052bd3668d35cb273",
+      "stream_sha256": "51f47fd4e1fe8581d0364be7736876b8b03c7a6a3e885cc16a2d3bf998bcf433",
+      "counters_sha256": "4c3fc687597c1409cf18327d1edbe16f8e5b6b6c287964ec1e817463b4b66521",
+      "command_sha256": "daf96d701ccfda6308040ed4c89d57acced7a022a99b13e226ac5c439e12d07a",
+      "result_sha256": "495ee05df99b8e5f038dd53f6bb62b546b03c123aac5fa793a4cf74983130488",
+      "artifact_directory": "/mnt/v/output/zenjpegxs/perf-adoption-20261109-i270/alignment-stalls-profile-01/1003-1024x768-b4-p0-t1-rust-decode-stat-pair-0-before"
+    },
+    "1003-1024x768-b4-p0-t1-rust-decode-stat-pair-1-after": {
+      "frames": 300,
+      "arm": "rust-decode",
+      "counters": {
+        "cpu_core/cpu-cycles/u": {
+          "value": 6493628852,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "cpu_core/mem_inst_retired.split_loads/u": {
+          "value": 63481800,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "cpu_core/memory_stalls.l2/u": {
+          "value": 11097469,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "cpu_core/memory_stalls.mem/u": {
+          "value": 90452,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "task-clock": {
+          "value": 1204.67,
+          "unit": "msec",
+          "running_pct": 100.0
+        },
+        "context-switches": {
+          "value": 14,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "page-faults": {
+          "value": 0,
+          "unit": "",
+          "running_pct": 100.0
+        }
+      },
+      "binary_sha256": "82156bf95812dfa2ddae0bf619363c2a2250c4d01cbdc109db6e73b5be0e838a",
+      "stream_sha256": "51f47fd4e1fe8581d0364be7736876b8b03c7a6a3e885cc16a2d3bf998bcf433",
+      "counters_sha256": "835b675aba72e0b05a246b83643e2faca9716324ef8dee0cb9ac97a2faa4edf6",
+      "command_sha256": "4f4bca0299b7c87afc8c1abc25e0e3942bc24761fe691479e0bc522a84a78687",
+      "result_sha256": "495ee05df99b8e5f038dd53f6bb62b546b03c123aac5fa793a4cf74983130488",
+      "artifact_directory": "/mnt/v/output/zenjpegxs/perf-adoption-20261109-i270/alignment-stalls-profile-01/1003-1024x768-b4-p0-t1-rust-decode-stat-pair-1-after"
+    },
+    "1003-1024x768-b4-p0-t1-rust-decode-stat-pair-1-before": {
+      "frames": 300,
+      "arm": "rust-decode",
+      "counters": {
+        "cpu_core/cpu-cycles/u": {
+          "value": 6602693473,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "cpu_core/mem_inst_retired.split_loads/u": {
+          "value": 252586200,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "cpu_core/memory_stalls.l2/u": {
+          "value": 11814061,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "cpu_core/memory_stalls.mem/u": {
+          "value": 121691,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "task-clock": {
+          "value": 1225.78,
+          "unit": "msec",
+          "running_pct": 100.0
+        },
+        "context-switches": {
+          "value": 495,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "page-faults": {
+          "value": 0,
+          "unit": "",
+          "running_pct": 100.0
+        }
+      },
+      "binary_sha256": "a899f069c993124475d6faeaeda18319dcef7ad5a52c474052bd3668d35cb273",
+      "stream_sha256": "51f47fd4e1fe8581d0364be7736876b8b03c7a6a3e885cc16a2d3bf998bcf433",
+      "counters_sha256": "16c5c7e92bf03ae972a9be1465ca02b14237e712d287563451407ff5b05d17b5",
+      "command_sha256": "a5eebdde0991e7a3888724165c4fa207b5640ce36eac7e25452b7c37d2dd3194",
+      "result_sha256": "495ee05df99b8e5f038dd53f6bb62b546b03c123aac5fa793a4cf74983130488",
+      "artifact_directory": "/mnt/v/output/zenjpegxs/perf-adoption-20261109-i270/alignment-stalls-profile-01/1003-1024x768-b4-p0-t1-rust-decode-stat-pair-1-before"
+    }
+  },
+  "resources": {
+    "alignment-stalls-profile-01.log": {
+      "sha256": "6f0352c8d5e817d2c20901f6b1b14bd0868d2453cc788f97c6b017c60c249223",
+      "summaries": [
+        "run-heavy: done rc=0 6s | peak-RSS 0.03GiB | min-avail 26155MiB | peak-load 1.62"
+      ]
+    }
+  }
+}
