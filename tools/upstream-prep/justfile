@@ -33,3 +33,6 @@ reference-samples decoder streams output expected="476":
 br-domain source log:
     cd '{{source}}' && cargo test --no-default-features --lib 16bit > '{{log}}' 2>&1
     cd '{{source}}' && cargo test --no-default-features --test br_domain -- --nocapture >> '{{log}}' 2>&1
+
+coordinator-review artifacts archives output:
+    python3 coordinator-review.py '{{artifacts}}' '{{archives}}' '{{output}}'

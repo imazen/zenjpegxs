@@ -1,7 +1,7 @@
 # Upstream JPEG XS patch preparation
 
-Prepared 2026-11-09; external submissions remain unposted. Independent review
-and integration are still required. The numerical implementation and existing
+Prepared and independently reviewed 2026-11-09; external submissions remain
+unposted. Project preparation is integrated into the streaming API review branch. The numerical implementation and existing
 identity expectations in this repository are unchanged.
 
 ## Current sources and independent anchor
@@ -84,7 +84,8 @@ is introduced. This fixes static declarations, not a complete temporal buffer
 model qualification.
 
 New tests check 476 accepted configurations and 112 explicit rejections,
-covering every integer input precision 8–14 and all supported encoder layouts.
+covering every integer input precision 8–14 and the six sampled normalized encoder layouts. RGB/RGBA aliases are normalized
+before selection; the matrix does not separately exercise those aliases.
 The [actual-header audit](../tools/upstream-prep/svt-profile-audit.json) finds
 392 changed and 84 unchanged declarations in those 476 stream pairs. Only Ppih
 changes: 374 final declarations are Unrestricted; 18 are High.
@@ -143,9 +144,9 @@ and Unrestricted Ppih=0 without inferring normative permission from defaults.
   [OxideAV PR draft](../tools/upstream-prep/oxide-pr.md).
 
 Fork pushes are verified by fetched remote ancestry and source-blob hashes.
-No upstream PR, issue or comment was posted. Independent coordinator review
-and project integration are still required; these project preparation commits
-must not be described as landed on the project's remote main.
+No upstream PR, issue or comment was posted. Coordinator review is complete;
+project preparation is included in [draft API PR 2](https://github.com/imazen/zenjpegxs/pull/2),
+not the project's default branch.
 
 The [verification receipt](../tools/upstream-prep/verification.json) records
 exact commands, before/after values, log SHA256s and preserved binary identities.
@@ -154,3 +155,26 @@ The full logs, streams and binaries remain outside git.
 The 476-row per-stream ledger (202,724 bytes) stays outside git; its filename
 and SHA256 are in the small profile audit. It identifies every changed header
 and records full-stream, normalized-payload and decoded-sample hashes.
+
+## Independent coordinator replay
+
+The coordinator reviewed the production diffs and profile-table citations,
+verified both fork heads, then rebuilt from archives of those exact heads. A
+fresh download of the official edition-3 software reproduced all 798 coefficient
+cases under UBSan and matched every active decoded sample in 476 freshly
+generated SVT streams. The exact retained before-test binaries reproduced four
+OxideAV failures and seven of 42 SVT failures; rebuilt final sources passed
+696 OxideAV units, its two encoder-pin tests and all 42 selected SVT tests.
+
+All 16 original log hashes and nine preserved binary hashes were checked. The
+original 65/65 ISO conformance run was verified from its hashed log; it was not
+rerun by the coordinator. The final OxideAV changes after that run only add
+assertions inside tests. No full SVT unit or Windows/ARM qualification is claimed.
+
+[Coordinator receipt](../tools/upstream-prep/coordinator-review.json) records
+source identities, commands and log hashes; [replay runner](../tools/upstream-prep/coordinator-review.py)
+is available through the companion justfile. The serialized replay completed
+in 59 seconds: `run-heavy` recorded peak RSS 0.57 GiB, minimum available memory
+46,917 MiB and peak load 1.91. These are verification-run resources, not codec
+performance measurements. Br selection policy and normative raw-fallback D
+validity remain outside the two proposed fixes.

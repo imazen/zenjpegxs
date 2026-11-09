@@ -134,9 +134,10 @@ was relaxed.
 ## Axis-order triage
 
 OxideAV 0.0.9's joint 2D forward transform applies horizontal then vertical;
-its inverse applies vertical then horizontal. JPEG XS Annex E requires the
-forward joint level in vertical-then-horizontal order, with inverse passes in
-reverse order. Integer 5/3 lifting rounds between passes, so these operations
+its inverse applies vertical then horizontal. The official edition-3 software
+applies the forward joint level in vertical-then-horizontal order, with inverse
+passes in reverse order (see the [source and review evidence](UPSTREAM-PATCH-PREPARATION.md)).
+The full normative Annex E text was not independently available for this review. Integer 5/3 lifting rounds between passes, so these operations
 do not commute. Matched self-roundtrips do not expose that order difference.
 
 The [minimal executable witness](../tools/interop-gate/src/bin/axis_order.rs)
