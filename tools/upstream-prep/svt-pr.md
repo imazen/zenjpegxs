@@ -59,3 +59,9 @@ semantics remain intact. A separate driver links to the unmodified edition-3
 ISO decoder and validates/decodes all 476 final automatic streams; every active
 decoded sample agrees with SVT. The full SVT unit inventory and native
 Windows/ARM execution were not rerun for this focused proposal.
+
+The exact final 42-test selection has seven failures with the same regression
+files on unmodified upstream, and zero after correction. Replayable independent
+ISO decoder drivers and instructions are included in
+[tests/reference](https://github.com/lilith/SVT-JPEG-XS/tree/e15eb08ea5cf59608f380ea2c67d4832052073f9/tests/reference).
+Prepared series: `2c479dd3` plus replay-driver commit `e15eb08e`.

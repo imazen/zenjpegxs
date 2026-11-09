@@ -59,6 +59,10 @@ complete conformance run and the final test-coverage extensions.
 Before correction the independent inverse witness reconstructs `[0,-1,2,0]`
 from the reference coefficients, rather than `[0,0,1,0]`. After correction both
 literal directions and all coefficient/source checks pass. The reference driver
-is also checked under UBSan. The [hash review ledger](tests/data/encoder-dwt-hashes.json)
+is also checked under UBSan. The [hash review ledger](https://github.com/lilith/oxideav-jpegxs/blob/a7185d1edd04b34e6e531bc37030ff209c7bc509/tests/data/encoder-dwt-hashes.json)
 retains all 16 old/new pins. Native Windows/ARM execution of this proposal has
 not been measured.
+
+The exact final four ordering regressions fail together on pristine upstream
+and pass together on the corrected code. Prepared series: production correction
+`6e8a13d7` plus complete-fixture-count assertion commit `a7185d1e`.

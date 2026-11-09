@@ -48,8 +48,8 @@ the column loop. Existing 1D-kernel scratch allocation remains.
 
 The integer witness is input rows `[0,0]`, `[1,0]`: independent two-sample
 lifting gives LL/HL/LH/HH `[1,-1,1,-1]`; current upstream emits `[1,0,1,-1]`.
-The witness and an independently generated reference coefficient fixture both
-fail before correction. The final fixture covers 798 geometry/depth/fractional/cascade
+All four exact final regression tests fail against pristine upstream and pass
+after correction, including separate literal forward/inverse witnesses. The final fixture covers 798 geometry/depth/fractional/cascade
 cells, including every numerical level pair through eight, both parities and
 fractional shifts 0/6/8. The reference level-8 driver composes one plus seven
 levels because its level fields are signed four-bit values. All source values and expected-coefficient fingerprints are replayable
@@ -91,7 +91,8 @@ changes: 374 final declarations are Unrestricted; 18 are High.
 476 pairs compare automatic versus legacy explicit declarations: every byte
 outside the two Ppih bytes and every active decoded sample must be identical.
 The user approved correcting the three original default-header expectations.
-All 42 selected profile tests pass, including positive Main/High encoded headers.
+The exact final 42-test selection has seven failures on pristine upstream and
+passes all 42 after correction, including positive Main/High encoded headers.
 The [unmodified ISO decoder sample check](../tools/upstream-prep/svt-reference-samples.json)
 also passes all 476/476 streams sample-for-sample. This is a focused profile gate,
 not a rerun of every SVT unit or a new Windows/ARM qualification.
@@ -103,7 +104,9 @@ not a rerun of every SVT unit or a new Windows/ARM qualification.
   in the reference table. An isolated Br=4 copy fails six of ten existing 16-bit tests and both added
   domain/edge tests (count 16 exceeds cap 15). Br=5 passes all ten existing
   16-bit tests, every value 0–65535 in a 256×256 plane, and all binary 2×2
-  edge patterns tiled with/without RCT. A production selection policy across
+  edge patterns tiled with/without RCT. The unmodified ISO decoder also
+  reproduces all 33 source-domain streams exactly; see the
+  [independent Br=5 receipt](../tools/upstream-prep/br5-reference-domain.json). A production selection policy across
   every tool, profile, edition and precision remains unproved. These are
   diagnostic copies, not released-peer interoperability or a submitted fix.
 - First-precinct prediction under raw fallback remains unresolved as a syntax
@@ -130,7 +133,9 @@ and Unrestricted Ppih=0 without inferring normative permission from defaults.
 ## Prepared fork patches and review gate
 
 - [SVT prepared commit 2c479dd3](https://github.com/lilith/SVT-JPEG-XS/commit/2c479dd3314206410940f1cfaf64a97f50b4d72c),
-  branch `fix-auto-profile-constraints`, based on current upstream main above.
+  branch `fix-auto-profile-constraints`, based on current upstream main above;
+  [replay-driver head e15eb08e](https://github.com/lilith/SVT-JPEG-XS/commit/e15eb08ea5cf59608f380ea2c67d4832052073f9)
+  includes independent sample-check source and commands.
 - [OxideAV production correction 6e8a13d7](https://github.com/lilith/oxideav-jpegxs/commit/6e8a13d7a5433c85111f0d682febad7275f758c6),
   branch `fix-joint-dwt-order`; [test-only head a7185d1e](https://github.com/lilith/oxideav-jpegxs/commit/a7185d1edd04b34e6e531bc37030ff209c7bc509)
   asserts the complete fixture counts.
@@ -145,3 +150,7 @@ must not be described as landed on the project's remote main.
 The [verification receipt](../tools/upstream-prep/verification.json) records
 exact commands, before/after values, log SHA256s and preserved binary identities.
 The full logs, streams and binaries remain outside git.
+
+The 476-row per-stream ledger (202,724 bytes) stays outside git; its filename
+and SHA256 are in the small profile audit. It identifies every changed header
+and records full-stream, normalized-payload and decoded-sample hashes.

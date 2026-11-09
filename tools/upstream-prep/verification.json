@@ -1,16 +1,17 @@
 {
-  "verified_utc": "2026-11-09T06:19:40.624607+00:00",
+  "verified_utc": "2026-11-09T06:27:22.786411+00:00",
   "status": "prepared; upstream submissions unposted; coordinator review/integration required",
   "sources": {
     "svt_upstream": "4d7e116c3ef259529a0917060e5b113834ed4894",
-    "svt_fork_head": "2c479dd3314206410940f1cfaf64a97f50b4d72c",
+    "svt_fork_head": "e15eb08ea5cf59608f380ea2c67d4832052073f9",
     "svt_fork": "https://github.com/lilith/SVT-JPEG-XS/tree/fix-auto-profile-constraints",
     "oxide_upstream": "19cbdbb92f4d244fc5a0ddc40db67bbb793e436d",
     "oxide_production_fix": "6e8a13d7a5433c85111f0d682febad7275f758c6",
     "oxide_fork_head": "a7185d1edd04b34e6e531bc37030ff209c7bc509",
     "oxide_fork": "https://github.com/lilith/oxideav-jpegxs/tree/fix-joint-dwt-order",
     "iso_archive_url": "https://standards.iso.org/iso-iec/21122/-5/ed-3/en/ISO_IEC_21122-5_ED-3.zip",
-    "iso_archive_sha256": "36efc26b92a09b7447bc6e580c902d5c19ee9e919b324609768e390d38621835"
+    "iso_archive_sha256": "36efc26b92a09b7447bc6e580c902d5c19ee9e919b324609768e390d38621835",
+    "svt_production_fix": "2c479dd3314206410940f1cfaf64a97f50b4d72c"
   },
   "observed": {
     "oxide_forward_before": [
@@ -68,7 +69,24 @@
     "br5_domain_tests": {
       "pass": 2,
       "fail": 0
-    }
+    },
+    "oxide_exact_final_regressions_before": {
+      "pass": 0,
+      "fail": 4
+    },
+    "oxide_exact_final_regressions_after": {
+      "pass": 4,
+      "fail": 0
+    },
+    "svt_exact_final_selection_before": {
+      "pass": 35,
+      "fail": 7
+    },
+    "svt_exact_final_selection_after": {
+      "pass": 42,
+      "fail": 0
+    },
+    "br5_iso_source_identity_streams": 33
   },
   "commands": {
     "oxide_full": "OXIDEAV_JXS_CONFORMANCE_DIR=<complete-vectors> cargo test --all-targets -- --nocapture; cargo test --doc",
@@ -125,6 +143,22 @@
     "oxide-br5-domain.log": {
       "sha256": "4a1fcd136a98ea076ee084f9ebd90fe0529618c077d404ff6482b8031a29d747",
       "resource_result": "run-heavy: done rc=0 9s | peak-RSS 0.55GiB | min-avail 47908MiB | peak-load 3.39"
+    },
+    "oxide-before-final-regressions.log": {
+      "sha256": "9fee5f1d233f59510800cc8e1a9bd0028882c537ea2e0559b1e468963f9638e0",
+      "resource_result": "run-heavy: done rc=101 6s | peak-RSS 0.38GiB | min-avail 48225MiB | peak-load 0.36"
+    },
+    "svt-before-final-regressions.log": {
+      "sha256": "977659adbb4569e9f347983f944c4480f58b3906a07978ca20b4d77fabb388e5",
+      "resource_result": "run-heavy: done rc=1 13s | peak-RSS 0.18GiB | min-avail 47684MiB | peak-load 2.93"
+    },
+    "reference-br5-domain.log": {
+      "sha256": "faaca24b82060c094e5ef8cebf5f018392e4f6008796931cb6f076bbc1b16a9a",
+      "resource_result": "run-heavy: done rc=0 2s | peak-RSS 0.14GiB | min-avail 48442MiB | peak-load 1.86"
+    },
+    "reference-svt-replay-final.log": {
+      "sha256": "09b917038f13715d032d913fc703b1488cc47a284721b01abc5c91781e900d90",
+      "resource_result": "run-heavy: done rc=0 4s | peak-RSS 0.03GiB | min-avail 48412MiB | peak-load 0.21"
     }
   },
   "binary_hashes": {
@@ -134,7 +168,9 @@
     "binaries/svt-final-units": "bde75923a9b63b6c609bc33690cd6be1d107017f1247afc21f5a1084520ab465",
     "reference-dwt-expanded-02": "9aafb9e86c08506b31df5b41c89fe2b74b845bc9c71a77f86b868eabfa7922aa",
     "reference-decode": "fd53e1e6843f7bf37920fd2a925afb19c81bbac20bf1f98094a15875c7de57af",
-    "oxide-before-regressions-01": "cb11b8ad69ea860e555074bb412cbf83113d116329bed72edc531c7c8678ba32"
+    "oxide-before-regressions-01": "cb11b8ad69ea860e555074bb412cbf83113d116329bed72edc531c7c8678ba32",
+    "binaries/oxide-before-final-regressions": "68fff4112319848a1c2e18007251137f56e88902767e93b69423015f6a937a27",
+    "binaries/svt-before-final-regressions": "c29d89c3c6707ed66255228bd8cba7a6c3e99012d86e95fc6ea0ba7088a06872"
   },
   "limits": [
     "SVT full unit inventory and native Windows/ARM not rerun",
@@ -142,5 +178,14 @@
     "raw-fallback first-precinct D validity remains normatively unresolved",
     "No private diagnostic result is released-peer interoperability",
     "Project preparation commits not yet integrated by coordinator"
-  ]
+  ],
+  "patch_exports": {
+    "oxide-dwt-order-series.patch": "c7fb45b7fc18782fc4b2e7da6c75b6f90053fd17d358406870e12d874a7a357b",
+    "svt-auto-profile-series.patch": "2cd14c00cef6f3148401d2a97d3c180153ba51326a86a269b488f327923b5fa4"
+  },
+  "case_ledger": {
+    "name": "svt-profile-final-cases.jsonl",
+    "rows": 476,
+    "sha256": "f786c70273611cd790d1535a130e9c0fa1874c091f5c62ff8ed8c4762ddbf98f"
+  }
 }
