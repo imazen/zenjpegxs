@@ -49,12 +49,15 @@ impl Drop for CEncoder {
 fn main() {
     let args: Vec<_> = std::env::args().collect();
     assert!(
-        [8, 9].contains(&args.len()),
-        "input.rgb width height bpp threads cpus rounds [separate|shared]"
+        [8, 9, 10].contains(&args.len()),
+        "input.rgb width height bpp threads cpus rounds [separate|shared|shared-calls] [all|pipeline|pipeline-c|pipeline-rust]"
     );
-    let shared = args.get(8).is_some_and(|s| s == "shared");
+    let shared = args.get(8).is_some_and(|s| s != "separate");
+    let calls = args.get(8).is_some_and(|s| s == "shared-calls");
+    let stage = args.get(9).map_or("all", String::as_str);
+    assert!(["all", "pipeline", "pipeline-c", "pipeline-rust"].contains(&stage));
     if let Some(mode) = args.get(8) {
-        assert!(mode == "shared" || mode == "separate");
+        assert!(["shared", "shared-calls", "separate"].contains(&mode.as_str()));
     }
     let width: u32 = args[2].parse().unwrap();
     let height: u32 = args[3].parse().unwrap();
@@ -101,7 +104,7 @@ fn main() {
     let mut cbytes = vec![0; capacity as usize];
     let mut encoder = Encoder::new(rust_config).unwrap();
     let mut reference: Option<(Vec<u8>, Vec<std::ops::Range<usize>>)> = None;
-    for round in 0..rounds + 2 {
+    for round in 0..if stage == "all" { rounds + 2 } else { 2 } {
         for arm in if round % 2 == 0 {
             ["C", "Rust"]
         } else {
@@ -191,9 +194,11 @@ fn main() {
         }
     }
     let (stream, ranges) = reference.unwrap();
-    decoder_latency(&stream, &ranges, width, height, threads, rounds);
+    if stage == "all" {
+        decoder_latency(&stream, &ranges, width, height, threads, rounds);
+    }
     pipeline_latency(
-        &input, &stream, &ranges, width, height, bpp, threads, rounds, shared,
+        &input, &stream, &ranges, width, height, bpp, threads, rounds, shared, calls, stage,
     );
 }
 
@@ -353,6 +358,8 @@ fn pipeline_latency(
     threads: u32,
     rounds: usize,
     shared: bool,
+    calls: bool,
+    stage: &str,
 ) {
     // Complete all scalar C verification before constructing all-CPU sessions.
     let golden = zenjpegxs_cref::decode(stream, 1, false, 0, false, 7)
@@ -461,9 +468,15 @@ fn pipeline_latency(
                             for (i, bytes) in batch.iter().enumerate() {
                                 packets[i] = bytes;
                             }
-                            decoder
-                                .decode_packets(&packets[..n], PlanesMut::U8(views))
-                                .unwrap()
+                            let decoder = &mut decoder;
+                            let packets = &packets[..n];
+                            let operation =
+                                move || decoder.decode_packets(packets, PlanesMut::U8(views));
+                            if calls && let Some(pool) = host_ref {
+                                pool.install(operation).unwrap()
+                            } else {
+                                operation().unwrap()
+                            }
                         };
                         if first.is_none() {
                             first = Some(start.elapsed().as_nanos());
@@ -480,7 +493,7 @@ fn pipeline_latency(
                     }
                 }
             };
-            if let Some(pool) = host_ref {
+            if !calls && let Some(pool) = host_ref {
                 pool.install(consume)
             } else {
                 consume()
@@ -496,6 +509,11 @@ fn pipeline_latency(
             } else {
                 ["Rust", "C"]
             } {
+                if (stage == "pipeline-c" && arm != "C")
+                    || (stage == "pipeline-rust" && arm != "Rust")
+                {
+                    continue;
+                }
                 if arm == "C" {
                     let start = Instant::now();
                     let mut first_slice = 0;
@@ -562,8 +580,9 @@ fn pipeline_latency(
                     assert!(cpixels == golden);
                     if round >= 2 {
                         println!(
-                            "{{\"stage\":\"pipeline\",\"rust_shared_pool\":{},\"round\":{},\"arm\":\"C\",\"threads\":{},\"width\":{},\"height\":{},\"bpp\":{},\"first_slice_ns\":{},\"first_rows_ns\":null,\"final_rows_ns\":{}}}",
+                            "{{\"stage\":\"pipeline\",\"rust_shared_pool\":{},\"rust_pool_calls\":{},\"round\":{},\"arm\":\"C\",\"threads\":{},\"width\":{},\"height\":{},\"bpp\":{},\"first_slice_ns\":{},\"first_rows_ns\":null,\"final_rows_ns\":{}}}",
                             shared,
+                            calls,
                             round - 2,
                             threads,
                             width,
@@ -591,7 +610,9 @@ fn pipeline_latency(
                             (input[c].as_slice(), instrides[c] as usize)
                         })))
                         .unwrap();
-                    while let Some(packet) = session.next_packet().unwrap() {
+                    while let Some(packet) =
+                        pooled_next(if calls { host_ref } else { None }, &mut session).unwrap()
+                    {
                         if count == 1 {
                             first_slice = start.elapsed().as_nanos();
                         }
@@ -610,8 +631,9 @@ fn pipeline_latency(
                     assert_eq!(count, ranges.len());
                     if round >= 2 {
                         println!(
-                            "{{\"stage\":\"pipeline\",\"rust_shared_pool\":{},\"round\":{},\"arm\":\"Rust\",\"threads\":{},\"width\":{},\"height\":{},\"bpp\":{},\"first_slice_ns\":{},\"first_rows_ns\":{},\"final_rows_ns\":{}}}",
+                            "{{\"stage\":\"pipeline\",\"rust_shared_pool\":{},\"rust_pool_calls\":{},\"round\":{},\"arm\":\"Rust\",\"threads\":{},\"width\":{},\"height\":{},\"bpp\":{},\"first_slice_ns\":{},\"first_rows_ns\":{},\"final_rows_ns\":{}}}",
                             shared,
+                            calls,
                             round - 2,
                             threads,
                             width,
@@ -623,7 +645,7 @@ fn pipeline_latency(
                         );
                     }
                 };
-                if let Some(pool) = host.as_ref() {
+                if !calls && let Some(pool) = host_ref {
                     pool.install(produce)
                 } else {
                     produce()
@@ -633,4 +655,17 @@ fn pipeline_latency(
         drop(send);
         consumer.join().unwrap();
     });
+}
+
+// Keep channel waits outside the shared pool so all workers remain available
+// for codec jobs. Both endpoints enter it only for individual codec calls.
+fn pooled_next<'s>(
+    pool: Option<&rayon_core::ThreadPool>,
+    session: &'s mut PacketEncoder<'_>,
+) -> Result<Option<&'s [u8]>, Error> {
+    if let Some(pool) = pool {
+        pool.install(move || session.next_packet())
+    } else {
+        session.next_packet()
+    }
 }
