@@ -289,6 +289,9 @@ profile-build features="" debug="line-tables-only" log="$HOME/tmp/zenjpegxs-prof
     cd rust && TMPDIR="$HOME/tmp" CARGO_PROFILE_RELEASE_DEBUG='{{debug}}' ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo build --release -p zenjpegxs-cref --example performance --features '{{features}}' 2>&1 | tee {{log}}
 
 # Use a fresh tag: profiler recordings and parity fixtures are never overwritten.
+sequence-summary run log output:
+    python3 tools/summarize-sequence.py '{{run}}' '{{log}}' '{{output}}'
+
 interop-build log target="rust/target":
     test ! -e '{{log}}'
     TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- bash -ec 'cargo fmt --manifest-path tools/interop-gate/Cargo.toml --check; cargo clippy --locked --manifest-path tools/interop-gate/Cargo.toml --target-dir "$1" -- -D warnings; cargo build --locked --release --manifest-path tools/interop-gate/Cargo.toml --target-dir "$1"' -- '{{target}}' 2>&1 | tee '{{log}}'
