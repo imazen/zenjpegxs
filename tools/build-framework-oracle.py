@@ -25,6 +25,7 @@ def main():
     parser.add_argument('--jobs', default=4, type=int)
     parser.add_argument('--resume-frontends', action='store_true', help='Preserve the prior attempt, then rebuild existing frontends')
     parser.add_argument('--frontend-oracle',type=Path,help='Reuse verified immutable frontend/SDK artifacts in a fresh bridge build')
+    parser.add_argument('--parser-payload-skip', action='store_true', help='Apply the explicit upstream Lcod payload-skip update after the pinned integration chain')
     args = parser.parse_args()
     if args.frontend_oracle and args.resume_frontends:
         parser.error('frontend reuse requires a fresh output directory')
@@ -34,11 +35,12 @@ def main():
     library = args.rust_library.resolve(strict=True)
     meta = dict(stage='prepare', pid=os.getpid(), commands=[],
                 started_utc=datetime.now(timezone.utc).isoformat(),
-                ffmpeg_revision=FFMPEG_REVISION,
+                ffmpeg_revision=FFMPEG_REVISION, parser_payload_skip=args.parser_payload_skip,
                 rust_library_sha256=hashlib.sha256(library.read_bytes()).hexdigest())
     attempt = 1
     if args.resume_frontends:
         previous = json.loads((output/'progress.json').read_text())
+        assert previous.get('parser_payload_skip', False) == args.parser_payload_skip
         assert previous['ffmpeg_revision'] == FFMPEG_REVISION
         assert previous['rust_library_sha256'] == meta['rust_library_sha256']
         attempt = previous.get('attempt', 1)+1
@@ -74,6 +76,7 @@ def main():
         parent=args.frontend_oracle.resolve()
         prior=json.loads((parent/'progress.json').read_text())
         assert prior['stage']=='complete' and prior['ffmpeg_revision']==FFMPEG_REVISION
+        assert prior.get('parser_payload_skip', False) == args.parser_payload_skip
         for name,expected in prior['artifacts_sha256'].items():
             assert hashlib.sha256((parent/name).read_bytes()).hexdigest()==expected, name
         for name in ['sdk-source','c-install','ffmpeg-source']:
@@ -83,6 +86,7 @@ def main():
         meta['verified_parent_artifacts_sha256']=prior['artifacts_sha256']
         meta['sdk_patches_sha256']=prior['sdk_patches_sha256']
         meta['ffmpeg_patches_sha256']=prior['ffmpeg_patches_sha256']
+        meta['extra_ffmpeg_patches_sha256']=prior.get('extra_ffmpeg_patches_sha256', {})
         save()
     if not args.resume_frontends and not args.frontend_oracle:
         run('verify-reference', [sys.executable, ROOT/'tools/verify-reference.py'])
@@ -124,6 +128,11 @@ def main():
         meta['ffmpeg_patches_sha256'] = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in plugin_patches}
         for i, patch in enumerate(plugin_patches):
             run(f'ffmpeg-patch-{i:02}', ['patch','--batch','--forward','--fuzz=0','-p1','-i',patch], ffmpeg)
+        if args.parser_payload_skip:
+            extra = ROOT/'reference/ffmpeg-patches/0001-skip-payload-with-lcod.patch'
+            meta['extra_ffmpeg_patches_sha256'] = {extra.name: hashlib.sha256(extra.read_bytes()).hexdigest()}
+            save()
+            run('ffmpeg-payload-skip', ['patch','--batch','--forward','--fuzz=0','-p1','-i',extra], ffmpeg)
         run('ffmpeg-snapshot', ['jj','describe','-m','test: pinned SDK JPEG XS integration patches'], ffmpeg)
     pcs = list(prefix.glob('lib*/pkgconfig/SvtJpegxs.pc'))
     if len(pcs)!=1:

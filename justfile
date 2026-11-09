@@ -484,9 +484,16 @@ perf-counters directory output scope:
 perf-kernel-build output log:
     TMPDIR="$HOME/tmp" CARGO_INCREMENTAL=0 flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 8G --jobs 4 -- taskset -c 0-3 bash -ec 'cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets -- -D warnings; cargo test --manifest-path rust/Cargo.toml --workspace --lib; cargo build --manifest-path rust/Cargo.toml --release -p zenjpegxs-cref --example performance; cp rust/target/release/examples/performance "$1"' -- '{{output}}' > '{{log}}' 2>&1
 
-i270-counter-pairs before after inputs stream output arm log mode="uniform":
-    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 8G --jobs 4 -- taskset -c 0-3 python3 tools/run-counter-pairs.py '{{before}}' '{{after}}' '{{inputs}}' '{{stream}}' '{{output}}' --arm '{{arm}}' --mode '{{mode}}' > '{{log}}' 2>&1
+i270-counter-pairs before after inputs stream output arm log mode="uniform" events="{cpu_core/cpu-cycles/u,cpu_core/instructions/u,cpu_core/branch-instructions/u,cpu_core/branch-misses/u},task-clock,context-switches,page-faults" image="1003" edge="1024":
+    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 8G --jobs 4 -- taskset -c 0-3 python3 tools/run-counter-pairs.py '{{before}}' '{{after}}' '{{inputs}}' '{{stream}}' '{{output}}' --arm '{{arm}}' --mode '{{mode}}' --events '{{events}}' --id '{{image}}' --edge '{{edge}}' > '{{log}}' 2>&1
 
 # Parity and portable builds for an encoder kernel change, on bounded i270 cores.
 perf-encoder-gates log:
     TMPDIR="$HOME/tmp" CARGO_INCREMENTAL=0 flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 8G --jobs 4 -- taskset -c 0-3 bash -ec 'cargo build --manifest-path rust/Cargo.toml --release -p zenjpegxs --example identity; for suite in smoke knobs lossless matrix; do rust/target/release/examples/identity "$suite"; done; for target in aarch64-unknown-linux-gnu i686-unknown-linux-gnu wasm32-unknown-unknown; do cargo check --manifest-path rust/Cargo.toml -p zenjpegxs --lib --no-default-features --target "$target"; done; cargo check --manifest-path rust/Cargo.toml -p zenjpegxs --lib --no-default-features --features avx512' > '{{log}}' 2>&1
+
+# Opt-in FFmpeg parser update; retain the original frontend as a separate control.
+framework-payload-skip output rust_library:
+    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 8G --jobs 4 -- taskset -c 0-3 python3 tools/build-framework-oracle.py '{{output}}' --rust-library '{{rust_library}}' --parser-payload-skip > '{{output}}.log' 2>&1
+
+upstream-progress output:
+    python3 tools/supervise-upstream.py '{{output}}'

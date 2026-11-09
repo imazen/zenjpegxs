@@ -8,6 +8,8 @@
 
 ### Added
 
+- Explicit FFmpeg Lcod payload-skip frontend variant with unchanged pinned controls, 22 interoperability cases and eight open-pipe frame checks.
+
 - Bounded unary-run parity witnesses and an i270 counter comparison; retain the existing production reader after the candidate did not demonstrate a gain.
 
 - Minimal integer wavelet axis-order witness, peer-only diagnostic, profile-signalling audit, and 45 exact unmodified-peer controls through explicit encoder declarations (ed2042f7, 4b3fcdd8).
