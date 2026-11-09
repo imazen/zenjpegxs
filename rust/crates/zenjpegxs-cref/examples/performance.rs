@@ -152,7 +152,10 @@ fn main() {
         }
     }));
     let uniform = std::env::var_os("XS_BENCH_UNIFORM").is_some();
+    let lossless = std::env::var_os("XS_BENCH_LOSSLESS").is_some();
+    assert!(!(uniform && lossless), "choose one explicit benchmark mode");
     let cfg = EncoderConfig {
+        lossless,
         quantization: if uniform {
             QuantType::Uniform
         } else {
@@ -200,6 +203,7 @@ fn main() {
         1,
     ];
     ccfg[9] = uniform as u32;
+    ccfg[16] = lossless as u32;
     let stride = [w as u32, w as u32, w as u32, 0];
     if std::env::var_os("XS_PROFILE_ARM").is_some() {
         let arm = std::env::var("XS_PROFILE_ARM").expect("UTF-8 profiling arm");

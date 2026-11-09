@@ -459,11 +459,17 @@ optimization-sources first output log extra="":
 uniform-quant-test log:
     cd rust && TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo test -p zenjpegxs --lib uniform_ -- --nocapture > '{{log}}' 2>&1
 
-perf-adoption before after inputs output:
-    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/run-perf-adoption.py '{{before}}' '{{after}}' '{{inputs}}' '{{output}}'
+perf-adoption before after inputs output mode="uniform" baseline="66127e152257" cpuset="":
+    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/run-perf-adoption.py '{{before}}' '{{after}}' '{{inputs}}' '{{output}}' --quantizer '{{mode}}' --baseline-commit '{{baseline}}' {{cpuset}}
 
 uniform-profile binary baseline output stream arm tag tool="stat":
     TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/profile-performance.py '{{binary}}' '{{baseline}}' '{{output}}' --tool '{{tool}}' --arm '{{arm}}' --frames 300 --tag '{{tag}}' --uniform --stream '{{stream}}'
 
 perf-adoption-analyze run output:
     python3 tools/analyze-perf-adoption.py '{{run}}' '{{output}}'
+
+raw-gcli-test log:
+    cd rust && TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo test -p zenjpegxs --lib raw_gcli_ -- --nocapture > '{{log}}' 2>&1
+
+lossless-profile binary baseline output stream arm tag tool="stat":
+    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/profile-performance.py '{{binary}}' '{{baseline}}' '{{output}}' --tool '{{tool}}' --arm '{{arm}}' --frames 300 --tag '{{tag}}' --lossless --stream '{{stream}}'

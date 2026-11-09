@@ -925,3 +925,65 @@ pub(crate) fn gcli_groups(coeff: &[[u16; 32]], out: &mut [[u8; 8]]) {
         ]
     );
 }
+
+// Raw GCLIs are one nibble each. Build natural-order pairs explicitly so the
+// generic implementation retains byte order on every target.
+#[attune(_*_t, +v4(cfg(avx512)), +v4x(cfg(avx512)), define(u16x16))]
+fn k_pack_raw_gcli(token: Token, input: &[u8; 32], output: &mut [u8; 16]) -> bool {
+    let words = u16x16::from_array_t(
+        token,
+        core::array::from_fn(|i| u16::from_le_bytes([input[2 * i], input[2 * i + 1]])),
+    );
+    if (words & u16x16::splat_t(token, 0xf0f0))
+        .simd_ne(u16x16::splat_t(token, 0))
+        .any_true()
+    {
+        return false;
+    }
+    let packed = ((words.shl::<4>() & u16x16::splat_t(token, 0xf0)) | words.shr_logical::<8>())
+        .bitcast_i16x16();
+    output.copy_from_slice(&packed.narrow_saturating_u8(packed).to_array()[..16]);
+    true
+}
+
+pub(crate) fn pack_raw_gcli(input: &[u8; 32], output: &mut [u8; 16]) -> bool {
+    attuned!(
+        k_pack_raw_gcli(input, output),
+        [
+            _v4x(cfg(avx512)),
+            _v4(cfg(avx512)),
+            _v3,
+            _neon,
+            _wasm128,
+            _scalar
+        ]
+    )
+}
+
+#[attune(_*_t, +v4(cfg(avx512)), +v4x(cfg(avx512)), define(u16x16))]
+fn k_unpack_raw_gcli(token: Token, input: &[u8; 16], output: &mut [u8; 32]) {
+    let packed = u16x16::from_array_t(token, input.map(u16::from));
+    let words = packed.shr_logical::<4>() | ((packed & u16x16::splat_t(token, 15)).shl::<8>());
+    for (pair, word) in output
+        .as_chunks_mut::<2>()
+        .0
+        .iter_mut()
+        .zip(words.to_array())
+    {
+        *pair = word.to_le_bytes();
+    }
+}
+
+pub(crate) fn unpack_raw_gcli(input: &[u8; 16], output: &mut [u8; 32]) {
+    attuned!(
+        k_unpack_raw_gcli(input, output),
+        [
+            _v4x(cfg(avx512)),
+            _v4(cfg(avx512)),
+            _v3,
+            _neon,
+            _wasm128,
+            _scalar
+        ]
+    )
+}

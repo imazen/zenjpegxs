@@ -658,9 +658,7 @@ pub(crate) fn unpack_precinct(
             if raw {
                 let gw = bi.gcli_width as usize;
                 spend(&mut left, gw as u32 * 4)?;
-                for i in 0..gw {
-                    band.gcli[y * gw + i] = r.nibble();
-                }
+                r.raw_gclis(&mut band.gcli[y * gw..(y + 1) * gw]);
             } else {
                 read_gcli(
                     r,

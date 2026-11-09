@@ -309,6 +309,30 @@ impl NibbleWriter<'_, '_> {
         }
     }
 
+    /// Bulk raw-GCLI path; guarded puts retain short-buffer and corrupt-value
+    /// behavior when a complete packed block cannot be written.
+    pub(crate) fn extend(&mut self, mut values: &[u8]) {
+        while self.nnib != 0 && !values.is_empty() {
+            self.put(values[0] as u32);
+            values = &values[1..];
+        }
+        let (chunks, tail) = values.as_chunks::<32>();
+        for chunk in chunks {
+            if let Some(out) = self.w.mem.get_mut(self.pos..self.pos + 16)
+                && crate::kernels::pack_raw_gcli(chunk, out.try_into().unwrap())
+            {
+                self.pos += 16;
+                continue;
+            }
+            for &g in chunk {
+                self.put(g as u32);
+            }
+        }
+        for &g in tail {
+            self.put(g as u32);
+        }
+    }
+
     pub(crate) fn finish(mut self) {
         let mut n = self.nnib;
         let a = self.acc;
@@ -326,5 +350,57 @@ impl NibbleWriter<'_, '_> {
         }
         self.w.offset = self.pos as u32;
         self.w.bits_used = n * 4;
+    }
+}
+
+#[cfg(test)]
+mod raw_tests {
+    use super::*;
+    use alloc::vec::Vec;
+
+    #[test]
+    fn raw_gcli_bulk_preserves_guarded_nibble_writes() {
+        use archmage::testing::{CompileTimePolicy, for_each_token_permutation};
+        let report = for_each_token_permutation(CompileTimePolicy::Fail, |permutation| {
+            for n in 0..=160 {
+                for capacity in 0..=100 {
+                    for initial in [0, 4] {
+                        for invalid in [false, true] {
+                            let values: Vec<u8> = (0..n)
+                                .map(|i| ((i * 13 + n) & if invalid { 255 } else { 15 }) as u8)
+                                .collect();
+                            let mut expected = [0xa5; 104];
+                            let mut actual = expected;
+                            let (expected_pos, expected_bits) = {
+                                let mut writer = BitWriter::new(&mut expected[2..2 + capacity]);
+                                writer.bits_used = initial;
+                                let mut w = writer.nibble_writer();
+                                for &g in &values {
+                                    w.put(g as u32);
+                                }
+                                w.finish();
+                                (writer.offset, writer.bits_used)
+                            };
+                            let (pos, bits) = {
+                                let mut writer = BitWriter::new(&mut actual[2..2 + capacity]);
+                                writer.bits_used = initial;
+                                let mut w = writer.nibble_writer();
+                                let at = n / 3;
+                                w.extend(&values[..at]);
+                                w.extend(&values[at..]);
+                                w.finish();
+                                (writer.offset, writer.bits_used)
+                            };
+                            assert_eq!((pos, bits), (expected_pos, expected_bits));
+                            assert_eq!(
+                                actual, expected,
+                                "n={n} cap={capacity} initial={initial} invalid={invalid} {permutation}"
+                            );
+                        }
+                    }
+                }
+            }
+        });
+        std::eprintln!("{report}");
     }
 }

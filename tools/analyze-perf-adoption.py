@@ -47,7 +47,8 @@ def main():
                 rows.append(dict(pair=pair,image=image,threads=threads,before=before,after=after,
                     qualified=qualified,
                     rust_speedup={stage: before[stage+'/Rust/reuse-output']['mean_ms']/after[stage+'/Rust/reuse-output']['mean_ms'] if qualified[stage] else None for stage in ['encode','decode']}))
-    summary=dict(scope='Repeated warm RGB8 photo 1003 at 1024x768 and screen 8201 at 1920x1080; uniform 4 bpp LowLatency/RCT, one/four physical cores; two paired launches with reversed binary order. Pinned C 0.10 correctness oracle, not current upstream main. No changing-video or network latency claim.',
+    mode = progress.get('quantizer', 'uniform')
+    summary=dict(scope=f'Repeated warm RGB8 photo 1003 at 1024x768 and screen 8201 at 1920x1080; {mode} LowLatency/RCT, one/four physical cores; two paired launches with reversed binary order. Lossy modes use 4 bpp; lossless size is content-dependent. Pinned C 0.10 correctness oracle, not current upstream main. No changing-video or network latency claim.',
                  progress=progress,rows=rows,host=platform.node(),
                  artifacts=str(a.run.resolve()), measured_cells=16,
                  qualified_stage_pairs=sum(sum(r['qualified'].values()) for r in rows), required_stage_pairs=16,

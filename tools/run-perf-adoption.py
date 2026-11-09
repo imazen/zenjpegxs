@@ -19,9 +19,11 @@ def main():
     for name in ['before', 'after', 'inputs', 'output']:
         p.add_argument(name, type=Path)
     p.add_argument("--cpuset", action="store_true", help="Enforce a per-cell systemd CPU scope on hybrid CPUs")
+    p.add_argument("--quantizer", choices=["uniform", "deadzone", "lossless"], default="uniform")
+    p.add_argument("--baseline-commit", default="66127e152257")
     a = p.parse_args()
     a.output.mkdir(parents=True, exist_ok=False)
-    meta = dict(stage='prepare', pid=os.getpid(), baseline_product_commit='66127e152257',
+    meta = dict(stage='prepare', pid=os.getpid(), baseline_product_commit=a.baseline_commit, quantizer=a.quantizer,
                 binary_sha256={arm: sha(getattr(a, arm)) for arm in ['before', 'after']},
                 completed=[], required=16, started_utc=datetime.now(timezone.utc).isoformat())
     def save():
@@ -29,7 +31,7 @@ def main():
         (a.output / 'progress.json').write_text(json.dumps(meta, indent=2) + '\n')
     source_root = Path(__file__).resolve().parents[1]
     meta['candidate_source_sha256'] = {str(p.relative_to(source_root)): sha(p) for p in
-        [source_root/'rust/crates/zenjpegxs/src/quant.rs', source_root/'rust/crates/zenjpegxs-cref/examples/performance.rs']}
+        [*sorted((source_root/'rust/crates/zenjpegxs/src').rglob('*.rs')), source_root/'rust/crates/zenjpegxs-cref/examples/performance.rs']}
     save()
     try:
         for pair in range(2):
@@ -46,10 +48,16 @@ def main():
                         command = ['taskset', '-c', cpus, str(getattr(a, arm).resolve()),
                                    str(source.resolve()), str(w), str(h), '4', '0', str(threads), cpus,
                                    str(cell / 'result.json'), str(cell / 'stream.jxs')]
-                        env = dict(os.environ, XS_BENCH_UNIFORM='1', XS_BENCH_REUSE_OUTPUT='only')
+                        env = dict(os.environ, XS_BENCH_REUSE_OUTPUT='only')
+                        env.pop('XS_BENCH_UNIFORM', None)
+                        env.pop('XS_BENCH_LOSSLESS', None)
+                        if a.quantizer == 'uniform':
+                            env['XS_BENCH_UNIFORM'] = '1'
+                        elif a.quantizer == 'lossless':
+                            env['XS_BENCH_LOSSLESS'] = '1'
                         if a.cpuset:
                             env.update(ZENBENCH_CPU_POLICY='performance', ZENBENCH_CPU_SET=cpus)
-                            preserve = '--preserve-env=TMPDIR,XS_BENCH_UNIFORM,XS_BENCH_REUSE_OUTPUT,ZENBENCH_CPU_POLICY,ZENBENCH_CPU_SET,ZENBENCH_GATE_TRACE'
+                            preserve = '--preserve-env=TMPDIR,XS_BENCH_UNIFORM,XS_BENCH_LOSSLESS,XS_BENCH_REUSE_OUTPUT,ZENBENCH_CPU_POLICY,ZENBENCH_CPU_SET,ZENBENCH_GATE_TRACE'
                             # A system scope enables cpuset even when the user
                             # manager has no delegated cpuset controller. Keep a
                             # hard memory cap here and run the workload as caller.

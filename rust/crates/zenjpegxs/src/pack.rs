@@ -173,9 +173,7 @@ pub(crate) fn precinct(
                 let g = pi.global_band_info[idx as usize];
                 let c = g.comp_id as usize;
                 let b = g.band_id as usize;
-                for &g in p.line(c, b, y).gcli {
-                    nibbles.put(g as u32);
-                }
+                nibbles.extend(p.line(c, b, y).gcli);
             }
             nibbles.finish();
             align_check(w, start, p.gcli_size[i])?;
