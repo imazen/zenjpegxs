@@ -1,6 +1,5 @@
 //! Container interoperability driver. Codec work stays in the safe Rust crate.
 #![forbid(unsafe_code)]
-use enough::Unstoppable;
 use std::error::Error;
 use std::io::{Read, Write};
 use std::sync::Arc;
@@ -16,6 +15,44 @@ mod fixture;
 mod ts;
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 const FRAME_LIMIT: usize = 256 * 1024 * 1024;
+
+/// Caller-selected complete-frame publication, separate from muxer defaults.
+trait LiveMuxer: Muxer {
+    fn begin_live(&mut self, tracks: &[TrackInfo]) -> Result<()>;
+    fn publish_frame(&mut self) -> Result<()>;
+}
+impl LiveMuxer for zenmp4::Mp4Muxer {
+    fn begin_live(&mut self, tracks: &[TrackInfo]) -> Result<()> {
+        let timing = self.begin_exact_timing(tracks, MuxHint::forward_only())?;
+        if timing.patches_at_finish() {
+            return Err("forward output requires no patches".into());
+        }
+        Ok(())
+    }
+    fn publish_frame(&mut self) -> Result<()> {
+        self.flush_ready_fragment(None)?;
+        Ok(())
+    }
+}
+impl LiveMuxer for zenwebm::WebmMuxer {
+    fn begin_live(&mut self, tracks: &[TrackInfo]) -> Result<()> {
+        self.begin(tracks, MuxHint::forward_only())?;
+        Ok(())
+    }
+    fn publish_frame(&mut self) -> Result<()> {
+        self.flush_cluster(None)?;
+        Ok(())
+    }
+}
+impl LiveMuxer for ts::TsMuxer {
+    fn begin_live(&mut self, tracks: &[TrackInfo]) -> Result<()> {
+        self.begin(tracks, MuxHint::forward_only())?;
+        Ok(())
+    }
+    fn publish_frame(&mut self) -> Result<()> {
+        Ok(()) // PES packets are pending immediately after write_packet.
+    }
+}
 
 fn track(layout: ImageLayout, clock: TimeBase, matroska: bool) -> Result<TrackInfo> {
     let mut track = TrackInfo::video(
@@ -42,7 +79,7 @@ fn track(layout: ImageLayout, clock: TimeBase, matroska: bool) -> Result<TrackIn
     Ok(track.build()?)
 }
 
-fn mux<M: Muxer>(
+fn mux<M: LiveMuxer>(
     mut muxer: M,
     matroska: bool,
     clock: TimeBase,
@@ -80,11 +117,7 @@ fn mux<M: Muxer>(
                             return Err("track configuration changed".into());
                         }
                     } else {
-                        let timing = muxer
-                            .begin(&[track(current, clock, matroska)?], MuxHint::forward_only())?;
-                        if timing.patches_at_finish() {
-                            return Err("forward output requires no patches".into());
-                        }
+                        muxer.begin_live(&[track(current, clock, matroska)?])?;
                         layout = Some(current);
                     }
                     let packet = Packet::from_vec(std::mem::take(&mut frame))?
@@ -93,7 +126,8 @@ fn mux<M: Muxer>(
                         .with_dts(Timestamp::new(ordinal, clock))
                         .with_duration_ticks(1)
                         .with_random_access(RandomAccess::Yes);
-                    muxer.write_packet(packet, &Unstoppable)?;
+                    muxer.write_packet(packet, None)?;
+                    muxer.publish_frame()?;
                     output.write_all(muxer.pending_output())?;
                     let pending = muxer.pending_output().len();
                     muxer.consume_output(pending);
@@ -109,7 +143,7 @@ fn mux<M: Muxer>(
     if layout.is_none() {
         return Err("input has no frames".into());
     }
-    let finish = muxer.finish(&Unstoppable)?;
+    let finish = muxer.finish(None)?;
     if !finish.patches.is_empty() {
         return Err("unexpected output patch".into());
     }
@@ -145,27 +179,38 @@ fn drain_demux(
 }
 
 fn demux<D: Demuxer, S: ReadAt>(mut demuxer: D, mut source: S, output: impl Write) -> Result<()> {
-    let mut cursor = ReadAtCursor::new(DriveOptions::new(0, 4096));
+    demux_with_read_size(&mut demuxer, &mut source, output, 4096)
+}
+
+fn demux_with_read_size<D: Demuxer, S: ReadAt>(
+    demuxer: &mut D,
+    source: &mut S,
+    output: impl Write,
+    read_size: usize,
+) -> Result<()> {
+    let mut cursor = ReadAtCursor::new(DriveOptions::new(0, read_size));
     drain_demux(
         || {
             cursor
-                .next(&mut source, &mut DemuxStage(&mut demuxer), &Unstoppable)
+                .next(source, &mut DemuxStage(demuxer), None)
                 .map_err(|e| format!("{e:?}").into())
         },
         output,
     )
 }
 
-fn demux_stream<D: Demuxer>(demuxer: D, input: impl Read, output: impl Write) -> Result<()> {
+fn demux_stream<D: Demuxer>(mut demuxer: D, input: impl Read, output: impl Write) -> Result<()> {
     // Fragment parsing can revisit the preceding mdat header. Retain a bounded
     // compressed-data window, never the complete video. A farther seek fails.
-    let source = zencodec_io::BufferedReadAt::new(
+    let mut source = zencodec_io::BufferedReadAt::new(
         input,
         zencodec_io::BufferPolicy::Window {
             window_bytes: FRAME_LIMIT,
         },
     );
-    demux(demuxer, source, output)
+    // A blocking live pipe must fulfill only the parser's minimum. Speculative
+    // 4 KiB reads can wait for the next frame even when this frame is complete.
+    demux_with_read_size(&mut demuxer, &mut source, output, 1)
 }
 
 fn main() -> Result<()> {
@@ -332,6 +377,93 @@ mod tests {
         assert_eq!(recovered, source);
         assert!(container.windows(8).any(|x| x == b"matroska"));
         assert!(container.windows(15).any(|x| x == b"V_MS/VFW/FOURCC"));
+    }
+
+    #[test]
+    fn each_frame_is_readable_before_requesting_the_next_input_frame() {
+        use std::{cell::Cell, rc::Rc};
+        struct Input<'a> {
+            source: &'a [u8],
+            read: Rc<Cell<usize>>,
+            published: Rc<Cell<usize>>,
+            frame_bytes: usize,
+        }
+        impl Read for Input<'_> {
+            fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
+                let at = self.read.get();
+                if at.is_multiple_of(self.frame_bytes) {
+                    assert_eq!(self.published.get(), at, "mux held the previous frame");
+                }
+                let n = out
+                    .len()
+                    .min(self.frame_bytes - at % self.frame_bytes)
+                    .min(self.source.len() - at);
+                out[..n].copy_from_slice(&self.source[at..at + n]);
+                self.read.set(at + n);
+                Ok(n)
+            }
+        }
+        struct Output<'a> {
+            bytes: Vec<u8>,
+            expected: &'a [u8],
+            read: Rc<Cell<usize>>,
+            published: Rc<Cell<usize>>,
+            matroska: bool,
+        }
+        impl Write for Output<'_> {
+            fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+                self.bytes.extend_from_slice(data);
+                Ok(data.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                let mut decoded = Vec::new();
+                let source = zencodec::source::SliceReadAt::new(&self.bytes);
+                if self.matroska {
+                    demux(
+                        zenwebm::WebmDemuxer::new(MediaLimits::default()),
+                        source,
+                        &mut decoded,
+                    )
+                } else {
+                    demux(
+                        zenmp4::Mp4Demuxer::new(MediaLimits::default()),
+                        source,
+                        &mut decoded,
+                    )
+                }
+                .unwrap();
+                assert_eq!(decoded, self.expected[..self.read.get()]);
+                self.published.set(self.read.get());
+                Ok(())
+            }
+        }
+        let source = frames();
+        assert_eq!(source.len() % 4, 0); // The fixture uses fixed-size codestreams.
+        for matroska in [false, true] {
+            let read = Rc::new(Cell::new(0));
+            let published = Rc::new(Cell::new(0));
+            let input = Input {
+                source: &source,
+                read: read.clone(),
+                published: published.clone(),
+                frame_bytes: source.len() / 4,
+            };
+            let output = Output {
+                bytes: Vec::new(),
+                expected: &source,
+                read,
+                published: published.clone(),
+                matroska,
+            };
+            let clock = TimeBase::new(1, 25).unwrap();
+            if matroska {
+                mux(zenwebm::WebmMuxer::new(), true, clock, input, output)
+            } else {
+                mux(zenmp4::Mp4Muxer::new(), false, clock, input, output)
+            }
+            .unwrap();
+            assert_eq!(published.get(), source.len());
+        }
     }
 
     #[test]

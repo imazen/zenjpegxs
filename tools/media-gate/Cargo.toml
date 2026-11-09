@@ -13,7 +13,6 @@ zencodec-media = { path = "../../reference/media-deps/zencodec/zencodec-media" }
 zencodec-io = { path = "../../reference/media-deps/zencodec/zencodec-io", features = ["std"] }
 zenmp4 = { path = "../../reference/media-deps/zenavif/zenmp4" }
 zenwebm = { path = "../../reference/media-deps/zenextras/zenwebm" }
-enough = { version = "0.4.4", default-features = false }
 
 [patch."https://github.com/imazen/zencodec"]
 zencodec-media = { path = "../../reference/media-deps/zencodec/zencodec-media" }
@@ -21,3 +20,6 @@ zencodec = { path = "../../reference/media-deps/zencodec" }
 
 [patch.crates-io]
 zencodec = { path = "../../reference/media-deps/zencodec" }
+zencodec-media = { path = "../../reference/media-deps/zencodec/zencodec-media" }
+zencodec-io = { path = "../../reference/media-deps/zencodec/zencodec-io" }
+zenpixels = { git = "https://github.com/imazen/zenpixels", rev = "fa836abf72afe9826e866dc25712b7c800323962" }

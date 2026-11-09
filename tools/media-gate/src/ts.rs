@@ -1,6 +1,5 @@
 //! Single-program JPEG XS MPEG-TS transport for interoperability controls.
 //! Stream-type/descriptor mapping follows the pinned SVT FFmpeg integration.
-use enough::Stop;
 use zencodec_media::container::{MuxFinish, MuxHint, MuxTiming, Muxer};
 use zencodec_media::packet::Packet;
 use zencodec_media::session::SessionError;
@@ -176,8 +175,8 @@ impl Muxer for TsMuxer {
         self.track = Some(tracks[0].clone());
         Ok(MuxTiming::streaming())
     }
-    fn write_packet(&mut self, packet: Packet, stop: &dyn Stop) -> Result<()> {
-        stop.check()?;
+    fn write_packet(&mut self, packet: Packet, pulse: Option<&dyn zencodec::Pulse>) -> Result<()> {
+        pulse.unwrap_or(&zencodec::NoPulse).check()?;
         let Some(track) = self.track.as_ref() else {
             return bad("begin must precede packets");
         };
@@ -226,8 +225,8 @@ impl Muxer for TsMuxer {
     fn take_output(&mut self, into: &mut Vec<u8>) {
         into.append(&mut self.pending);
     }
-    fn finish(self, stop: &dyn Stop) -> Result<MuxFinish> {
-        stop.check()?;
+    fn finish(self, pulse: Option<&dyn zencodec::Pulse>) -> Result<MuxFinish> {
+        pulse.unwrap_or(&zencodec::NoPulse).check()?;
         Ok(MuxFinish::new(self.pending, vec![]))
     }
 }
