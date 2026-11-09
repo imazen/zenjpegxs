@@ -879,3 +879,49 @@ mod parity {
         std::eprintln!("{report}");
     }
 }
+
+// Group reduction follows C's batched GCLI path. Every merged magnitude is an
+// exactly representable positive f32 integer (1..=65535), so its exponent gives
+// the same highest-set-bit index, including zero/sign-only coefficient groups.
+#[attune(_*_t, +v4(cfg(avx512)), +v4x(cfg(avx512)), define(u64x4, i32x8))]
+fn k_gcli_groups(token: Token, coeff: &[[u16; 32]], out: &mut [[u8; 8]]) {
+    for (data, output) in coeff.iter().zip(out) {
+        let groups: [[u64; 4]; 2] = core::array::from_fn(|half| {
+            core::array::from_fn(|i| {
+                let at = half * 16 + i * 4;
+                u64::from(data[at])
+                    | (u64::from(data[at + 1]) << 16)
+                    | (u64::from(data[at + 2]) << 32)
+                    | (u64::from(data[at + 3]) << 48)
+            })
+        });
+        let merged = groups.map(|g| {
+            let word = u64x4::from_array_t(token, g);
+            let pair = word | word.shr_logical::<32>();
+            let four = pair | pair.shr_logical::<16>();
+            (((four & u64x4::splat_t(token, 0x7fff)).shl::<1>()) | u64x4::splat_t(token, 1))
+                .to_array()
+        });
+        let values =
+            i32x8::from_array_t(token, core::array::from_fn(|i| merged[i / 4][i % 4] as i32))
+                .to_f32();
+        let indices = values.bitcast_to_i32().shr_arithmetic::<23>() - i32x8::splat_t(token, 127);
+        let words = indices.narrow_saturating_i16(indices);
+        let bytes = words.narrow_saturating_u8(words).to_array();
+        output.copy_from_slice(&bytes[..8]);
+    }
+}
+#[inline]
+pub(crate) fn gcli_groups(coeff: &[[u16; 32]], out: &mut [[u8; 8]]) {
+    attuned!(
+        k_gcli_groups(coeff, out),
+        [
+            _v4x(cfg(avx512)),
+            _v4(cfg(avx512)),
+            _v3,
+            _neon,
+            _wasm128,
+            _scalar
+        ]
+    );
+}

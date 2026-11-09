@@ -798,6 +798,13 @@ impl LowCpuContext {
 
 /// Shared by precinct preparation and the unpublished upstream test adapter.
 pub(crate) fn count_gcli(coeff: &[u16], gcli: &mut [u8]) {
+    if coeff.len() >= 64 {
+        let (blocks, tail) = coeff.as_chunks::<32>();
+        let (bulk, rest) = gcli.split_at_mut(blocks.len() * 8);
+        crate::kernels::gcli_groups(blocks, bulk.as_chunks_mut::<8>().0);
+        count_gcli(tail, rest);
+        return;
+    }
     for (group, data) in coeff.chunks(4).enumerate() {
         let merged = data.iter().fold(0u16, |a, &b| a | b).wrapping_shl(1);
         gcli[group] = if merged == 0 {

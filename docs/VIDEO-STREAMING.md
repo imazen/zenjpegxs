@@ -46,6 +46,42 @@ run-heavy: done rc=0 2s | peak-RSS 0.09GiB | min-avail 48926MiB | peak-load 0.85
 run-heavy: done rc=0 2s | peak-RSS 0.09GiB | min-avail 48913MiB | peak-load 0.78
 ```
 
+## Batched GCLI follow-up (2026-11-09)
+
+The encoder now reduces coefficient groups with an attune SIMD kernel. Its
+integer-to-float conversion is exact over the complete 16-bit merged range;
+the exponent gives the same GCLI as scalar C. Exhaustive C comparisons cover
+all 65,536 values in each of four coefficient positions, sign-only groups,
+and widths 0–257. All four selected GCLI/significance controls pass on native
+x86 (seven dispatch permutations) and ARM (nine). ARM product/all-target tests
+and strict x86 workspace Clippy also pass.
+
+Three paired warm pipeline launches compare the previous binary with this
+kernel, retaining the cooperative shared-pool control. Median milliseconds:
+
+| Pair | Rust before | C before control | Rust after | C after control |
+|---|---:|---:|---:|---:|
+| 1 | 10.164 | 7.001 | 9.254 | 7.143 |
+| 2 | 10.623 | 8.059 | 9.581 | 7.642 |
+| 3 | 11.375 | 8.167 | 9.473 | 7.541 |
+
+The improvement persists across the paired launches, while C variability remains
+visible and the pipeline still trails C. The input and four-core configuration
+are the same repeated RGB8 pilot described above. These are separate cohorts,
+not changing-video, network or deadline measurements. The
+[receipt](../benchmarks/gcli_streaming_2026-11-09.json) retains both binary hashes,
+source hashes, all six log hashes, tail statistics and resource receipts. Each
+paired launch uses at most 0.09 GiB peak RSS according to `run-heavy`.
+
+Validation resource receipts:
+
+```text
+x86 C controls: run-heavy: done rc=0 36s | peak-RSS 0.36GiB | min-avail 47758MiB | peak-load 2.21
+ARM C controls: run-heavy: done rc=0 93s | peak-RSS 0.35GiB | min-avail 26206MiB | peak-load 8.64
+ARM product: run-heavy: done rc=0 31s | peak-RSS 0.35GiB | min-avail 27215MiB | peak-load 8.22
+x86 Clippy: run-heavy: done rc=0 12s | peak-RSS 0.40GiB | min-avail 48558MiB | peak-load 0.73
+```
+
 ## Measured frame processing
 
 The [468-cell timing run](../benchmarks/current_vs_c_2026-11-07.md) contains one

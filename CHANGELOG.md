@@ -25,6 +25,8 @@
 
 ### Changed
 
+- Batch encoder GCLI reductions through attune, with exhaustive scalar-C coefficient and vector-tail controls.
+
 - Keep unary VLC decoding inline, with checked full-word refills and the existing zero-padded boundary behavior.
 - Reuse a caller Rayon pool within the configured worker maximum; retain owned pools otherwise.
 

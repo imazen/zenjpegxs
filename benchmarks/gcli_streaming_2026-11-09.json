@@ -1,0 +1,584 @@
+{
+  "scope": "Warm repeated 1920x1080 RGB8 input 8201, four physical cores, 4 bpp, H5/V2, 16-row slices, LowLatency/RCT. Three paired launches, balanced binary order. Every packet and completed frame checked against C. Not changing-video or network latency.",
+  "command": "streaming_latency 8201-1920x1080.rgb 1920 1080 4 4 2,3,4,5 30 shared-yield all",
+  "binary_sha256": {
+    "13_before": "d8c476b9782ac47fdb7cf2771e00e29c27e9e43991cb9094e15848e63f36691c",
+    "15_after": "e965d4e938bf622e9e485823437bca9219a0aa349b82069fc24591274f4b994b"
+  },
+  "source_files_sha256": {
+    "rust/crates/zenjpegxs/src/dwt.rs": "93795e29fd61c2afef5f8aaae5823dfecb4dcc60c5a94b44c933f55a5a9b8df2",
+    "rust/crates/zenjpegxs/src/kernels.rs": "5b0a237be10b8a0d49372ccd41381007cc29a0639679794f2c9ef79cf864e37c"
+  },
+  "runs": [
+    {
+      "file": "gcli-pair-1-binary-13.log",
+      "sha256": "c276403681a507586d6ea64ac9016af815a673182a851de5c8151180d6c39db0",
+      "resources": "run-heavy: done rc=0 3s | peak-RSS 0.09GiB | min-avail 48651MiB | peak-load 0.73",
+      "groups": [
+        {
+          "stage": "encode",
+          "arm": "C",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_packet_ns": {
+              "median": 5829994.0,
+              "p95_nearest_rank": 6356706,
+              "p99_nearest_rank": 6389395
+            },
+            "first_slice_ns": {
+              "median": 195598.5,
+              "p95_nearest_rank": 247738,
+              "p99_nearest_rank": 364858
+            },
+            "header_ns": {
+              "median": 195418.5,
+              "p95_nearest_rank": 247528,
+              "p99_nearest_rank": 364618
+            }
+          }
+        },
+        {
+          "stage": "encode",
+          "arm": "Rust",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_packet_ns": {
+              "median": 6192666.5,
+              "p95_nearest_rank": 6802612,
+              "p99_nearest_rank": 6812031
+            },
+            "first_slice_ns": {
+              "median": 338398.0,
+              "p95_nearest_rank": 357168,
+              "p99_nearest_rank": 359328
+            },
+            "header_ns": {
+              "median": 310.0,
+              "p95_nearest_rank": 380,
+              "p99_nearest_rank": 380
+            }
+          }
+        },
+        {
+          "stage": "pipeline",
+          "arm": "C",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_rows_ns": {
+              "median": 7000725.0,
+              "p95_nearest_rank": 8792958,
+              "p99_nearest_rank": 9367673
+            },
+            "first_rows_ns": null,
+            "first_slice_ns": {
+              "median": 247838.5,
+              "p95_nearest_rank": 2889019,
+              "p99_nearest_rank": 2907249
+            }
+          }
+        },
+        {
+          "stage": "pipeline",
+          "arm": "Rust",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_rows_ns": {
+              "median": 10163843.0,
+              "p95_nearest_rank": 10648144,
+              "p99_nearest_rank": 12079625
+            },
+            "first_rows_ns": {
+              "median": 514211.5,
+              "p95_nearest_rank": 625805,
+              "p99_nearest_rank": 649115
+            },
+            "first_slice_ns": {
+              "median": 329712.5,
+              "p95_nearest_rank": 420527,
+              "p99_nearest_rank": 426767
+            }
+          }
+        }
+      ]
+    },
+    {
+      "file": "gcli-pair-1-binary-15.log",
+      "sha256": "bb5bb09d685e9d0b33609399ef39453745072c4f06e696fcfba059f6cb7755e6",
+      "resources": "run-heavy: done rc=0 2s | peak-RSS 0.09GiB | min-avail 48710MiB | peak-load 0.75",
+      "groups": [
+        {
+          "stage": "encode",
+          "arm": "C",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_packet_ns": {
+              "median": 5916473.0,
+              "p95_nearest_rank": 6310715,
+              "p99_nearest_rank": 6447015
+            },
+            "first_slice_ns": {
+              "median": 197233.5,
+              "p95_nearest_rank": 254928,
+              "p99_nearest_rank": 2848680
+            },
+            "header_ns": {
+              "median": 197068.5,
+              "p95_nearest_rank": 254708,
+              "p99_nearest_rank": 2848380
+            }
+          }
+        },
+        {
+          "stage": "encode",
+          "arm": "Rust",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_packet_ns": {
+              "median": 5685644.5,
+              "p95_nearest_rank": 6455324,
+              "p99_nearest_rank": 6575953
+            },
+            "first_slice_ns": {
+              "median": 298947.5,
+              "p95_nearest_rank": 325288,
+              "p99_nearest_rank": 325718
+            },
+            "header_ns": {
+              "median": 260.0,
+              "p95_nearest_rank": 420,
+              "p99_nearest_rank": 480
+            }
+          }
+        },
+        {
+          "stage": "pipeline",
+          "arm": "C",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_rows_ns": {
+              "median": 7143420.0,
+              "p95_nearest_rank": 9928290,
+              "p99_nearest_rank": 11687838
+            },
+            "first_rows_ns": null,
+            "first_slice_ns": {
+              "median": 248368.0,
+              "p95_nearest_rank": 1541299,
+              "p99_nearest_rank": 3035749
+            }
+          }
+        },
+        {
+          "stage": "pipeline",
+          "arm": "Rust",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_rows_ns": {
+              "median": 9254289.0,
+              "p95_nearest_rank": 9667972,
+              "p99_nearest_rank": 10751084
+            },
+            "first_rows_ns": {
+              "median": 461437.0,
+              "p95_nearest_rank": 608775,
+              "p99_nearest_rank": 647785
+            },
+            "first_slice_ns": {
+              "median": 297498.0,
+              "p95_nearest_rank": 402257,
+              "p99_nearest_rank": 407177
+            }
+          }
+        }
+      ]
+    },
+    {
+      "file": "gcli-pair-2-binary-13.log",
+      "sha256": "c4b0acdbf00a70ca8f178f5b1d9a089c0f16916d338a2849389b6bb5f16e5277",
+      "resources": "run-heavy: done rc=0 3s | peak-RSS 0.09GiB | min-avail 48744MiB | peak-load 0.77",
+      "groups": [
+        {
+          "stage": "encode",
+          "arm": "C",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_packet_ns": {
+              "median": 6007847.5,
+              "p95_nearest_rank": 6560424,
+              "p99_nearest_rank": 6986071
+            },
+            "first_slice_ns": {
+              "median": 204269.0,
+              "p95_nearest_rank": 530296,
+              "p99_nearest_rank": 1031063
+            },
+            "header_ns": {
+              "median": 204029.0,
+              "p95_nearest_rank": 530126,
+              "p99_nearest_rank": 1030803
+            }
+          }
+        },
+        {
+          "stage": "encode",
+          "arm": "Rust",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_packet_ns": {
+              "median": 7023365.5,
+              "p95_nearest_rank": 10098509,
+              "p99_nearest_rank": 10106798
+            },
+            "first_slice_ns": {
+              "median": 282238.0,
+              "p95_nearest_rank": 422167,
+              "p99_nearest_rank": 433107
+            },
+            "header_ns": {
+              "median": 250.0,
+              "p95_nearest_rank": 390,
+              "p99_nearest_rank": 400
+            }
+          }
+        },
+        {
+          "stage": "pipeline",
+          "arm": "C",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_rows_ns": {
+              "median": 8059048.0,
+              "p95_nearest_rank": 9790611,
+              "p99_nearest_rank": 10639895
+            },
+            "first_rows_ns": null,
+            "first_slice_ns": {
+              "median": 252523.0,
+              "p95_nearest_rank": 1028223,
+              "p99_nearest_rank": 1164701
+            }
+          }
+        },
+        {
+          "stage": "pipeline",
+          "arm": "Rust",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_rows_ns": {
+              "median": 10623454.5,
+              "p95_nearest_rank": 14665416,
+              "p99_nearest_rank": 15068544
+            },
+            "first_rows_ns": {
+              "median": 541806.5,
+              "p95_nearest_rank": 1313731,
+              "p99_nearest_rank": 1451340
+            },
+            "first_slice_ns": {
+              "median": 343567.5,
+              "p95_nearest_rank": 410617,
+              "p99_nearest_rank": 580156
+            }
+          }
+        }
+      ]
+    },
+    {
+      "file": "gcli-pair-2-binary-15.log",
+      "sha256": "ede9435138a264f28be88969d5ddefbb973741bc9d50c9fe3944f1475ba5e097",
+      "resources": "run-heavy: done rc=0 2s | peak-RSS 0.09GiB | min-avail 48736MiB | peak-load 0.77",
+      "groups": [
+        {
+          "stage": "encode",
+          "arm": "C",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_packet_ns": {
+              "median": 6230325.5,
+              "p95_nearest_rank": 11496209,
+              "p99_nearest_rank": 11812516
+            },
+            "first_slice_ns": {
+              "median": 217429.0,
+              "p95_nearest_rank": 294498,
+              "p99_nearest_rank": 2510632
+            },
+            "header_ns": {
+              "median": 215608.5,
+              "p95_nearest_rank": 294338,
+              "p99_nearest_rank": 2510412
+            }
+          }
+        },
+        {
+          "stage": "encode",
+          "arm": "Rust",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_packet_ns": {
+              "median": 8009953.5,
+              "p95_nearest_rank": 9023266,
+              "p99_nearest_rank": 9071536
+            },
+            "first_slice_ns": {
+              "median": 296698.0,
+              "p95_nearest_rank": 438256,
+              "p99_nearest_rank": 448837
+            },
+            "header_ns": {
+              "median": 285.0,
+              "p95_nearest_rank": 510,
+              "p99_nearest_rank": 540
+            }
+          }
+        },
+        {
+          "stage": "pipeline",
+          "arm": "C",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_rows_ns": {
+              "median": 7641691.0,
+              "p95_nearest_rank": 10302247,
+              "p99_nearest_rank": 10634705
+            },
+            "first_rows_ns": null,
+            "first_slice_ns": {
+              "median": 250708.0,
+              "p95_nearest_rank": 2968189,
+              "p99_nearest_rank": 3276297
+            }
+          }
+        },
+        {
+          "stage": "pipeline",
+          "arm": "Rust",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_rows_ns": {
+              "median": 9580557.0,
+              "p95_nearest_rank": 11897885,
+              "p99_nearest_rank": 12161234
+            },
+            "first_rows_ns": {
+              "median": 516351.5,
+              "p95_nearest_rank": 783794,
+              "p99_nearest_rank": 1324080
+            },
+            "first_slice_ns": {
+              "median": 326007.5,
+              "p95_nearest_rank": 531946,
+              "p99_nearest_rank": 571375
+            }
+          }
+        }
+      ]
+    },
+    {
+      "file": "gcli-pair-3-binary-13.log",
+      "sha256": "63cd6e4b56a5313fe9f3ed202b879aee2353b703557cf4fa4e33cdfb25cc0599",
+      "resources": "run-heavy: done rc=0 3s | peak-RSS 0.09GiB | min-avail 48770MiB | peak-load 0.79",
+      "groups": [
+        {
+          "stage": "encode",
+          "arm": "C",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_packet_ns": {
+              "median": 6014877.5,
+              "p95_nearest_rank": 7341608,
+              "p99_nearest_rank": 7367338
+            },
+            "first_slice_ns": {
+              "median": 202198.5,
+              "p95_nearest_rank": 394307,
+              "p99_nearest_rank": 395667
+            },
+            "header_ns": {
+              "median": 202008.0,
+              "p95_nearest_rank": 394027,
+              "p99_nearest_rank": 395427
+            }
+          }
+        },
+        {
+          "stage": "encode",
+          "arm": "Rust",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_packet_ns": {
+              "median": 6746672.0,
+              "p95_nearest_rank": 10122688,
+              "p99_nearest_rank": 10137888
+            },
+            "first_slice_ns": {
+              "median": 280873.0,
+              "p95_nearest_rank": 381447,
+              "p99_nearest_rank": 564945
+            },
+            "header_ns": {
+              "median": 255.0,
+              "p95_nearest_rank": 510,
+              "p99_nearest_rank": 670
+            }
+          }
+        },
+        {
+          "stage": "pipeline",
+          "arm": "C",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_rows_ns": {
+              "median": 8167117.5,
+              "p95_nearest_rank": 9295614,
+              "p99_nearest_rank": 9941180
+            },
+            "first_rows_ns": null,
+            "first_slice_ns": {
+              "median": 258048.5,
+              "p95_nearest_rank": 647155,
+              "p99_nearest_rank": 737005
+            }
+          }
+        },
+        {
+          "stage": "pipeline",
+          "arm": "Rust",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_rows_ns": {
+              "median": 11374504.5,
+              "p95_nearest_rank": 12850599,
+              "p99_nearest_rank": 12866729
+            },
+            "first_rows_ns": {
+              "median": 563291.0,
+              "p95_nearest_rank": 1410410,
+              "p99_nearest_rank": 1446720
+            },
+            "first_slice_ns": {
+              "median": 339602.5,
+              "p95_nearest_rank": 582096,
+              "p99_nearest_rank": 610995
+            }
+          }
+        }
+      ]
+    },
+    {
+      "file": "gcli-pair-3-binary-15.log",
+      "sha256": "c2a996caf681f0194cf28eeec8ec1864fce2d8581ba398ae8a5e78f55cbb642e",
+      "resources": "run-heavy: done rc=0 3s | peak-RSS 0.09GiB | min-avail 48699MiB | peak-load 0.89",
+      "groups": [
+        {
+          "stage": "encode",
+          "arm": "C",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_packet_ns": {
+              "median": 6205261.0,
+              "p95_nearest_rank": 7355788,
+              "p99_nearest_rank": 7391587
+            },
+            "first_slice_ns": {
+              "median": 213318.5,
+              "p95_nearest_rank": 757795,
+              "p99_nearest_rank": 758274
+            },
+            "header_ns": {
+              "median": 209333.5,
+              "p95_nearest_rank": 757515,
+              "p99_nearest_rank": 758114
+            }
+          }
+        },
+        {
+          "stage": "encode",
+          "arm": "Rust",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_packet_ns": {
+              "median": 9094821.0,
+              "p95_nearest_rank": 9537093,
+              "p99_nearest_rank": 10036979
+            },
+            "first_slice_ns": {
+              "median": 252673.0,
+              "p95_nearest_rank": 389987,
+              "p99_nearest_rank": 415987
+            },
+            "header_ns": {
+              "median": 295.0,
+              "p95_nearest_rank": 670,
+              "p99_nearest_rank": 950
+            }
+          }
+        },
+        {
+          "stage": "pipeline",
+          "arm": "C",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_rows_ns": {
+              "median": 7541301.0,
+              "p95_nearest_rank": 10329177,
+              "p99_nearest_rank": 11614308
+            },
+            "first_rows_ns": null,
+            "first_slice_ns": {
+              "median": 247663.0,
+              "p95_nearest_rank": 1454980,
+              "p99_nearest_rank": 1709608
+            }
+          }
+        },
+        {
+          "stage": "pipeline",
+          "arm": "Rust",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_rows_ns": {
+              "median": 9472948.5,
+              "p95_nearest_rank": 13038098,
+              "p99_nearest_rank": 13848682
+            },
+            "first_rows_ns": {
+              "median": 513016.0,
+              "p95_nearest_rank": 1414680,
+              "p99_nearest_rank": 1415900
+            },
+            "first_slice_ns": {
+              "median": 315287.5,
+              "p95_nearest_rank": 361717,
+              "p99_nearest_rank": 376457
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
