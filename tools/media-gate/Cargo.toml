@@ -1,0 +1,23 @@
+[package]
+name = "zenjpegxs-media-gate"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+zenjpegxs = { path = "../../rust/crates/zenjpegxs", features = ["std"] }
+zencodec = { path = "../../reference/media-deps/zencodec", default-features = false }
+zencodec-media = { path = "../../reference/media-deps/zencodec/zencodec-media" }
+zencodec-io = { path = "../../reference/media-deps/zencodec/zencodec-io", features = ["std"] }
+zenmp4 = { path = "../../reference/media-deps/zenavif/zenmp4" }
+zenwebm = { path = "../../reference/media-deps/zenextras/zenwebm" }
+enough = { version = "0.4.4", default-features = false }
+
+[patch."https://github.com/imazen/zencodec"]
+zencodec-media = { path = "../../reference/media-deps/zencodec/zencodec-media" }
+zencodec = { path = "../../reference/media-deps/zencodec" }
+
+[patch.crates-io]
+zencodec = { path = "../../reference/media-deps/zencodec" }
