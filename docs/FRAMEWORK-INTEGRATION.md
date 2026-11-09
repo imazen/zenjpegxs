@@ -73,8 +73,7 @@ FFmpeg's configure selector is `image_jpegxs_pipe`, while its runtime name is
 
 - Frame/packet latency against C under the same pacing, CPU budget and stalls.
 - Measured native container processing overhead against C.
-- GStreamer latency controls and MTL plugin execution, callbacks,
-  formats and transport controls.
+- GStreamer/MTL latency and stall controls, plus MTL interlaced/lossless cases.
 - Lossless/proxy/interlaced framework controls and the other C-supported FFmpeg
   versions. Only FFmpeg 8.1 is established by this receipt.
 - Final memory/corruption refreshes for the new bridge and batch packet paths.
@@ -104,3 +103,29 @@ lengths and minimum per-process field counts are asserted. See the
 [interlaced receipt](../benchmarks/gstreamer_interlaced_2026-11-09.json).
 `tools/test-gstreamer-oracle.py --mode tff` or `--mode bff` selects the field
 order explicitly. The progressive default and its native goldens are unchanged.
+
+## MTL kernel-socket transport
+
+The pinned MTL26.09 library and SDK plugin pass all nine advertised progressive
+formats over actual ST2110-22 UDP loopback: YUV4228/10/12, YUV4208,
+YUV44410/12, GBR10/12 and the ten-bit MSB16LE carrier. Each case has four changed/
+repeated 192×128 frames at 4bpp. The unchanged C transport minimum rejects the
+smaller 64×48 fixture, so the gate uses the larger valid geometry.
+
+C and Rust reproduce every native pixel byte. Separate compressed-output runs
+also reproduce every native codestream byte after packetization/depacketization.
+All 36 transport processes pass. The 18 Rust processes record 72 encoder and 36
+actual decoder calls through the plugin callback path; compressed bypass uses
+no decoder. The [receipt](../benchmarks/mtl_interop_2026-11-09.json) retains binary,
+source and artifact identities, with reproduction in the
+[MTL gate](../tools/mtl-gate/README.md).
+
+Both backends use the same explicit kernel-only EAL control with ordinary
+bounded memory, without PCI devices, hugepage reservation or NIC rebinding.
+Hardware DPDK transport, interlaced/lossless MTL behavior, stalls and latency
+remain unqualified. Original NIC-backed tests are not replaced. The retained
+loopback NUMA fallback and early session-type diagnostics are not suppressed.
+
+```text
+run-heavy: done rc=0 55s | peak-RSS 0.08GiB | min-avail 48703MiB | peak-load 0.53
+```

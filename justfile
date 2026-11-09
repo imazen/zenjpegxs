@@ -28,11 +28,17 @@ streaming-perf binary input width height bpp threads cpus rounds output runtime=
     test ! -e '{{output}}.log' && test ! -e '{{output}}.perf'
     TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- sudo -n perf stat -e task-clock,cycles,instructions,context-switches,branches,branch-misses,cache-misses -o '{{output}}.perf' -- '{{binary}}' '{{input}}' '{{width}}' '{{height}}' '{{bpp}}' '{{threads}}' '{{cpus}}' '{{rounds}}' '{{runtime}}' '{{stage}}' > '{{output}}.log' 2>&1
 
-gstreamer-test gst framework fixtures output:
-    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/test-gstreamer-oracle.py '{{gst}}' '{{framework}}' '{{fixtures}}' '{{output}}'
+gstreamer-test gst framework fixtures output mode="progressive":
+    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/test-gstreamer-oracle.py '{{gst}}' '{{framework}}' '{{fixtures}}' '{{output}}' --mode '{{mode}}'
 
 gstreamer-oracle output c_prefix:
     TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/build-gstreamer-oracle.py '{{output}}' --c-prefix '{{c_prefix}}'
+
+mtl-oracle output c_prefix options="":
+    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/build-mtl-oracle.py '{{output}}' --c-prefix '{{c_prefix}}' {{options}}
+
+mtl-test mtl framework media output cases="":
+    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/test-mtl-oracle.py '{{mtl}}' '{{framework}}' '{{media}}' '{{output}}' {{if cases == "" { "" } else { "--cases '" + cases + "'" }}}
 
 framework-test oracle media output cases="":
     TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/test-framework-oracle.py '{{oracle}}' '{{media}}' '{{output}}' {{if cases == "" { "" } else { "--cases '" + cases + "'" }}}

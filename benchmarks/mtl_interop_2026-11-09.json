@@ -1,0 +1,72 @@
+{
+  "scope": "Actual MTL26.09 and SDK plugin through kernel-socket UDP loopback. Explicit no-PCI/no-huge EAL test control shared by C and Rust. Generated192x128 four-frame changing/repeated native fixtures,4bpp. Additional correctness coverage, not hardware transport or latency qualification.",
+  "date": "2026-11-09",
+  "stage": "complete",
+  "completed_cases": [
+    "422-8",
+    "422-10",
+    "422-12",
+    "420-8",
+    "444-10",
+    "444-12",
+    "rgb-10",
+    "rgb-12",
+    "422-10-msb"
+  ],
+  "transport_processes": 36,
+  "rust_processes": 18,
+  "rust_encode_calls": 72,
+  "rust_decode_calls": 36,
+  "checks": [
+    "Every decoded byte equals native decoded control",
+    "Separate compressed bypass output equals native concatenated codestream bytes",
+    "Four real frames per transport process",
+    "Four Rust encode calls per Rust process and four decode calls for pixel mode; zero decode calls for compressed bypass",
+    "MSB16LE input and decoded control explicitly preserve the same ten-bit sample values"
+  ],
+  "binary_sha256": {
+    "libst_plugin_st22_svt_jpeg_xs.so": "4ee8e07161af47fbd9ecc1d038337b4046c0a8fbc6c5fcb3b4d9f96ff7ce28a4",
+    "libzenjpegxs-framework.so": "8e8f17c6c3e716fbc64da83c365ec3efb29db29fea5c35751ae671abbffc3465",
+    "zenjpegxs-media-gate": "2771148f11987546d8cda52465c92d7729e95e75c848c8b5688b754e500aa633"
+  },
+  "progress_sha256": "d9cf6bee2a31441c73b85269799ac588cc9a9a77790dafc31af3184e42744acc",
+  "build_progress_sha256": "88792ed6c96959552502adea602b69886b1f108d8209f96d5692891f05da0865",
+  "mtl_revision": "9762c314ed24bd628d3f808b95a94c3aa8525723",
+  "source_archives": {
+    "mtl": {
+      "url": "https://github.com/OpenVisualCloud/Media-Transport-Library/archive/9762c314ed24bd628d3f808b95a94c3aa8525723.tar.gz",
+      "sha256": "dad882ce6df576ec26035e76e5d2f56942accfd27e4e19a109f1ef6cff3cb537"
+    },
+    "dpdk": {
+      "url": "https://fast.dpdk.org/rel/dpdk-26.07.tar.xz",
+      "sha256": "7141a8b5bad9d7d965483ac0d75317ac0c21dcee1d13d373693c655f9e3fabe6"
+    }
+  },
+  "dpdk_patches_sha256": {
+    "0001-net-iavf-disable-runtime-queue-setup-during-queue-rate-limiting.patch": "ed5aacdf928774160cb963ae1294e3c384d20102780e8e395767b2f484ae03f0",
+    "0002-config-add-mtl-version-to-version-string.patch": "c8d14054bef7c99536d0c47916ea96f375e5fc7bf4182561fb6f30eaea3ab93a",
+    "0003-net-ice-fix-TxPP-timer-association-in-txtime-context.patch": "58343cdc592a682b8a7dfe00be8031cd3085a64b3af23ccc4a3ebe094aa51e4d",
+    "0004-net-ice-fix-read-clock-to-use-PHC-hardware-time.patch": "75556f8af47a03b073929bb387d10b3b818768a1a90ee45a953fb169a5db67d6",
+    "0005-net-ice-fix-TxPP-launch-time-encoding-for-19-bit-HW-f.patch": "c5ee8a85b1cd9790eadc8a9a39f22642655a0e489a44fed914be767507fdb80b",
+    "0006-net-ice-e830-use-direct-MMIO-for-PHY-timer-command.patch": "b8b525b9de4663aa2884ba04a031e0720bc63b1cd703e30625840235e0dcf56c",
+    "0007-net-ice-init-PHC-owner-when-enabling-timesync-on-a-n.patch": "b2f1ebd97cf8a2bf81e33ef052c563b91766faf6e3ce7df478889d0ca65e94f4",
+    "0008-pcapng-add-user-timestamp-support.patch": "289143e3bfcf35c8cd500a5853f29f55d65abb62a4924e88d2e8ded969519691",
+    "0009-net-iavf-fix-interrupt-callback-race-on-close.patch": "44b33a2320c30fdd4ca36b553efaabe3303a6034f0ac55d099edba5d9f17102a"
+  },
+  "mtl_patches_sha256": {
+    "0001-retain-release-debug-counter-reference.patch": "5dbc27f6b1daddde7747e393159e5a5dc51849ae82249c3ebb4f049a76562976"
+  },
+  "source_files_sha256": {
+    "tools/build-mtl-oracle.py": "4e24581ecb41f63901a50d596b455c1814b5a437ac77231b175367c0bfe6107a",
+    "tools/test-mtl-oracle.py": "2d621a2319ae1969f358301ac0c97f37d231296f21230f2b86fd832c6a26aab8",
+    "tools/mtl-gate/loopback.cc": "ca913c7b54d0595b439bc3f33ccbc8246d7ee429dd70cb07a356b9d633192fa7",
+    "tools/mtl-gate/nohuge.c": "369d4f4baa6d9d92674412f0eda8ed60e968a491b680f12c6d61798a365e95b2"
+  },
+  "resources": "run-heavy: done rc=0 55s | peak-RSS 0.08GiB | min-avail 48703MiB | peak-load 0.53",
+  "limitations": [
+    "Kernel-socket transport uses an explicit ordinary-memory test control; no hardware DPDK performance claim",
+    "Interlaced/lossless/configuration-rejection/stall/latency controls not established by this cohort",
+    "Framework bridge binary predates the GCLI optimization; native goldens use the newer GCLI kernel and match both bridge/C outputs",
+    "Retained C loopback NUMA fallback and early session-type diagnostics; no clean-log claim"
+  ]
+}
