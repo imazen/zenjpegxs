@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare every SVT output sample to the unmodified ISO decoder driver."""
+"""Compare every output sample to the unmodified ISO decoder driver."""
 import argparse
 import hashlib
 import json
@@ -9,11 +9,12 @@ p=argparse.ArgumentParser()
 p.add_argument('decoder',type=Path)
 p.add_argument('streams',type=Path)
 p.add_argument('output',type=Path)
+p.add_argument('--expected',type=int,default=476)
 a=p.parse_args()
 a.output.mkdir(exist_ok=False)
 passed=[]; failures=[]
 paths=sorted(a.streams.glob('*-auto.jxs'))
-assert len(paths)==476,len(paths)
+assert len(paths)==a.expected,len(paths)
 for path in paths:
     target=a.output/(path.stem+'.bin')
     result=subprocess.run([str(a.decoder.resolve()),str(path.resolve()),str(target.resolve())],capture_output=True)

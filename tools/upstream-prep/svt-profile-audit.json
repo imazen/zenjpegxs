@@ -28,5 +28,10 @@
     "6ec0": 51
   },
   "pixel_comparison": "separate C++ regression compares every active decoded sample",
-  "driver_sha256": "fc8b71399d7d262a92d05f910c52c74e39ed15cb5b2ad606e67e898ffedea15e"
+  "driver_sha256": "7fa11047bb2fd83dd2c4374251cf65364c847f8e48ea643318a28cdfc81ce43b",
+  "case_ledger": {
+    "name": "svt-profile-final-cases.jsonl",
+    "rows": 476,
+    "sha256": "f786c70273611cd790d1535a130e9c0fa1874c091f5c62ff8ed8c4762ddbf98f"
+  }
 }
