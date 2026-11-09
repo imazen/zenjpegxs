@@ -8,6 +8,8 @@
 
 ### Added
 
+- Scaling row/tail controls through 8193 samples and page-ahead prefetch experiment receipts; retain original production loops and Rust 1.89 compatibility.
+
 - Explicit FFmpeg Lcod payload-skip frontend variant with unchanged pinned controls, 22 interoperability cases and eight open-pipe frame checks.
 
 - Bounded unary-run parity witnesses and an i270 counter comparison; retain the existing production reader after the candidate did not demonstrate a gain.

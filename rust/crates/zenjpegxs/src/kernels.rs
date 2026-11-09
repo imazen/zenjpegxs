@@ -401,53 +401,24 @@ pub(crate) fn image_shift(out: &mut [u16], input: &[i32], shift: u32, offset: i3
     }
 }
 
-// A cache hint only: never read past the borrowed input plane. Current Rust
-// exposes _mm_prefetch as safe; scalar/non-x86 kernels keep an empty hint.
-#[attune(_v3)]
-#[inline]
-fn prefetch_input<T>(src: &[T], at: usize) {
-    if let Some(value) = src.get(at) {
-        _mm_prefetch::<_MM_HINT_T0>(core::ptr::from_ref(value).cast());
-    }
-}
-
-#[attune(_scalar)]
-#[inline]
-fn prefetch_input<T>(_src: &[T], _at: usize) {}
-
 #[attune(all(pub(crate)), +v4(cfg(avx512)), +v4x(cfg(avx512)))]
 pub(crate) fn scale_in_8(src: &[u8], dst: &mut [i32], shift: u32, offset: i32) {
-    let len = src.len().min(dst.len());
-    for (block, out) in dst[..len].chunks_mut(64).enumerate() {
-        let at = block * 64;
-        attuned!(prefetch_input(src, at.saturating_add(4096)), [_v3, _scalar]);
-        for (d, &s) in out.iter_mut().zip(&src[at..]) {
-            *d = ((s as u32) << shift) as i32 - offset;
-        }
+    for (d, &s) in dst.iter_mut().zip(src) {
+        *d = ((s as u32) << shift) as i32 - offset;
     }
 }
 
 #[attune(all(pub(crate)), +v4(cfg(avx512)), +v4x(cfg(avx512)))]
 pub(crate) fn scale_in_16(src: &[u16], dst: &mut [i32], shift: u32, offset: i32, mask: u16) {
-    let len = src.len().min(dst.len());
-    for (block, out) in dst[..len].chunks_mut(32).enumerate() {
-        let at = block * 32;
-        attuned!(prefetch_input(src, at.saturating_add(2048)), [_v3, _scalar]);
-        for (d, &s) in out.iter_mut().zip(&src[at..]) {
-            *d = (((s & mask) as u32) << shift) as i32 - offset;
-        }
+    for (d, &s) in dst.iter_mut().zip(src) {
+        *d = (((s & mask) as u32) << shift) as i32 - offset;
     }
 }
 
 #[attune(all(pub(crate)), +v4(cfg(avx512)), +v4x(cfg(avx512)))]
 pub(crate) fn scale_in_16_msb(src: &[u16], dst: &mut [i32], shift: u32, offset: i32) {
-    let len = src.len().min(dst.len());
-    for (block, out) in dst[..len].chunks_mut(32).enumerate() {
-        let at = block * 32;
-        attuned!(prefetch_input(src, at.saturating_add(2048)), [_v3, _scalar]);
-        for (d, &s) in out.iter_mut().zip(&src[at..]) {
-            *d = ((s as u32) << shift).wrapping_sub(offset as u32) as i32;
-        }
+    for (d, &s) in dst.iter_mut().zip(src) {
+        *d = ((s as u32) << shift).wrapping_sub(offset as u32) as i32;
     }
 }
 
@@ -1116,4 +1087,69 @@ fn raw_unpack_native(_token: Token, input: &[u8], output: &mut [u8]) {
 
 pub(crate) fn unpack_raw_gcli(input: &[u8], output: &mut [u8]) {
     attuned!(raw_unpack_native(input, output), [_v3, _scalar])
+}
+
+#[cfg(test)]
+mod scaling_tail_tests {
+    use super::*;
+    use alloc::vec;
+    use alloc::vec::Vec;
+
+    #[test]
+    fn scaling_extended_borrows_preserve_row_and_tail_contracts() {
+        use archmage::testing::{CompileTimePolicy, for_each_token_permutation};
+        let report = for_each_token_permutation(CompileTimePolicy::Fail, |permutation| {
+            for width in [
+                0usize, 1, 7, 8, 31, 32, 63, 64, 65, 1919, 4095, 4096, 4160, 8193,
+            ] {
+                for offset in [0, 1, 3, 7, 63] {
+                    for extra in [0, 4096] {
+                        let src8: Vec<u8> = (0..offset + width + extra)
+                            .map(|i| (i * 131) as u8)
+                            .collect();
+                        let src16: Vec<u16> = (0..offset + width + extra)
+                            .map(|i| (i * 7919) as u16)
+                            .collect();
+                        for short in [false, true] {
+                            let end = if short {
+                                width.saturating_sub(3)
+                            } else {
+                                width + extra
+                            };
+                            let s8 = &src8[offset..offset + end];
+                            let s16 = &src16[offset..offset + end];
+                            let count = end.min(width);
+                            let mut out = vec![0x12345678; width + 11];
+                            scale_in_8(s8, &mut out[..width], 5, 4096);
+                            for i in 0..count {
+                                assert_eq!(out[i], ((s8[i] as i32) << 5) - 4096);
+                            }
+                            assert!(
+                                out[count..].iter().all(|&v| v == 0x12345678),
+                                "{permutation}"
+                            );
+                            for mask in [255, 1023, 4095, 32767, 65535] {
+                                out.fill(0x12345678);
+                                scale_in_16(s16, &mut out[..width], 3, 65536, mask);
+                                for i in 0..count {
+                                    assert_eq!(out[i], (((s16[i] & mask) as i32) << 3) - 65536);
+                                }
+                                assert!(out[count..].iter().all(|&v| v == 0x12345678));
+                            }
+                            out.fill(0x12345678);
+                            scale_in_16_msb(s16, &mut out[..width], 3, 65536);
+                            for i in 0..count {
+                                assert_eq!(
+                                    out[i],
+                                    ((s16[i] as u32) << 3).wrapping_sub(65536) as i32
+                                );
+                            }
+                            assert!(out[count..].iter().all(|&v| v == 0x12345678));
+                        }
+                    }
+                }
+            }
+        });
+        std::eprintln!("{report}");
+    }
 }
