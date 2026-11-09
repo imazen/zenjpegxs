@@ -248,7 +248,31 @@ pub(crate) struct RunWriter<'w, 'a> {
     nbits: u32,
 }
 
-impl RunWriter<'_, '_> {
+impl<'w, 'a> RunWriter<'w, 'a> {
+    // Copy inside the hot ISA leaf so output byte stores cannot make the
+    // compiler reload the accumulator/cursor from the caller-owned object.
+    #[inline]
+    pub(crate) fn local(&mut self) -> RunWriter<'_, 'a> {
+        RunWriter {
+            w: &mut *self.w,
+            pos: self.pos,
+            acc: self.acc,
+            nbits: self.nbits,
+        }
+    }
+
+    #[inline]
+    pub(crate) fn into_state(self) -> (usize, u64, u32) {
+        (self.pos, self.acc, self.nbits)
+    }
+
+    #[inline]
+    pub(crate) fn restore_state(&mut self, (pos, acc, nbits): (usize, u64, u32)) {
+        self.pos = pos;
+        self.acc = acc;
+        self.nbits = nbits;
+    }
+
     /// `len` is at most 32 and `value` holds `len` significant low bits.
     #[inline]
     pub(crate) fn put(&mut self, value: u64, len: u32) {

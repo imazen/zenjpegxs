@@ -480,3 +480,6 @@ perf-adoption-i270 before after inputs output mode="uniform" baseline="266222e31
 
 perf-counters directory output scope:
     python3 tools/collect-perf-counters.py '{{directory}}' '{{output}}' --scope '{{scope}}'
+
+perf-kernel-build output log:
+    TMPDIR="$HOME/tmp" CARGO_INCREMENTAL=0 flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 8G --jobs 4 -- taskset -c 0-3 bash -ec 'cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets -- -D warnings; cargo test --manifest-path rust/Cargo.toml --workspace --lib; cargo build --manifest-path rust/Cargo.toml --release -p zenjpegxs-cref --example performance; cp rust/target/release/examples/performance "$1"' -- '{{output}}' > '{{log}}' 2>&1
