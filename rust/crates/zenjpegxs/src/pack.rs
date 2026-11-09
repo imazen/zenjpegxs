@@ -185,31 +185,11 @@ fn pack_data_gfni(
             _mm256_shuffle_epi8(t, odd_planes),
         );
         let all = _mm256_or_si256(_mm256_and_si256(even, low), _mm256_andnot_si256(low, odd));
-        let lengths8 = _mm_subs_epu8(_mm_cvtsi32_si128(i32::from_le_bytes(*groups)), _mm_set1_epi8(gtli as i8));
-        let mut len = _mm256_slli_epi64::<2>(_mm256_cvtepu8_epi64(lengths8));
-        let one = _mm256_set1_epi64x(1);
-        let mut word = _mm256_and_si256(
-            _mm256_srl_epi64(all, _mm_cvtsi32_si128(4 * i32::from(gtli))),
-            _mm256_sub_epi64(_mm256_sllv_epi64(one, len), one),
-        );
-        if signs == SignHandling::Off {
-            word = _mm256_or_si256(word, _mm256_sllv_epi64(_mm256_srli_epi64::<60>(all), len));
-            len = _mm256_add_epi64(len, _mm256_set1_epi64x(4));
-        }
-        let mut words = [0u64; 4];
-        let mut lengths = [0u64; 4];
-        _mm256_storeu_si256(&mut words, word);
-        _mm256_storeu_si256(&mut lengths, len);
-        for j in 0..4 {
-            if groups[j] > gtli {
-                let mut bits = words[j];
-                let mut count = lengths[j] as u32;
-                if count > 32 {
-                    count -= 32;
-                    local.put(bits >> count, 32);
-                    bits &= (1u64 << count) - 1;
-                }
-                local.put(bits, count);
+        let mut planes = [0u64; 4];
+        _mm256_storeu_si256(&mut planes, all);
+        for (&bits, &g) in planes.iter().zip(groups) {
+            if g > gtli {
+                put_group_planes(&mut local, bits, g, gtli, signs);
             }
         }
     }
@@ -415,6 +395,42 @@ mod tests {
     use super::*;
     use alloc::vec;
     use alloc::vec::Vec;
+
+    #[test]
+    fn gfni_all_coefficient_patterns_match_scalar_planes() {
+        use archmage::testing::{CompileTimePolicy, for_each_token_permutation};
+        let report = for_each_token_permutation(CompileTimePolicy::Fail, |permutation| {
+            for base in (0..=u16::MAX as u32).step_by(16) {
+                let data: [u16; 16] = core::array::from_fn(|i| (base + i as u32) as u16);
+                for gtli in 0..15 {
+                    for signs in [SignHandling::Off, SignHandling::Full] {
+                        let mut expected = [0xa5; 64];
+                        let mut ew = BitWriter::new(&mut expected);
+                        let mut er = ew.run_writer();
+                        for group in data.as_chunks::<4>().0 {
+                            let mut planes = 0u64;
+                            for bit in (0..16).rev() {
+                                for &v in group {
+                                    planes = (planes << 1) | u64::from((v >> bit) & 1);
+                                }
+                            }
+                            put_group_planes(&mut er, planes, 15, gtli, signs);
+                        }
+                        er.finish();
+                        let cursor = (ew.offset, ew.bits_used);
+                        let mut actual = [0xa5; 64];
+                        let mut aw = BitWriter::new(&mut actual);
+                        let mut ar = aw.run_writer();
+                        pack_data(&mut ar, &data, &[15; 4], gtli, signs);
+                        ar.finish();
+                        assert_eq!((aw.offset, aw.bits_used), cursor);
+                        assert_eq!(actual, expected, "base={base} gtli={gtli} {permutation}");
+                    }
+                }
+            }
+        });
+        std::eprintln!("{report}");
+    }
 
     #[test]
     fn gfni_groups_tails_and_short_windows_match_guarded_packer() {

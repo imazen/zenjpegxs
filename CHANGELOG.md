@@ -31,6 +31,8 @@
 
 ### Changed
 
+- Add runtime-dispatched 256-bit GFNI coefficient transposition with guarded writes and PDEP/portable tails.
+
 - Inline coefficient-group serialization with local writer state; preserve guarded stores and record paired i270 counter evidence.
 
 - Add bulk raw-GCLI row kernels with guarded nibble fallbacks and exact cursor/buffer controls; document the limited performance evidence.
