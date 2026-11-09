@@ -4,7 +4,7 @@ use zencodec_media::container::{MuxFinish, MuxHint, MuxTiming, Muxer};
 use zencodec_media::packet::Packet;
 use zencodec_media::session::SessionError;
 use zencodec_media::track::TrackInfo;
-use zenjpegxs::{ColourFormat, Decoder, DecoderConfig, ImageLayout};
+use jpegxs::{ColourFormat, Decoder, DecoderConfig, ImageLayout};
 
 #[derive(Clone, Copy, Debug)]
 pub struct TsError(&'static str);

@@ -1,5 +1,5 @@
 //! Whole-frame differential gate. Arguments select explicit suites/cells, never silently skip failures.
-use zenjpegxs::*;
+use jpegxs::*;
 #[derive(Clone, Debug)]
 struct Cell {
     name: String,

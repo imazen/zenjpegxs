@@ -1,12 +1,14 @@
 [package]
-name = "zenjpegxs"
+name = "jpegxs"
 version = "0.0.1"
-description = "JPEG XS (ISO/IEC 21122) encoder and decoder in safe Rust, a bit-exact port of SVT-JPEG-XS 0.10.0"
+description = "JPEG XS encoder and decoder in safe Rust, built on SVT-JPEG-XS"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish = false
+readme = "../../../README.md"
+include = ["src/**", "examples/encode_rgb.rs", "Cargo.toml", "README.md", "LICENSE-*"]
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(zenjpegxs_internal_tests)"] }

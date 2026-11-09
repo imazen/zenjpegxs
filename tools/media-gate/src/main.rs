@@ -10,7 +10,7 @@ use zencodec_media::container::{DemuxEvent, DemuxStage, Demuxer, MuxHint, Muxer}
 use zencodec_media::limits::MediaLimits;
 use zencodec_media::packet::{Packet, RandomAccess};
 use zencodec_media::track::{CodecId, CodecTag, TrackInfo, VideoTrackInfo};
-use zenjpegxs::{Decoder, DecoderConfig, ImageLayout, PacketFramer, PacketKind};
+use jpegxs::{Decoder, DecoderConfig, ImageLayout, PacketFramer, PacketKind};
 mod fixture;
 mod ts;
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
@@ -293,7 +293,7 @@ fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use zenjpegxs::{ColourFormat, Encoder, EncoderConfig, PlanesRef};
+    use jpegxs::{ColourFormat, Encoder, EncoderConfig, PlanesRef};
 
     fn frames() -> Vec<u8> {
         let mut encoder = Encoder::new(EncoderConfig {

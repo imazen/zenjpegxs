@@ -8,7 +8,7 @@
 //! first decode under C scalar/1-thread, then C all-CPU/8-thread must agree,
 //! then the Rust decoder must match every plane byte including strided padding.
 
-use zenjpegxs::*;
+use jpegxs::*;
 
 // ============================== bit writer ==================================
 // MSB-first writer matching BitstreamWriter.c / read_*_bits() conventions.

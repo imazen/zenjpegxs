@@ -1,7 +1,7 @@
 //! Changing-video packet pipeline control. Preparation and source I/O are untimed.
+use jpegxs::*;
 use std::fs::File;
 use std::io::BufReader;
-use zenjpegxs::*;
 #[path = "../../zenjpegxs/src/oracle_config.rs"]
 mod oracle_config;
 #[path = "support/streaming.rs"]

@@ -35,6 +35,8 @@
 
 ### Changed
 
+- Rename the unpublished public package to `jpegxs`, update Rust imports and local consumers, and add a strided encoder/output-reuse example.
+
 - Align transform storage and pad decoder coefficient bands, preserving buffered/packet pixels and strict upstream coverage dispositions.
 
 - Select padded 64-bit data stores after checking packet length plus eight spare bytes; preserve guarded tight-window and unary paths.

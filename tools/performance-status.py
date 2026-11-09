@@ -22,7 +22,7 @@ if a.verify_artifacts:
  assert x['stage']=='complete','Artifact audit requires a complete run'
  plan=json.load((a.run/'plan.json').open())
  assert len(files)==len(plan)==x['completed']==x['required']
- expected=set();streams={};budgets={}
+ host=json.loads((a.run/'host.json').read_text());expected=set();streams={};budgets={}
  for c in plan:
   r=c['input'];name="{}-{}x{}-b{}-p{}-t{}".format(r['id'],r['width'],r['height'],c['bpp'],c['profile'],c['threads']);expected.add(name)
   d=a.run/name;hashes=json.load((d/'sha256.json').open())
@@ -38,10 +38,20 @@ if a.verify_artifacts:
   result=json.load((d/'result.json').open())
   verify(result,reuse)
   command=json.load((d/'command.json').open())
-  if reuse:
-   assert command[:3]==['taskset','-c','2' if c['threads']==1 else '2,3,4,5'],name
+  cpus=host.get('one_cpu','2') if c['threads']==1 else host.get('four_cpus','2,3,4,5')
+  if host.get('enforced_cpuset'):
+   preserve='--preserve-env=TMPDIR,XS_BENCH_UNIFORM,XS_BENCH_LOSSLESS,XS_BENCH_REUSE_OUTPUT,ZENBENCH_CPU_POLICY,ZENBENCH_CPU_SET,ZENBENCH_GATE_TRACE'
+   user=command[command.index('-u')+1]
+   prefix=['sudo','-n',preserve,'systemd-run','--scope','--quiet','-p','AllowedCPUs='+cpus,'-p','MemoryMax='+host['memory_cap'],'-p','MemorySwapMax=0','--','sudo','-n','-u',user,preserve,'--']
+   assert command[:len(prefix)]==prefix,name
+   command=command[len(prefix):]
+  if reuse or host.get('enforced_cpuset'):
+   assert command[:3]==['taskset','-c',cpus],name
    command=command[3:]
-  assert command[2:8]==[r['width'],r['height'],str(c['bpp']),str(c['profile']),str(c['threads']),'2' if c['threads']==1 else '2,3,4,5'],name
+  assert command[2:8]==[r['width'],r['height'],str(c['bpp']),str(c['profile']),str(c['threads']),cpus],name
+  if host.get('c_control'):
+   oracle=json.loads((d/'c-oracle.json').read_text())
+   assert oracle['oracle_revision']==host['c_control']['record']['upstream_revision']+'+auto-profile.patch'
   log=(d/'stdout.log').read_text()
   assert 'Verified inherited C worker affinity:' in log and 'panicked' not in log,name
  assert {p.parent.name for p in files}==expected

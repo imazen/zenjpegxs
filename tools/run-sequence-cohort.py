@@ -29,6 +29,7 @@ def main():
     parser.add_argument('input',type=Path)
     parser.add_argument('output',type=Path)
     parser.add_argument('--cpus',default='2,3,4,5')
+    parser.add_argument('--heavy',default=os.environ.get('RUN_HEAVY','run-heavy'))
     parser.add_argument('--decode-batch',type=int,default=4)
     parser.add_argument('--rounds',type=int,default=120)
     args=parser.parse_args()
@@ -65,7 +66,7 @@ def main():
             arms=['pipeline-c','pipeline-rust'] if pair%2 else ['pipeline-rust','pipeline-c']
             for stage,period in [('pipeline',0),*((a,16666667) for a in arms)]:
                 name=f'pair-{pair}-{stage}'
-                command=[str(Path.home()/'work/claudehints/scripts/run-heavy'),'--mem','12G','--jobs','4','--',
+                command=[args.heavy,'--mem','12G','--jobs','4','--',
                          str(binary),str(source),'60','4','4',args.cpus,str(args.rounds),stage,str(period),str(args.decode_batch)]
                 meta['stage']=name;meta['commands'].append(dict(name=name,argv=command));save()
                 with (output/(name+'.log')).open('xb') as log:

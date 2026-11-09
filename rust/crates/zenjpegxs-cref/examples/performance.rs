@@ -1,6 +1,6 @@
 //! Persistent, synchronous frame calls; input preparation and session setup are untimed.
+use jpegxs::*;
 use std::{cell::RefCell, ffi::c_void, sync::Arc, time::Duration};
-use zenjpegxs::*;
 #[path = "performance/profiling.rs"]
 mod profiling;
 unsafe extern "C" {
@@ -135,6 +135,18 @@ fn main() {
         10,
         "input.rgb width height bpp profile threads cpus result.json stream.jxs"
     );
+    let oracle_record = std::path::Path::new(&a[8])
+        .parent()
+        .unwrap()
+        .join("c-oracle.json");
+    std::fs::write(
+        oracle_record,
+        format!(
+            "{{\"oracle_revision\":{:?}}}\n",
+            env!("XS_COMPILED_C_ORACLE")
+        ),
+    )
+    .unwrap();
     let w: usize = a[2].parse().unwrap();
     let h: usize = a[3].parse().unwrap();
     let bpp: u32 = a[4].parse().unwrap();

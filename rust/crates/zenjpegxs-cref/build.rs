@@ -4,8 +4,12 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
 };
-fn base_revision() -> &'static str {
-    include_str!("../../../reference/upstream-revision.txt").trim()
+fn base_revision() -> String {
+    env::var("XS_C_ORACLE_REVISION").unwrap_or_else(|_| {
+        include_str!("../../../reference/upstream-revision.txt")
+            .trim()
+            .to_owned()
+    })
 }
 fn copy_source(source: &Path, destination: &Path) {
     fs::create_dir_all(destination).expect("create oracle source copy");
@@ -25,6 +29,8 @@ fn copy_source(source: &Path, destination: &Path) {
 fn patched_source(source: &Path, out: &Path, patches: &[PathBuf]) -> PathBuf {
     let mut key = DefaultHasher::new();
     base_revision().hash(&mut key);
+    // CMake caches absolute paths, including a shared target directory alias.
+    out.hash(&mut key);
     for patch in patches {
         fs::read(patch)
             .expect("read explicit oracle patch")
@@ -73,19 +79,74 @@ fn main() {
         .join("../../..")
         .canonicalize()
         .unwrap();
-    let source = root.join("reference/SVT-JPEG-XS");
+    for name in [
+        "XS_C_ORACLE_SOURCE",
+        "XS_C_ORACLE_REVISION",
+        "XS_C_ORACLE_LOCK",
+        "XS_C_ORACLE_EXTRA_PATCH",
+    ] {
+        println!("cargo:rerun-if-env-changed={name}");
+    }
+    let alternative = env::var_os("XS_C_ORACLE_SOURCE");
+    let source = alternative
+        .as_ref()
+        .map(PathBuf::from)
+        .unwrap_or_else(|| root.join("reference/SVT-JPEG-XS"));
+    if alternative.is_some() {
+        let revision = env::var("XS_C_ORACLE_REVISION").expect("explicit C candidate revision");
+        assert!(
+            revision.len() == 40
+                && revision
+                    .bytes()
+                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+        );
+        let lock = env::var_os("XS_C_ORACLE_LOCK").expect("explicit C candidate blob lock");
+        run(Command::new("python3")
+            .arg(root.join("tools/verify-reference.py"))
+            .arg("--reference")
+            .arg(&source)
+            .arg("--revision")
+            .arg(revision)
+            .arg("--tree-json")
+            .arg(lock));
+    } else {
+        assert!(
+            env::var_os("XS_C_ORACLE_REVISION").is_none()
+                && env::var_os("XS_C_ORACLE_LOCK").is_none(),
+            "candidate revision/lock requires an explicit candidate source"
+        );
+    }
     assert!(
         source.join("Source/API/SvtJpegxs.h").is_file(),
         "missing pinned C reference; run just reference"
     );
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
-    let patches: Vec<_> = [
+    let mut patches: Vec<_> = [
         "0001-copy-full-final-sd-precinct.patch",
         "0002-copy-all-sd-precinct-rows.patch",
         "0003-reconstruct-short-first-slice.patch",
     ]
     .map(|name| root.join("reference/patches").join(name))
     .into();
+    if alternative.is_some() {
+        // Current main already contains all three pinned-oracle corrections.
+        // Require their exact reverse hunks before omitting reapplication.
+        for patch in &patches {
+            run(Command::new("patch")
+                .args(["--batch", "--dry-run", "--reverse", "--fuzz=0", "-p1", "-d"])
+                .arg(&source)
+                .arg("-i")
+                .arg(patch));
+        }
+        patches.clear();
+    }
+    if let Some(extra) = env::var_os("XS_C_ORACLE_EXTRA_PATCH") {
+        assert!(
+            alternative.is_some(),
+            "extra candidate patch requires an explicit candidate source"
+        );
+        patches.push(PathBuf::from(extra));
+    }
     let pristine_source = source;
     let source = patched_source(&pristine_source, &out, &patches);
     for patch in &patches {
@@ -95,15 +156,26 @@ fn main() {
         "cargo:rerun-if-changed={}",
         root.join("reference/upstream-revision.txt").display()
     );
-    println!(
-        "cargo:metadata=oracle_revision={}+0001-copy-full-final-sd-precinct.patch+0002-copy-all-sd-precinct-rows.patch+0003-reconstruct-short-first-slice.patch",
-        base_revision()
+    let oracle_id = format!(
+        "{}+{}",
+        base_revision(),
+        patches
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy())
+            .collect::<Vec<_>>()
+            .join("+")
     );
+    println!("cargo:metadata=oracle_revision={oracle_id}");
+    println!("cargo:rustc-env=XS_COMPILED_C_ORACLE={oracle_id}");
+
     let build = out.join(format!(
         "cmake-{}",
         source.file_name().unwrap().to_string_lossy()
     ));
-    let lib = out.join("lib");
+    let lib = out.join(format!(
+        "lib-{}",
+        source.file_name().unwrap().to_string_lossy()
+    ));
     run(Command::new("cmake")
         .arg("-S")
         .arg(&source)

@@ -1,7 +1,7 @@
 //! Deterministic changing-frame inputs and native decoded controls for frameworks.
 use crate::Result;
 use std::io::Write;
-use zenjpegxs::{
+use jpegxs::{
     ColourFormat, Decoder, DecoderConfig, EncodedFrame, Encoder, EncoderConfig, PlanesMut,
     PlanesRef,
 };
@@ -149,7 +149,7 @@ fn create(path: &str) -> Result<std::fs::File> {
 fn write_planes(
     output: &mut impl Write,
     order: &[usize; 4],
-    layout: zenjpegxs::ImageLayout,
+    layout: jpegxs::ImageLayout,
     strides: &[usize; 4],
     bytes: &[Vec<u8>; 4],
     words: &[Vec<u16>; 4],

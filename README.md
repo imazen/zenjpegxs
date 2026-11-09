@@ -1,4 +1,4 @@
-# zenjpegxs
+# jpegxs
 
 A safe Rust translation of [SVT-JPEG-XS](https://github.com/OpenVisualCloud/SVT-JPEG-XS), pinned to
 `01bc7cc7123d2e4a3e330632fabec873f3cee62b` (0.10.0).
@@ -13,22 +13,36 @@ The separate `zenjpegxs-cref` crate is reserved for the test-only C oracle.
 An unpublished [C ABI adapter](docs/UPSTREAM-COVERAGE-PARITY.md) runs original upstream C++ fixtures
 against the actual Rust implementation while preserving their assertions and goldens.
 
+## Library use
+
+The package and Rust import are named `jpegxs`. It remains unpublished.
+`Encoder::encode_into` reuses caller-owned output; `PlanesRef` accepts strided rows.
+The [encode example](rust/crates/zenjpegxs/examples/encode_rgb.rs) demonstrates
+three borrowed planes with padded rows:
+
+```rust
+let mut frame = encoder.encode(planes)?;
+encoder.encode_into(planes, &mut frame)?;
+```
+
+For incremental output and reconstruction, see the [packet API](docs/PACKET-API.md).
+
 ## Verification
 
 The [upstream coverage record](docs/UPSTREAM-COVERAGE-PARITY.md) separates Rust execution from
-C infrastructure controls. Results verified on 2026-11-08:
+C infrastructure controls. The latest native unit audit was verified on 2026-11-09; other dated controls retain their original scope:
 
 | Gate | Result and scope |
 |---|---|
 | Registered upstream unit inventory | 12,332 Rust mappings + 53 individually approved, mandatory C controls = 12,385 cases accounted for; this is assertion parity, not line coverage |
-| Final strict native x86 rerun | 4,923/4,923 selected cases pass: 4,870 Rust cases across seven available dispatch permutations, plus 53 C controls; zero skips/failures |
+| Latest strict native x86 rerun | 4,924/4,924 selected executions pass: 4,871 Rust-bound cases and 53 mandatory C controls; zero skips/failures ([receipt](benchmarks/alignment_upstream_i270_2026-11-09.json)) |
 | Originally disabled cases | All 43 have passing Rust bindings; original repetition counts retained |
 | Original allocation-failure sweep | 14/14 Rust encoder/decoder configurations pass, with 1,218 injected failures; exposed allocation-error handling was corrected |
 | Post-fix Valgrind | 48 selected fixtures and both original bounded fuzz replays: zero errors or definite/indirect loss; possible-loss reports retained, no suppressions |
 | Portable runtime fixtures | 38/38 C byte/pixel fixture sets pass under WASI and actual i686 execution through `cross` |
 | Differential frame suites | Matrix 1,488/1,488; CPU profiles 1,728/1,728; coding knobs 1,404/1,404; geometry 728/728; lossless 816/816 |
 
-The [final native receipt](benchmarks/upstream_final_native_2026-11-08.json) records source/binary
+The [earlier native receipt](benchmarks/upstream_final_native_2026-11-08.json) records source/binary
 identities and resource logs. The [allocation-failure receipt](benchmarks/upstream_oomify_2026-11-08.json)
 records its separate bounded sweep. These results do not establish every platform, malformed input
 or allocation-failure configuration. Native AVX-512 verification covers a focused 45-case adapter
@@ -42,19 +56,23 @@ the [sync procedure](docs/UPSTREAM-COVERAGE-PARITY.md) preserves upstream assert
 
 ## Performance and video latency
 
-Run `just check` or `just special` from the repository root. Builds require Rust 1.89 or newer.
+Builds require Rust 1.89 or newer. Check the library with
+`cargo check --manifest-path rust/Cargo.toml -p jpegxs`.
+Development `just` recipes accept a resource-limiting launcher through `RUN_HEAVY`
+(default executable: `run-heavy`).
 The C test oracle also requires CMake, Ninja, a C compiler, and `patch`.
-The [post-0.10 SVT optimization audit](docs/UPSTREAM-PERFORMANCE-ADOPTION.md) records adoption and remaining work. Recent [local-writer](benchmarks/inline_writer_2026-11-09.md) and [GFNI packing](benchmarks/gfni_2026-11-09.md) measurements use the Core Ultra 7 270K Plus; shared-load frame timings are explicitly unqualified.
+The [post-0.10 optimization audit](docs/UPSTREAM-PERFORMANCE-ADOPTION.md) records adopted kernels, measured experiments and remaining work. i270 measurements distinguish qualified wall-clock results from shared-load counters.
 
 The [performance protocol](benchmarks/README.md) compares persistent C and Rust frame calls on frozen real-image inputs.
-The [2026-11-06 RGB8 measurements](benchmarks/performance_2026-11-06.md) record the measured baseline.
-The [latest RGB8 timing comparison](benchmarks/current_vs_c_2026-11-07.md) measures
-468/468 configurations after the decoder loop changes on Ryzen 9 5900XT.
-Geometric-mean Rust/C time ratios are **0.870 encode / 1.078 decode** overall and
-**0.703 / 1.124** on four physical cores; below one means Rust takes less time.
-Four-core native-size RGB8 rates are **311.8 MP/s encode / 383.9 MP/s decode**.
-The report defines native-size, the frozen content selection and timing variation.
-These timings predate the subsequent correctness/allocation-error fixes.
+The [i270 RGB8 comparison](benchmarks/i270_frame_calls_2026-11-09.md) checks all
+468 configurations. Four-P-core rates on the largest prepared geometries are
+**604.1 MP/s encode / 790.1 MP/s decode**, versus **357.5 / 621.8 MP/s** for
+the corrected C 0.10 control. Those means use 68/72 and 70/72 fully quiet stages,
+respectively; single-core calls remain slower. The report defines the input set,
+qualification and pre-package-rename binary. Current upstream C, video deadlines
+and transport latency are separate scopes.
+The [earlier Ryzen comparison](benchmarks/current_vs_c_2026-11-07.md) remains
+available with its original source, hardware and protocol.
 The [CPU, allocation and causal profiles](benchmarks/profiling_2026-11-06.md) identify targets for optimization.
 The [decoder inner-loop update](benchmarks/inner_loops_2026-11-07.md) records C-style
 bitplane, scaling and inverse-wavelet loops, with a four-configuration timing refresh.
@@ -63,14 +81,12 @@ and packet storage across frames.
 
 The draft [ordered packet API](docs/PACKET-API.md) releases compressed slices
 and reconstructs caller-owned strided row strips before frame completion.
-The private adapter now exercises this path in original C assertions.
-A 30-round 1080p RGB8 pilot measures median first-row delivery at **0.504 ms**
-and combined encode→decode completion at **10.457 ms Rust / 7.117 ms C**,
-with Rust stages sharing four workers on four physical cores. The combined
-pipeline still trails C; isolated decode is much closer. This repeated-image
-pilot does not establish changing-video deadlines or framework latency.
-The [streaming assessment](docs/VIDEO-STREAMING.md) separates current results,
-API review, earlier frame measurements and remaining integration work.
+The private adapter exercises this path in original C assertions.
+Earlier changing-video measurements cover native 1080p 8-bit YUV422 at 60 Hz:
+Rust missed 3 of 3,600 paced deadlines and C missed zero. Those measurements
+predate the current kernel changes; frame-call results do not refresh sustained
+streaming or transport latency. The [streaming assessment](docs/VIDEO-STREAMING.md)
+records first-row timing, packet/pixel checks and the remaining latency gap.
 
 The [container/framework controls](docs/FRAMEWORK-INTEGRATION.md) pass 22/22
 format/depth configurations through the original FFmpeg 8.1 frontend with C and

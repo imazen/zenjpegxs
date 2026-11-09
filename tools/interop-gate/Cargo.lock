@@ -414,7 +414,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
 
 [[package]]
-name = "zenjpegxs"
+name = "jpegxs"
 version = "0.0.1"
 dependencies = [
  "archmage",
@@ -434,7 +434,7 @@ dependencies = [
  "oxideav-jpegxs",
  "serde_json",
  "ticoraw",
- "zenjpegxs",
+ "jpegxs",
  "zenjpegxs-cref",
 ]
 

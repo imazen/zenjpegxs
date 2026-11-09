@@ -13,6 +13,13 @@ Do not weaken an existing gate to make the port pass. Enumerate missing coverage
 
 ## Known Bugs / incomplete translation
 
+Resolved 2026-11-09: sharing Cargo target storage through different workspace paths
+can reuse a CMake cache containing a stale absolute path. The C-oracle cache key
+now includes the lexical OUT_DIR so relocated aliases get a separate build.
+The existing source revisions and correction hashes remain part of that key.
+Each C variant also gets its own static-library output directory, so switching
+verified oracle revisions cannot reuse another variant's archive.
+
 Independent interoperability (2026-11-09): published oxideav-jpegxs 0.0.9 rejects
 all 133 default streams from our/SVT encoders in the measured matrix at
 declaration validation. A later peer-only axis-order diagnostic resolves all

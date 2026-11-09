@@ -3,7 +3,7 @@
 #![forbid(unsafe_code)]
 
 #[cfg(test)]
-use zenjpegxs::{Decoder, Encoder};
+use jpegxs::{Decoder, Encoder};
 
 #[allow(dead_code)]
 #[path = "../src/error.rs"]

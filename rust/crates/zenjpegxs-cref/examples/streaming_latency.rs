@@ -2,8 +2,8 @@
 use std::time::Instant;
 #[path = "support/streaming.rs"]
 mod streaming;
+use jpegxs::*;
 use streaming::*;
-use zenjpegxs::*;
 use zenjpegxs_cref as _;
 #[path = "../../zenjpegxs/src/oracle_config.rs"]
 mod oracle_config;
