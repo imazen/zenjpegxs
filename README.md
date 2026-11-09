@@ -44,6 +44,8 @@ the [sync procedure](docs/UPSTREAM-COVERAGE-PARITY.md) preserves upstream assert
 
 Run `just check` or `just special` from the repository root. Builds require Rust 1.89 or newer.
 The C test oracle also requires CMake, Ninja, a C compiler, and `patch`.
+The [post-0.10 SVT optimization audit](docs/UPSTREAM-PERFORMANCE-ADOPTION.md) records which newer approaches remain unadopted.
+
 The [performance protocol](benchmarks/README.md) compares persistent C and Rust frame calls on frozen real-image inputs.
 The [2026-11-06 RGB8 measurements](benchmarks/performance_2026-11-06.md) record the measured baseline.
 The [latest RGB8 timing comparison](benchmarks/current_vs_c_2026-11-07.md) measures
