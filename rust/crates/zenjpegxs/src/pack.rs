@@ -346,10 +346,7 @@ pub(crate) fn precinct(
             }
             align_check(w, start, p.sig_size[i])?;
             let start = w.used_bytes();
-            if let Some(mut run) = w.padded_run_writer(p.gcli_size[i]) {
-                write_gcli_runs(&mut run, p, pi, entries.as_slice(), y);
-                run.finish();
-            } else {
+            {
                 let mut run = w.run_writer();
                 write_gcli_runs(&mut run, p, pi, entries.as_slice(), y);
                 run.finish();
