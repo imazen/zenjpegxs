@@ -29,6 +29,8 @@
 
 ### Changed
 
+- Accelerate uniform quantization/dequantization on AVX2 through archmage, preserving scalar-C rounding and malformed-input behavior; retain explicitly qualified frame measurements.
+
 - Publish native MP4/Matroska frames immediately through explicit container boundaries and parser-minimum live reads, with open-pipe and independent C prefix controls.
 
 - Batch encoder GCLI reductions through attune, with exhaustive scalar-C coefficient and vector-tail controls.

@@ -454,3 +454,16 @@ optimized-performance-report run analysis build audit log repeat output:
 optimization-sources first output log extra="":
     test ! -e '{{log}}'
     TMPDIR="$HOME/tmp" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/export-optimization-sources.py '{{first}}' '{{output}}' {{extra}} > '{{log}}' 2>&1
+
+# Explicit uniform mode applies to both the Rust encoder and the pinned C oracle.
+uniform-quant-test log:
+    cd rust && TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo test -p zenjpegxs --lib uniform_ -- --nocapture > '{{log}}' 2>&1
+
+perf-adoption before after inputs output:
+    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/run-perf-adoption.py '{{before}}' '{{after}}' '{{inputs}}' '{{output}}'
+
+uniform-profile binary baseline output stream arm tag tool="stat":
+    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/profile-performance.py '{{binary}}' '{{baseline}}' '{{output}}' --tool '{{tool}}' --arm '{{arm}}' --frames 300 --tag '{{tag}}' --uniform --stream '{{stream}}'
+
+perf-adoption-analyze run output:
+    python3 tools/analyze-perf-adoption.py '{{run}}' '{{output}}'

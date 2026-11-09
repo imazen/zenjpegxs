@@ -151,7 +151,13 @@ fn main() {
             vec![]
         }
     }));
+    let uniform = std::env::var_os("XS_BENCH_UNIFORM").is_some();
     let cfg = EncoderConfig {
+        quantization: if uniform {
+            QuantType::Uniform
+        } else {
+            QuantType::Deadzone
+        },
         width: w as u32,
         height: h as u32,
         bit_depth: 8,
@@ -166,7 +172,7 @@ fn main() {
         threads,
         ..Default::default()
     };
-    let ccfg = [
+    let mut ccfg = [
         w as u32,
         h as u32,
         8,
@@ -193,6 +199,7 @@ fn main() {
         0xffff,
         1,
     ];
+    ccfg[9] = uniform as u32;
     let stride = [w as u32, w as u32, w as u32, 0];
     if std::env::var_os("XS_PROFILE_ARM").is_some() {
         let arm = std::env::var("XS_PROFILE_ARM").expect("UTF-8 profiling arm");
