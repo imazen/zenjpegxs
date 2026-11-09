@@ -185,11 +185,31 @@ fn pack_data_gfni(
             _mm256_shuffle_epi8(t, odd_planes),
         );
         let all = _mm256_or_si256(_mm256_and_si256(even, low), _mm256_andnot_si256(low, odd));
-        let mut planes = [0u64; 4];
-        _mm256_storeu_si256(&mut planes, all);
-        for (&bits, &g) in planes.iter().zip(groups) {
-            if g > gtli {
-                put_group_planes(&mut local, bits, g, gtli, signs);
+        let lengths8 = _mm_subs_epu8(_mm_cvtsi32_si128(i32::from_le_bytes(*groups)), _mm_set1_epi8(gtli as i8));
+        let mut len = _mm256_slli_epi64::<2>(_mm256_cvtepu8_epi64(lengths8));
+        let one = _mm256_set1_epi64x(1);
+        let mut word = _mm256_and_si256(
+            _mm256_srl_epi64(all, _mm_cvtsi32_si128(4 * i32::from(gtli))),
+            _mm256_sub_epi64(_mm256_sllv_epi64(one, len), one),
+        );
+        if signs == SignHandling::Off {
+            word = _mm256_or_si256(word, _mm256_sllv_epi64(_mm256_srli_epi64::<60>(all), len));
+            len = _mm256_add_epi64(len, _mm256_set1_epi64x(4));
+        }
+        let mut words = [0u64; 4];
+        let mut lengths = [0u64; 4];
+        _mm256_storeu_si256(&mut words, word);
+        _mm256_storeu_si256(&mut lengths, len);
+        for j in 0..4 {
+            if groups[j] > gtli {
+                let mut bits = words[j];
+                let mut count = lengths[j] as u32;
+                if count > 32 {
+                    count -= 32;
+                    local.put(bits >> count, 32);
+                    bits &= (1u64 << count) - 1;
+                }
+                local.put(bits, count);
             }
         }
     }

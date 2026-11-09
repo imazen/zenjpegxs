@@ -486,3 +486,7 @@ perf-kernel-build output log:
 
 i270-counter-pairs before after inputs stream output arm log mode="uniform":
     TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 8G --jobs 4 -- taskset -c 0-3 python3 tools/run-counter-pairs.py '{{before}}' '{{after}}' '{{inputs}}' '{{stream}}' '{{output}}' --arm '{{arm}}' --mode '{{mode}}' > '{{log}}' 2>&1
+
+# Parity and portable builds for an encoder kernel change, on bounded i270 cores.
+perf-encoder-gates log:
+    TMPDIR="$HOME/tmp" CARGO_INCREMENTAL=0 flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 8G --jobs 4 -- taskset -c 0-3 bash -ec 'cargo build --manifest-path rust/Cargo.toml --release -p zenjpegxs --example identity; for suite in smoke knobs lossless matrix; do rust/target/release/examples/identity "$suite"; done; for target in aarch64-unknown-linux-gnu i686-unknown-linux-gnu wasm32-unknown-unknown; do cargo check --manifest-path rust/Cargo.toml -p zenjpegxs --lib --no-default-features --target "$target"; done; cargo check --manifest-path rust/Cargo.toml -p zenjpegxs --lib --no-default-features --features avx512' > '{{log}}' 2>&1
