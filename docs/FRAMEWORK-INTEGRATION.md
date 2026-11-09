@@ -68,7 +68,25 @@ FFmpeg's configure selector is `image_jpegxs_pipe`, while its runtime name is
 
 - Frame/packet latency against C under the same pacing, CPU budget and stalls.
 - Immediate fragment/cluster release and measured native container buffering.
-- GStreamer and MTL plugin execution, callbacks, format and transport controls.
+- GStreamer interlaced/latency controls and MTL plugin execution, callbacks,
+  formats and transport controls.
 - Lossless/proxy/interlaced framework controls and the other C-supported FFmpeg
   versions. Only FFmpeg 8.1 is established by this receipt.
 - Final memory/corruption refreshes for the new bridge and batch packet paths.
+
+## GStreamer progressive controls
+
+The SDK-pinned GStreamer source `8ca913845a142ebbea86eede74292d840f12a046`
+builds in a private install tree. Its nine advertised progressive YUV format/
+depth combinations pass C/Rust encode, decode and combined pipeline controls: 
+4:2:0, 4:2:2 and 4:4:4 at 8/10/12 bits. Each case carries four changed/repeated
+64×48 frames. Encoder bytes and decoded pixels match the native controls.
+The [receipt](../benchmarks/gstreamer_interop_2026-11-09.json) records actual Rust
+execution separately. This plugin uses blocking frame calls; MTL callback and
+interlaced/latency controls remain separate.
+
+Source preparation uses the pinned archive from the
+[official GStreamer mirror](https://github.com/GStreamer/gstreamer/tree/8ca913845a142ebbea86eede74292d840f12a046).
+Meson runs with system build tools so an optional user-installed pre-commit
+hook installer does not try to modify an archive without Git metadata. Prior
+failed setup logs are preserved on resume. Installed system GStreamer is not changed.

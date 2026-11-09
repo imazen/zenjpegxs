@@ -1,0 +1,50 @@
+{
+  "scope": "Additional progressive generated-fixture GStreamer controls; interlaced/callback transport and latency are separate",
+  "stage": "complete",
+  "gstreamer_source_revision": "8ca913845a142ebbea86eede74292d840f12a046",
+  "completed_cases": [
+    "420-8",
+    "420-10",
+    "420-12",
+    "422-8",
+    "422-10",
+    "422-12",
+    "444-8",
+    "444-10",
+    "444-12"
+  ],
+  "available_advertised_format_cases": [
+    "420-8",
+    "420-10",
+    "420-12",
+    "422-8",
+    "422-10",
+    "422-12",
+    "444-8",
+    "444-10",
+    "444-12"
+  ],
+  "dimensions": [
+    64,
+    48
+  ],
+  "frames_per_case": 4,
+  "threads": 4,
+  "checks": [
+    "C and Rust GStreamer encoded bytes match native codestreams",
+    "C and Rust decode pixels match native controls",
+    "Combined encode/decode pipelines match native decoded controls"
+  ],
+  "rust_process_receipts": 27,
+  "rust_frame_calls": {
+    "encode_frames": 72,
+    "decode_frames": 72,
+    "packet_slices": 0
+  },
+  "binaries_sha256": {
+    "gst-launch-1.0": "e4ae2890b75e2cfb8f5fdaf1aa477416425af83958f24a3e5e2597bbaa2a8d4d",
+    "libzenjpegxs-framework.so": "8e8f17c6c3e716fbc64da83c365ec3efb29db29fea5c35751ae671abbffc3465"
+  },
+  "progress_sha256": "0607d8508b185dddaa84e6c693e71bc7bad7417b09bc26da7b8ae8f2161291ba",
+  "resources": "run-heavy: done rc=0 2s | peak-RSS 0.03GiB | min-avail 48948MiB | peak-load 0.62"
+}

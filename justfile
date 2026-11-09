@@ -20,9 +20,19 @@ streaming-latency-build:
 streaming-test:
     cd rust && TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo test -p zenjpegxs --all-targets
 
-streaming-latency binary input width height bpp threads cpus rounds output runtime="separate":
+streaming-latency binary input width height bpp threads cpus rounds output runtime="separate" stage="all":
     test ! -e '{{output}}'
-    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- '{{binary}}' '{{input}}' '{{width}}' '{{height}}' '{{bpp}}' '{{threads}}' '{{cpus}}' '{{rounds}}' '{{runtime}}' > '{{output}}' 2>&1
+    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- '{{binary}}' '{{input}}' '{{width}}' '{{height}}' '{{bpp}}' '{{threads}}' '{{cpus}}' '{{rounds}}' '{{runtime}}' '{{stage}}' > '{{output}}' 2>&1
+
+streaming-perf binary input width height bpp threads cpus rounds output runtime="shared" stage="pipeline-rust":
+    test ! -e '{{output}}.log' && test ! -e '{{output}}.perf'
+    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- sudo -n perf stat -e task-clock,cycles,instructions,context-switches,branches,branch-misses,cache-misses -o '{{output}}.perf' -- '{{binary}}' '{{input}}' '{{width}}' '{{height}}' '{{bpp}}' '{{threads}}' '{{cpus}}' '{{rounds}}' '{{runtime}}' '{{stage}}' > '{{output}}.log' 2>&1
+
+gstreamer-test gst framework fixtures output:
+    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/test-gstreamer-oracle.py '{{gst}}' '{{framework}}' '{{fixtures}}' '{{output}}'
+
+gstreamer-oracle output c_prefix:
+    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/build-gstreamer-oracle.py '{{output}}' --c-prefix '{{c_prefix}}'
 
 framework-test oracle media output cases="":
     TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/test-framework-oracle.py '{{oracle}}' '{{media}}' '{{output}}' {{if cases == "" { "" } else { "--cases '" + cases + "'" }}}
