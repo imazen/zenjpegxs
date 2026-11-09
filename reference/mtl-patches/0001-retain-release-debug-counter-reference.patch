@@ -1,0 +1,17 @@
+From: Lilith River <lilith@imazen.io>
+Subject: [PATCH] Keep the warm-up debug counter referenced in release builds
+
+Clang 21 reports sent as set but unused when dbg compiles out. Referencing
+it explicitly preserves release behavior and the debug diagnostic, without
+changing the warning policy or any transport/codec result.
+
+--- a/lib/src/st2110/st_video_transmitter.c
++++ b/lib/src/st2110/st_video_transmitter.c
+@@ -140,6 +140,7 @@
+     }
+     pkts_needed = RTE_MIN(pkts_needed - 1, remaining);
+   }
++  (void)sent; /* dbg compiles out in release builds. */
+ }
+ 
+ static int video_burst_packet(struct mtl_main_impl* impl,
