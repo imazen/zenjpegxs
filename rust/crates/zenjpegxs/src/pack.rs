@@ -78,7 +78,7 @@ fn put_group_planes<const PADDED: bool>(
         bits |= (planes >> 60) << n;
         n += 4;
     }
-    if n > if PADDED { 56 } else { 32 } {
+    if n > 32 {
         n -= 32;
         w.put(bits >> n, 32);
         bits &= (1u64 << n) - 1;
@@ -212,38 +212,6 @@ fn pack_data_gfni<const PADDED: bool>(
     }
 }
 
-#[inline(always)]
-fn write_gcli_runs<const PADDED: bool>(
-    run: &mut RunWriter<'_, '_, PADDED>,
-    p: &Precinct,
-    pi: &Pi,
-    entries: &[u8],
-    y: usize,
-) {
-    for &idx in entries {
-        let g = pi.global_band_info[idx as usize];
-        let c = g.comp_id as usize;
-        let b = g.band_id as usize;
-        let band = &p.bands[c][b];
-        let cache = &band.cache[band.index];
-        let line = p.line(c, b, y);
-        for (group, &g) in line.gcli.iter().enumerate() {
-            if cache.method == 2 && line.sig[group / 8] <= band.gtli {
-                continue;
-            }
-            if cache.method == 3 && p.vp_sig[cache.lines[y].vp_sig.start + group / 8] != 0 {
-                continue;
-            }
-            let bits = if cache.method & 1 != 0 {
-                p.vp[cache.lines[y].vp.start + group]
-            } else {
-                g.saturating_sub(band.gtli)
-            };
-            run.unary(bits);
-        }
-    }
-}
-
 fn align_check(w: &mut BitWriter<'_>, start: u32, expected: u32) -> Result<()> {
     w.align();
     if w.offset - start != expected {
@@ -348,7 +316,30 @@ pub(crate) fn precinct(
             let start = w.used_bytes();
             {
                 let mut run = w.run_writer();
-                write_gcli_runs(&mut run, p, pi, entries.as_slice(), y);
+                for &idx in entries.as_slice() {
+                    let g = pi.global_band_info[idx as usize];
+                    let c = g.comp_id as usize;
+                    let b = g.band_id as usize;
+                    let band = &p.bands[c][b];
+                    let cache = &band.cache[band.index];
+                    let line = p.line(c, b, y);
+                    for (group, &g) in line.gcli.iter().enumerate() {
+                        if cache.method == 2 && line.sig[group / 8] <= band.gtli {
+                            continue;
+                        }
+                        if cache.method == 3
+                            && p.vp_sig[cache.lines[y].vp_sig.start + group / 8] != 0
+                        {
+                            continue;
+                        }
+                        let bits = if cache.method & 1 != 0 {
+                            p.vp[cache.lines[y].vp.start + group]
+                        } else {
+                            g.saturating_sub(band.gtli)
+                        };
+                        run.unary(bits);
+                    }
+                }
                 run.finish();
             }
             align_check(w, start, p.gcli_size[i])?;

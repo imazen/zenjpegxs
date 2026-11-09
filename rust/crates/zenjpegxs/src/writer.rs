@@ -298,7 +298,7 @@ impl<'w, 'a, const PADDED: bool> RunWriter<'w, 'a, PADDED> {
         self.nbits = nbits;
     }
 
-    /// `len` is at most 32 (56 for PADDED); `value` holds those low bits.
+    /// `len` is at most 32 and `value` holds `len` significant low bits.
     #[inline]
     pub(crate) fn put(&mut self, value: u64, len: u32) {
         if PADDED {

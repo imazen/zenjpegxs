@@ -31,6 +31,8 @@
 
 ### Changed
 
+- Select padded 64-bit data stores after checking packet length plus eight spare bytes; preserve guarded tight-window and unary paths.
+
 - Add runtime-dispatched 256-bit GFNI coefficient transposition with guarded writes and PDEP/portable tails.
 
 - Inline coefficient-group serialization with local writer state; preserve guarded stores and record paired i270 counter evidence.
