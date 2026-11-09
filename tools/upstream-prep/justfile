@@ -1,0 +1,20 @@
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+# Run these from this directory; build paths and logs are explicit and caller-owned.
+reference archive_source output:
+    mkdir -p '{{output}}'
+    cc -O2 -I '{{archive_source}}/libjxs/src' -I '{{archive_source}}/libjxs/public' reference-dwt.c '{{archive_source}}/libjxs/src/dwt.c' -o '{{output}}/reference-dwt'
+    '{{output}}/reference-dwt' > '{{output}}/dwt-ed3.txt'
+
+oxide source vectors log:
+    cd '{{source}}' && OXIDEAV_JXS_CONFORMANCE_DIR='{{vectors}}' cargo test --all-targets -- --nocapture > '{{log}}' 2>&1
+
+oxide-doc source log:
+    cd '{{source}}' && cargo test --doc > '{{log}}' 2>&1
+
+svt source build log:
+    cmake -S '{{source}}' -B '{{build}}' -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON > '{{log}}' 2>&1
+    cmake --build '{{build}}' -j4 >> '{{log}}' 2>&1
+    '{{source}}/Bin/Release/SvtJpegxsUnitTests' --gtest_filter='AutomaticProfileConstraints.*:StreamProfile*:StreamLevel*:ProfileLevel*' >> '{{log}}' 2>&1
+
+# Caller wraps build/test recipes in its resource/serialization policy.
