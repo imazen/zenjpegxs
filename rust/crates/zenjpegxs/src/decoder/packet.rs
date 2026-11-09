@@ -38,7 +38,7 @@ impl PacketDecoder {
         let whole = decoder.header.cpih != 0 && !decoder.rct_precinct;
         let pi = &decoder.pi;
         let mut coeff = Coefficients::metadata(pi)?;
-        coeff.data = zeros(
+        coeff.data = Aligned::zeroed(
             coeff
                 .stride
                 .checked_mul(if whole {
@@ -220,7 +220,7 @@ impl PacketDecoder {
             .checked_mul(self.coeff.stride)
             .ok_or(Error::OutOfMemory)?;
         if self.coeff.data.len() < end {
-            crate::unpack::resize(&mut self.coeff.data, end)?;
+            self.coeff.data.resize_zeroed(end)?;
         }
         while self.unpack.len() < packets.len() {
             self.unpack.try_reserve(1).map_err(|_| Error::OutOfMemory)?;

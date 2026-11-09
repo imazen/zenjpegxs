@@ -9,6 +9,7 @@
 
 extern crate alloc;
 
+mod aligned;
 mod binary_search;
 mod dwt;
 mod error;

@@ -46,7 +46,8 @@ fn slice_reconstruction_needs_only_current_slice_and_two_previous_precincts() {
                 )
                 .unwrap();
                 let mut coeff = Coefficients::metadata(pi).unwrap();
-                coeff.data = zeros(coeff.stride * (pi.precincts_per_slice as usize + 2)).unwrap();
+                coeff.data =
+                    Aligned::zeroed(coeff.stride * (pi.precincts_per_slice as usize + 2)).unwrap();
                 let mut precincts: Vec<_> = (0..=pi.precincts_col_num)
                     .map(|_| DecPrecinct::new(pi).unwrap())
                     .collect();
@@ -475,4 +476,29 @@ fn marker_bytes_inside_comments_do_not_split_frames() {
             .collect::<Vec<_>>(),
         bytes
     );
+}
+
+#[test]
+fn padded_coefficient_bands_start_on_cache_lines() {
+    for width in [129, 257, 1919] {
+        for vertical in 0..=2 {
+            for sx in [[1; 4], [1, 2, 2, 1]] {
+                let pi = Pi::compute(
+                    false, 3, 4, 8, width, 17, 3, vertical, 0, &sx, &[1; 4], 0, 8,
+                )
+                .unwrap();
+                let coefficients = Coefficients::new(&pi).unwrap();
+                assert_eq!(coefficients.stride % 32, 0);
+                for c in 0..3 {
+                    for b in 0..pi.components[c].bands_num as usize {
+                        assert_eq!(coefficients.offsets[c][b] % 32, 0);
+                        for idx in 0..pi.precincts_line_num as usize {
+                            let band = coefficients.bands(&pi, c, idx)[b];
+                            assert_eq!(band.as_ptr().addr() % 64, 0);
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

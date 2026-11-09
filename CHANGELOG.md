@@ -31,6 +31,8 @@
 
 ### Changed
 
+- Align transform storage and pad decoder coefficient bands, preserving buffered/packet pixels and strict upstream coverage dispositions.
+
 - Select padded 64-bit data stores after checking packet length plus eight spare bytes; preserve guarded tight-window and unary paths.
 
 - Add runtime-dispatched 256-bit GFNI coefficient transposition with guarded writes and PDEP/portable tails.

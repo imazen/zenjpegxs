@@ -1,13 +1,14 @@
 //! Dwt.c and GcStageProcess.c. Safe indices retain the C temporary layout and swaps.
 use crate::{
-    encoder::EncoderConfig, error::Result, kernels, pi::*, pi_enc::PiEnc, rc::Precinct, types::*,
-    unpack::zeros,
+    aligned::Aligned, encoder::EncoderConfig, error::Result, kernels, pi::*, pi_enc::PiEnc,
+    rc::Precinct, types::*,
 };
-use alloc::vec::Vec;
 
 #[cfg(zenjpegxs_internal_tests)]
 pub(crate) mod test_access {
     use super::*;
+    use crate::unpack::zeros;
+    use alloc::vec::Vec;
 
     pub(crate) fn packed_row(
         input: PlanesRef<'_>,
@@ -43,14 +44,14 @@ struct ComponentState {
     on_place: usize,
 }
 pub(crate) struct DwtContext {
-    mem: Vec<i32>,
+    mem: Aligned<i32>,
     state: [ComponentState; 4],
     lines: [usize; 7],
     next: usize,
     hf_next: usize,
     tmp: usize,
-    row: Vec<i32>,
-    rct: Vec<i32>,
+    row: Aligned<i32>,
+    rct: Aligned<i32>,
     rct_rows: [usize; 13],
     rct_frames: [u64; 13],
     frame: u64,
@@ -58,8 +59,9 @@ pub(crate) struct DwtContext {
 impl DwtContext {
     pub(crate) fn new(pi: &Pi, rct: bool, low_cpu: bool) -> Result<Self> {
         let w = pi.width as usize;
-        let mut at = 0;
+        let mut at = 0usize;
         let mut allocate = |n| {
+            at = at.div_ceil(16) * 16;
             let pos = at;
             at += n;
             pos
@@ -76,14 +78,18 @@ impl DwtContext {
             on_place: allocate(3 * w / 2 + 1),
         });
         Ok(Self {
-            mem: zeros(if low_cpu { w * 27 / 2 + 3 } else { at })?,
+            mem: Aligned::zeroed(if low_cpu { w * 27 / 2 + 3 } else { at })?,
             state,
             lines,
             next,
             hf_next,
             tmp,
-            row: zeros(w)?,
-            rct: if rct { zeros(39 * w)? } else { Vec::new() },
+            row: Aligned::zeroed(w)?,
+            rct: if rct {
+                Aligned::zeroed(39 * w)?
+            } else {
+                Aligned::default()
+            },
             rct_rows: [usize::MAX; 13],
             rct_frames: [u64::MAX; 13],
             frame: 0,
