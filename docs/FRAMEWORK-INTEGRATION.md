@@ -10,9 +10,14 @@ The [native container tool](../tools/media-gate/README.md) writes fragmented MP4
 Matroska and single-program MPEG-TS. Its MP4/Matroska readers use zencodec SansIO
 range drivers, with a bounded compressed replay window for pipe input. MPEG-TS
 muxing follows the C integration's stream type and descriptor mapping. Native
-MPEG-TS demux is not implemented. MP4/Matroska muxing currently holds a fragment
-or cluster until a subsequent packet closes it; removing that frame hold is
-part of the realtime work, not an established latency result.
+MPEG-TS demux is not implemented. MP4/Matroska muxing explicitly publishes each complete frame. Separate live
+mux/demux processes deliver each frame before requesting another, with both
+pipes open; independent C probes and decodes check all eight captured prefixes
+of a four-frame YUV422 10-bit fixture. See the
+[live receipt](../benchmarks/container_live_2026-11-09.json). The 22-case
+container matrix also passes on these muxers. Blocking pipe reads fulfill only
+the parser minimum, avoiding a speculative read into the next frame. These
+controls establish buffering behavior, not a measured latency comparison.
 
 The [private frame ABI](../tools/framework-ffi/README.md) lets the unchanged C
 frontend call Rust through a bounded worker queue. Core Rust has no C dependency.
@@ -67,7 +72,7 @@ FFmpeg's configure selector is `image_jpegxs_pipe`, while its runtime name is
 ## Still required
 
 - Frame/packet latency against C under the same pacing, CPU budget and stalls.
-- Immediate fragment/cluster release and measured native container buffering.
+- Measured native container processing overhead against C.
 - GStreamer interlaced/latency controls and MTL plugin execution, callbacks,
   formats and transport controls.
 - Lossless/proxy/interlaced framework controls and the other C-supported FFmpeg

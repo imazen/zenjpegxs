@@ -1,0 +1,70 @@
+{
+  "scope": "Generated 64x48 YUV422 10-bit changing/repeated frames through separate live mux/demux processes. Both pipes remain open at each per-frame assertion. Independent C ffprobe and decoder check every captured prefix. Correctness/buffering control, not a latency benchmark.",
+  "date": "2026-11-09",
+  "stage": "complete",
+  "completed": [
+    "mp4-frame-1",
+    "mp4-frame-2",
+    "mp4-frame-3",
+    "mp4-frame-4",
+    "mkv-frame-1",
+    "mkv-frame-2",
+    "mkv-frame-3",
+    "mkv-frame-4"
+  ],
+  "binary_sha256": {
+    "zenjpegxs-media-gate": "2771148f11987546d8cda52465c92d7729e95e75c848c8b5688b754e500aa633",
+    "ffmpeg": "f07c31401b649505d8bae0f549d1c4302c73a508a59082649900398a975936ef",
+    "ffprobe": "f805579a2d6934b023228af69e2e2d0dfe600bfc991e19deb3c4c668b2e50dd2"
+  },
+  "input_sha256": "5b893750f5d8b88a3dbc5b796fbe889f97da6bff9cc716ac1ec0e42e1143fda5",
+  "progress_sha256": "f2bb496069f352145fcf16d2691b9c13841fa32994b7e916ffd47cd84be1a06b",
+  "resource": "run-heavy: done rc=0 0s | peak-RSS 0.03GiB | min-avail 48900MiB | peak-load 0.11",
+  "framework_refresh": {
+    "scope": "All22 previous format/depth cases with updated native container dependencies and GCLI encoder. The C/Rust frontend bridge is the unchanged prior binary; it predates GCLI.",
+    "completed": [
+      "rgb-8",
+      "rgb-10",
+      "rgb-12",
+      "rgb-14",
+      "420-8",
+      "420-10",
+      "420-12",
+      "420-14",
+      "422-8",
+      "422-10",
+      "422-12",
+      "422-14",
+      "444-8",
+      "444-10",
+      "444-12",
+      "444-14",
+      "444a-8",
+      "444a-10",
+      "444a-12",
+      "422a-8",
+      "422a-10",
+      "422a-12"
+    ],
+    "progress_sha256": "4b8f0fbe6c7d0657ee730679113cc9c450255f152fbf5e347689e9012b551563",
+    "inputs_sha256": {
+      "/mnt/v/output/zenjpegxs/streaming-20261108/framework-oracle-01/ffmpeg-source/ffmpeg": "f07c31401b649505d8bae0f549d1c4302c73a508a59082649900398a975936ef",
+      "/mnt/v/output/zenjpegxs/streaming-20261108/framework-oracle-01/ffmpeg-source/ffprobe": "f805579a2d6934b023228af69e2e2d0dfe600bfc991e19deb3c4c668b2e50dd2",
+      "/mnt/v/output/zenjpegxs/streaming-20261108/framework-oracle-01/bridge-build/libzenjpegxs-framework.so": "8e8f17c6c3e716fbc64da83c365ec3efb29db29fea5c35751ae671abbffc3465",
+      "/mnt/v/output/zenjpegxs/streaming-20261108/source/tools/media-gate/target/release/zenjpegxs-media-gate": "dff86a756cc58a9c6f60f12214ed20883b85379b29f3cdfc3a573a666e12f3be"
+    },
+    "resource": "run-heavy: done rc=0 9s | peak-RSS 0.03GiB | min-avail 48762MiB | peak-load 0.70"
+  },
+  "dependency_commits": {
+    "zencodec": "1816b4d082234c04c3805411b437b8396040f522",
+    "zenmp4": "711326a295f3eea707e175dcca53ba047fe5e921",
+    "zenwebm": "eda87e5a4c0d4b68cee25b13cbf0cb3ab5b51b28"
+  },
+  "source_sha256": {
+    "tools/media-gate/src/main.rs": "a5391551af9e75362d05ad5c57250aa181eee1fd7aad3066e53320a43c920572",
+    "tools/media-gate/src/ts.rs": "4ab036019f6545a89a3d8878afebf6665095aad1653b400155e7b6e941d7305b",
+    "tools/media-gate/Cargo.lock": "54493006ec40c9a5652139fdd89c1248250908b84782a62db4b471b397d5b891",
+    "tools/test-container-live.py": "ff9fadfa80545001a2cb32617c7bf140d7fc15109918aa0b49d56eba32847fd2"
+  },
+  "failed_control": "Initial live-pipe test held the first MP4 frame with speculative4096-byte sequential reads. Read-size1 fulfills only the parser minimum on blocking streams. The original failed run remains preserved."
+}

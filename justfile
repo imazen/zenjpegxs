@@ -46,6 +46,9 @@ media-reference:
 media-test:
     cd tools/media-gate && TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo test
 
+container-live media oracle fixture output:
+    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/test-container-live.py '{{media}}' '{{oracle}}' '{{fixture}}' '{{output}}'
+
 media-build:
     cd tools/media-gate && TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo build --release
 

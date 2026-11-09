@@ -5,10 +5,13 @@ not include these container dependencies or a C codec.
 
 Prepare the pinned source-only dependencies with `scripts/fetch-media-deps.sh`,
 then build with `just media-build`. Existing MP4/Matroska muxers come from
-[zenmp4](https://github.com/imazen/zenavif/tree/f29fd4d1ea0ad928164ca9a7dac9306fa7dcc305/zenmp4)
-and [zenwebm](https://github.com/imazen/zenextras/tree/be6b1c41c0e43b73627dd62f53fa3af2d8aafc08/zenwebm),
-using their shared [zencodec-media contracts](https://github.com/imazen/zencodec/tree/7cc3d3ec6b41103ee8398c30b1582ebdbb6df914/zencodec-media).
-The pins keep the two existing muxers on compatible unpublished contracts.
+[zenmp4](https://github.com/imazen/zenavif/tree/711326a295f3eea707e175dcca53ba047fe5e921/zenmp4)
+and [zenwebm](https://github.com/imazen/zenextras/tree/eda87e5a4c0d4b68cee25b13cbf0cb3ab5b51b28/zenwebm),
+using their shared [zencodec-media contracts](https://github.com/imazen/zencodec/tree/1816b4d082234c04c3805411b437b8396040f522/zencodec-media).
+The pins use compatible optional-call-control contracts and the reviewed
+[MP4 ready-fragment](https://github.com/imazen/zenavif/pull/83) and
+[Matroska cluster-publication](https://github.com/imazen/zenextras/pull/58) APIs.
+Those API reviews are still open.
 No dependency checkout is edited by the tool.
 
 ```sh
@@ -26,10 +29,13 @@ writes a single JPEG XS video program with PAT/PMT, JPEG XS descriptors, PCR,
 PTS and continuity counters. Its transport mapping follows the pinned SDK's
 FFmpeg integration. Native MPEG-TS demux is not implemented here.
 
-`-` selects stdin/stdout. Ready container bytes are flushed on each frame.
+`-` selects stdin/stdout. Each complete frame explicitly publishes its fragment/cluster, and ready
+container bytes are flushed immediately.
 File demux uses range reads. Pipe demux retains a bounded 256 MiB compressed
 replay window, allowing fragmented MP4 to revisit an `mdat` header; a farther
-backward request fails. It never spools an unlimited video. Each compressed
+backward request fails. Live reads fulfill only the parser minimum, so a
+complete frame does not wait for speculative input from the next frame.
+It never spools an unlimited video. Each compressed
 frame/header/slice also has a 256 MiB limit. Progressive MP4 with a trailing
 index should use a seekable file source.
 
@@ -49,3 +55,11 @@ little-endian, LSB aligned.
 and frame delivery before input EOF with one-byte, seven-byte and ordinary
 reads. Independent FFmpeg byte/pixel/metadata checks are separate; these internal
 round trips alone do not establish interoperability or latency.
+
+`just container-live media oracle fixture output` tests separate mux/demux
+processes with both pipes held open: every complete frame must emerge before the
+next frame is supplied. C ffprobe and the C decoder check each captured prefix.
+All eight MP4/Matroska frame-boundary assertions pass for the four-frame YUV422
+10-bit control. The original 22-case FFmpeg/container matrix also passes with
+these muxers. See the [receipt](../../benchmarks/container_live_2026-11-09.json).
+This establishes buffering and correctness for those cases, not network latency.

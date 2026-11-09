@@ -140,11 +140,11 @@ run-heavy: done rc=0 3329s | peak-RSS 0.92GiB | min-avail 47545MiB | peak-load 2
   controls. Corruption replay and final memory/other portability refreshes remain.
 - Measure paced changing video at its actual format and size, first rows,
   final completion, queue occupancy and deadline misses against C.
-- Add the C project's container/framework integrations after core streaming:
-  FFmpeg MP4/Matroska/MPEG-TS, GStreamer and MTL ST 2110-22. Their C wrappers
-  currently submit complete frames, so their latency baseline differs from the
-  SDK's slice packet interface. Independent container and pixel checks are
-  required in both directions.
+- FFmpeg MP4/Matroska/MPEG-TS and progressive GStreamer have independent
+  byte/pixel controls; live MP4/Matroska publish each complete frame without
+  waiting for another input frame. See [framework results](FRAMEWORK-INTEGRATION.md).
+  Framework latency, interlaced controls and MTL ST 2110-22 remain. The C wrappers
+  submit complete frames, so their baseline differs from the SDK slice API.
 - Incremental input row submission is separate from the current complete
   borrowed-plane submission model. Whole-frame colour transforms still retain
   frame storage and release rows at completion. Lossless packet framing works;

@@ -25,6 +25,8 @@
 
 ### Changed
 
+- Publish native MP4/Matroska frames immediately through explicit container boundaries and parser-minimum live reads, with open-pipe and independent C prefix controls.
+
 - Batch encoder GCLI reductions through attune, with exhaustive scalar-C coefficient and vector-tail controls.
 
 - Keep unary VLC decoding inline, with checked full-word refills and the existing zero-padded boundary behavior.
