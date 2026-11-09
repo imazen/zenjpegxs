@@ -401,24 +401,53 @@ pub(crate) fn image_shift(out: &mut [u16], input: &[i32], shift: u32, offset: i3
     }
 }
 
+// A cache hint only: never read past the borrowed input plane. Current Rust
+// exposes _mm_prefetch as safe; scalar/non-x86 kernels keep an empty hint.
+#[attune(_v3)]
+#[inline]
+fn prefetch_input<T>(src: &[T], at: usize) {
+    if let Some(value) = src.get(at) {
+        _mm_prefetch::<_MM_HINT_T0>(core::ptr::from_ref(value).cast());
+    }
+}
+
+#[attune(_scalar)]
+#[inline]
+fn prefetch_input<T>(_src: &[T], _at: usize) {}
+
 #[attune(all(pub(crate)), +v4(cfg(avx512)), +v4x(cfg(avx512)))]
 pub(crate) fn scale_in_8(src: &[u8], dst: &mut [i32], shift: u32, offset: i32) {
-    for (d, &s) in dst.iter_mut().zip(src) {
-        *d = ((s as u32) << shift) as i32 - offset;
+    let len = src.len().min(dst.len());
+    for (block, out) in dst[..len].chunks_mut(64).enumerate() {
+        let at = block * 64;
+        attuned!(prefetch_input(src, at.saturating_add(4096)), [_v3, _scalar]);
+        for (d, &s) in out.iter_mut().zip(&src[at..]) {
+            *d = ((s as u32) << shift) as i32 - offset;
+        }
     }
 }
 
 #[attune(all(pub(crate)), +v4(cfg(avx512)), +v4x(cfg(avx512)))]
 pub(crate) fn scale_in_16(src: &[u16], dst: &mut [i32], shift: u32, offset: i32, mask: u16) {
-    for (d, &s) in dst.iter_mut().zip(src) {
-        *d = (((s & mask) as u32) << shift) as i32 - offset;
+    let len = src.len().min(dst.len());
+    for (block, out) in dst[..len].chunks_mut(32).enumerate() {
+        let at = block * 32;
+        attuned!(prefetch_input(src, at.saturating_add(2048)), [_v3, _scalar]);
+        for (d, &s) in out.iter_mut().zip(&src[at..]) {
+            *d = (((s & mask) as u32) << shift) as i32 - offset;
+        }
     }
 }
 
 #[attune(all(pub(crate)), +v4(cfg(avx512)), +v4x(cfg(avx512)))]
 pub(crate) fn scale_in_16_msb(src: &[u16], dst: &mut [i32], shift: u32, offset: i32) {
-    for (d, &s) in dst.iter_mut().zip(src) {
-        *d = ((s as u32) << shift).wrapping_sub(offset as u32) as i32;
+    let len = src.len().min(dst.len());
+    for (block, out) in dst[..len].chunks_mut(32).enumerate() {
+        let at = block * 32;
+        attuned!(prefetch_input(src, at.saturating_add(2048)), [_v3, _scalar]);
+        for (d, &s) in out.iter_mut().zip(&src[at..]) {
+            *d = ((s as u32) << shift).wrapping_sub(offset as u32) as i32;
+        }
     }
 }
 

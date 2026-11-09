@@ -507,16 +507,15 @@ impl DwtContext {
         bw: u8,
         dst: &mut [i32],
     ) {
-        let w = dst.len();
         match input {
             PlanesRef::U8(p) => kernels::scale_in_8(
-                &p[c].0[y * p[c].1..y * p[c].1 + w],
+                &p[c].0[y * p[c].1..],
                 dst,
                 (bw - cfg.bit_depth) as u32,
                 1 << (bw - 1),
             ),
             PlanesRef::U16(p) => {
-                let src = &p[c].0[y * p[c].1..y * p[c].1 + w];
+                let src = &p[c].0[y * p[c].1..];
                 if cfg.msb_aligned {
                     kernels::scale_in_16_msb(src, dst, (bw - 16) as u32, 1 << (bw - 1));
                 } else {
