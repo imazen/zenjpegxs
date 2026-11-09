@@ -172,3 +172,26 @@ Rayon/Crossbeam atomic load; its zero-error summary is not a completed gate.
 An earlier manually quoted Valgrind filter selected zero tests and is explicitly
 marked invalid in the preserved artifacts; the successful x86 run uses structured
 arguments and verifies that all 45 Rust cases actually execute under Memcheck.
+
+## Current native ARM streaming refresh
+
+The final GCLI/streaming source at `c4708334` passes the complete selected gate
+on native AArch64: 4,870 Rust cases and all 53 mandatory C infrastructure controls,
+zero failures/skips/disabled cases. Every Rust case records nine dispatch
+permutations. The compiled ARM inventory has 4,260 mapped original cases plus
+those 53 controls; the separate x86 inventory retains its 12,332 mappings.
+These architecture-specific registration counts are not interchangeable.
+
+The [receipt](../benchmarks/upstream_streaming_arm_2026-11-09.json) retains the
+source/library/binary and complete XML/source-snapshot hashes. Every registered
+ARM case has an accepted coverage disposition. External sample-pack assertions
+remain a separate unresolved asset requirement.
+
+```text
+run-heavy: done rc=0 2617s | peak-RSS 0.35GiB | min-avail 26115MiB | peak-load 8.09
+```
+
+The subsequent original encoder fuzz replay under system Valgrind3.22 stops on
+an unsupported instruction in the atomic-load path. That incomplete execution
+is not a passing memory result; its failed logs remain preserved while a current
+private Valgrind is qualified against the unchanged binary.
