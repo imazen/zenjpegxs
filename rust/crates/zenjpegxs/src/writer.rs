@@ -316,19 +316,15 @@ impl NibbleWriter<'_, '_> {
             self.put(values[0] as u32);
             values = &values[1..];
         }
-        let (chunks, tail) = values.as_chunks::<32>();
-        for chunk in chunks {
-            if let Some(out) = self.w.mem.get_mut(self.pos..self.pos + 16)
-                && crate::kernels::pack_raw_gcli(chunk, out.try_into().unwrap())
-            {
-                self.pos += 16;
-                continue;
-            }
-            for &g in chunk {
-                self.put(g as u32);
-            }
+        let n = values.len() / 32 * 32;
+        if n != 0
+            && let Some(out) = self.w.mem.get_mut(self.pos..self.pos + n / 2)
+            && crate::kernels::pack_raw_gcli(&values[..n], out)
+        {
+            self.pos += n / 2;
+            values = &values[n..];
         }
-        for &g in tail {
+        for &g in values {
             self.put(g as u32);
         }
     }
@@ -365,9 +361,15 @@ mod raw_tests {
             for n in 0..=160 {
                 for capacity in 0..=100 {
                     for initial in [0, 4] {
-                        for invalid in [false, true] {
+                        for invalid in 0..3 {
                             let values: Vec<u8> = (0..n)
-                                .map(|i| ((i * 13 + n) & if invalid { 255 } else { 15 }) as u8)
+                                .map(|i| {
+                                    if invalid == 2 && i + 1 == n {
+                                        128
+                                    } else {
+                                        ((i * 13 + n) & if invalid == 1 { 255 } else { 15 }) as u8
+                                    }
+                                })
                                 .collect();
                             let mut expected = [0xa5; 104];
                             let mut actual = expected;

@@ -927,26 +927,34 @@ pub(crate) fn gcli_groups(coeff: &[[u16; 32]], out: &mut [[u8; 8]]) {
 }
 
 // Raw GCLIs are one nibble each. Build natural-order pairs explicitly so the
-// generic implementation retains byte order on every target.
+// generic implementation retains byte order on every target. Dispatch once per
+// line: a call boundary per vector would repeatedly pay dispatch/vzeroupper.
 #[attune(_*_t, +v4(cfg(avx512)), +v4x(cfg(avx512)), define(u16x16))]
-fn k_pack_raw_gcli(token: Token, input: &[u8; 32], output: &mut [u8; 16]) -> bool {
-    let words = u16x16::from_array_t(
-        token,
-        core::array::from_fn(|i| u16::from_le_bytes([input[2 * i], input[2 * i + 1]])),
-    );
-    if (words & u16x16::splat_t(token, 0xf0f0))
-        .simd_ne(u16x16::splat_t(token, 0))
-        .any_true()
+fn k_pack_raw_gcli(token: Token, input: &[u8], output: &mut [u8]) -> bool {
+    for (input, output) in input
+        .as_chunks::<32>()
+        .0
+        .iter()
+        .zip(output.as_chunks_mut::<16>().0)
     {
-        return false;
+        let words = u16x16::from_array_t(
+            token,
+            core::array::from_fn(|i| u16::from_le_bytes([input[2 * i], input[2 * i + 1]])),
+        );
+        if (words & u16x16::splat_t(token, 0xf0f0))
+            .simd_ne(u16x16::splat_t(token, 0))
+            .any_true()
+        {
+            return false;
+        }
+        let packed = ((words.shl::<4>() & u16x16::splat_t(token, 0xf0)) | words.shr_logical::<8>())
+            .bitcast_i16x16();
+        output.copy_from_slice(&packed.narrow_saturating_u8(packed).to_array()[..16]);
     }
-    let packed = ((words.shl::<4>() & u16x16::splat_t(token, 0xf0)) | words.shr_logical::<8>())
-        .bitcast_i16x16();
-    output.copy_from_slice(&packed.narrow_saturating_u8(packed).to_array()[..16]);
     true
 }
 
-pub(crate) fn pack_raw_gcli(input: &[u8; 32], output: &mut [u8; 16]) -> bool {
+fn pack_raw_gcli_generic(input: &[u8], output: &mut [u8]) -> bool {
     attuned!(
         k_pack_raw_gcli(input, output),
         [
@@ -961,20 +969,27 @@ pub(crate) fn pack_raw_gcli(input: &[u8; 32], output: &mut [u8; 16]) -> bool {
 }
 
 #[attune(_*_t, +v4(cfg(avx512)), +v4x(cfg(avx512)), define(u16x16))]
-fn k_unpack_raw_gcli(token: Token, input: &[u8; 16], output: &mut [u8; 32]) {
-    let packed = u16x16::from_array_t(token, input.map(u16::from));
-    let words = packed.shr_logical::<4>() | ((packed & u16x16::splat_t(token, 15)).shl::<8>());
-    for (pair, word) in output
-        .as_chunks_mut::<2>()
+fn k_unpack_raw_gcli(token: Token, input: &[u8], output: &mut [u8]) {
+    for (input, output) in input
+        .as_chunks::<16>()
         .0
-        .iter_mut()
-        .zip(words.to_array())
+        .iter()
+        .zip(output.as_chunks_mut::<32>().0)
     {
-        *pair = word.to_le_bytes();
+        let packed = u16x16::from_array_t(token, input.map(u16::from));
+        let words = packed.shr_logical::<4>() | ((packed & u16x16::splat_t(token, 15)).shl::<8>());
+        for (pair, word) in output
+            .as_chunks_mut::<2>()
+            .0
+            .iter_mut()
+            .zip(words.to_array())
+        {
+            *pair = word.to_le_bytes();
+        }
     }
 }
 
-pub(crate) fn unpack_raw_gcli(input: &[u8; 16], output: &mut [u8; 32]) {
+fn unpack_raw_gcli_generic(input: &[u8], output: &mut [u8]) {
     attuned!(
         k_unpack_raw_gcli(input, output),
         [
@@ -986,4 +1001,90 @@ pub(crate) fn unpack_raw_gcli(input: &[u8; 16], output: &mut [u8; 32]) {
             _scalar
         ]
     )
+}
+
+// AVX2's unsigned-byte/signed-byte multiply-add packs a pair with weights
+// [16, 1] in one instruction; generic u16 shifts remain the portable fallback.
+#[attune(_v3_t)]
+fn raw_pack_native(_token: Token, input: &[u8], output: &mut [u8]) -> bool {
+    let weights = _mm256_set1_epi16(0x0110);
+    let high_bits = _mm256_set1_epi8(-16);
+    for (src, dst) in input
+        .as_chunks::<32>()
+        .0
+        .iter()
+        .zip(output.as_chunks_mut::<16>().0)
+    {
+        let data = _mm256_loadu_si256(src);
+        let invalid = _mm256_and_si256(data, high_bits);
+        if _mm256_testz_si256(invalid, invalid) == 0 {
+            return false;
+        }
+        let pairs = _mm256_maddubs_epi16(data, weights);
+        let packed = _mm_packus_epi16(
+            _mm256_castsi256_si128(pairs),
+            _mm256_extracti128_si256::<1>(pairs),
+        );
+        _mm_storeu_si128(dst, packed);
+    }
+    true
+}
+
+#[attune(_scalar_t)]
+fn raw_pack_native(_token: Token, input: &[u8], output: &mut [u8]) -> bool {
+    pack_raw_gcli_generic(input, output)
+}
+
+pub(crate) fn pack_raw_gcli(input: &[u8], output: &mut [u8]) -> bool {
+    attuned!(raw_pack_native(input, output), [_v3, _scalar])
+}
+
+#[attune(_v3_t)]
+fn raw_unpack_native(_token: Token, input: &[u8], output: &mut [u8]) {
+    let n = input.len() / 32 * 32;
+    let mask = _mm256_set1_epi8(15);
+    for (src, dst) in input[..n]
+        .as_chunks::<32>()
+        .0
+        .iter()
+        .zip(output[..n * 2].as_chunks_mut::<64>().0)
+    {
+        let packed = _mm256_loadu_si256(src);
+        let high = _mm256_and_si256(_mm256_srli_epi16::<4>(packed), mask);
+        let low = _mm256_and_si256(packed, mask);
+        let a = _mm256_unpacklo_epi8(high, low);
+        let b = _mm256_unpackhi_epi8(high, low);
+        _mm256_storeu_si256(
+            dst.first_chunk_mut::<32>().unwrap(),
+            _mm256_permute2x128_si256::<0x20>(a, b),
+        );
+        _mm256_storeu_si256(
+            dst.last_chunk_mut::<32>().unwrap(),
+            _mm256_permute2x128_si256::<0x31>(a, b),
+        );
+    }
+    if input.len() != n {
+        let packed = _mm_loadu_si128(input[n..].first_chunk::<16>().unwrap());
+        let mask = _mm_set1_epi8(15);
+        let high = _mm_and_si128(_mm_srli_epi16::<4>(packed), mask);
+        let low = _mm_and_si128(packed, mask);
+        let out = &mut output[n * 2..];
+        _mm_storeu_si128(
+            out.first_chunk_mut::<16>().unwrap(),
+            _mm_unpacklo_epi8(high, low),
+        );
+        _mm_storeu_si128(
+            out.last_chunk_mut::<16>().unwrap(),
+            _mm_unpackhi_epi8(high, low),
+        );
+    }
+}
+
+#[attune(_scalar_t)]
+fn raw_unpack_native(_token: Token, input: &[u8], output: &mut [u8]) {
+    unpack_raw_gcli_generic(input, output)
+}
+
+pub(crate) fn unpack_raw_gcli(input: &[u8], output: &mut [u8]) {
+    attuned!(raw_unpack_native(input, output), [_v3, _scalar])
 }

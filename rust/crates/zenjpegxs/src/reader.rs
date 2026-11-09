@@ -92,21 +92,16 @@ impl<'a> BitReader<'a> {
             output[0] = self.nibble();
             output = &mut output[1..];
         }
-        if self.bits_used == 0 {
-            let (blocks, tail) = output.as_chunks_mut::<32>();
-            for block in blocks {
-                if let Some(input) = self
-                    .mem
-                    .get(self.offset as usize..self.offset as usize + 16)
-                {
-                    crate::kernels::unpack_raw_gcli(input.try_into().unwrap(), block);
-                    self.offset += 16;
-                } else {
-                    for g in block {
-                        *g = self.nibble();
-                    }
-                }
-            }
+        let bytes = output.len() / 32 * 16;
+        if self.bits_used == 0
+            && bytes != 0
+            && let Some(input) = self
+                .mem
+                .get(self.offset as usize..self.offset as usize + bytes)
+        {
+            let (head, tail) = output.split_at_mut(bytes * 2);
+            crate::kernels::unpack_raw_gcli(input, head);
+            self.offset += bytes as u32;
             output = tail;
         }
         for g in output {

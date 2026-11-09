@@ -29,6 +29,8 @@
 
 ### Changed
 
+- Add bulk raw-GCLI row kernels with guarded nibble fallbacks and exact cursor/buffer controls; document the limited performance evidence.
+
 - Accelerate uniform quantization/dequantization on AVX2 through archmage, preserving scalar-C rounding and malformed-input behavior; retain explicitly qualified frame measurements.
 
 - Publish native MP4/Matroska frames immediately through explicit container boundaries and parser-minimum live reads, with open-pipe and independent C prefix controls.
