@@ -282,7 +282,16 @@ fn pixels(c: &Components) -> Pixels {
     }
 }
 fn zen_encode(c: &Components, format: ColourFormat, lossless: bool, v: u8) -> Res<Vec<u8>> {
-    let config = EncoderConfig {
+    zen_encode_declared(c, format, lossless, v, None)
+}
+fn zen_encode_declared(
+    c: &Components,
+    format: ColourFormat,
+    lossless: bool,
+    v: u8,
+    declaration: Option<(u16, u16)>,
+) -> Res<Vec<u8>> {
+    let mut config = EncoderConfig {
         width: c.width,
         height: c.height,
         bit_depth: c.bit_depths[0],
@@ -296,6 +305,10 @@ fn zen_encode(c: &Components, format: ColourFormat, lossless: bool, v: u8) -> Re
         threads: 1,
         ..Default::default()
     };
+    if let Some((profile, level)) = declaration {
+        config.profile_override = profile;
+        config.level_override = level;
+    }
     let mut e = Encoder::new(config.clone()).map_err(|e| e.to_string())?;
     let mut b: [Vec<u8>; 4] =
         core::array::from_fn(|i| c.planes.get(i).map_or(Vec::new(), |p| p.data.clone()));
@@ -461,10 +474,55 @@ fn camera(path: &Path, out: &Path) {
     fs::write(out.join("camera.json"), format!("{row}\n")).unwrap();
     println!("{row}");
 }
+fn declared_profiles(out: &Path) {
+    use std::io::Write;
+    fs::create_dir(out).unwrap();
+    let mut log = fs::File::create(out.join("cases.jsonl")).unwrap();
+    let mut count = 0;
+    for (name, format, sampling, cpih) in [
+        ("444", ColourFormat::Yuv444, vec![(1, 1); 3], 0),
+        ("422", ColourFormat::Yuv422, vec![(1, 1), (2, 1), (2, 1)], 0),
+        ("rgb-rct", ColourFormat::Rgb, vec![(1, 1); 3], 1),
+        ("four", ColourFormat::FourComponents, vec![(1, 1); 4], 0),
+        (
+            "422a",
+            ColourFormat::Yuv422Alpha,
+            vec![(1, 1), (2, 1), (2, 1), (1, 1)],
+            0,
+        ),
+    ] {
+        for depth in [8, 10, 12] {
+            for v in 0..=2 {
+                let c = components(128, 48, depth, sampling.clone(), cpih, 0x893ad123);
+                let profile = match (v == 2, c.planes.len() == 4) {
+                    (true, true) => 0x4e40,
+                    (true, false) => 0x4a40,
+                    (false, true) => 0x3e40,
+                    (false, false) => 0x3a40,
+                };
+                // 2k-1, 9bpp bounds this 128x48, 8bpp control and is included in
+                // the peer's older profile/level table.
+                let stream =
+                    zen_encode_declared(&c, format, false, v, Some((profile, 0x100c))).unwrap();
+                let id = format!("declared-{name}-d{depth}-v{v}");
+                let row = assess(out, &id, "zenjpegxs+SVT-byte-control", &stream, None);
+                writeln!(log, "{row}").unwrap();
+                log.flush().unwrap();
+                for key in ["zen_svt", "zen_threads", "zen_oxideav"] {
+                    assert_eq!(row[key]["status"], "exact", "{id} {key}: {row}");
+                }
+                count += 1;
+            }
+        }
+    }
+    assert_eq!(count, 45);
+    println!("45/45 explicitly declared controls match unmodified published decoders");
+}
 fn main() {
     let args: Vec<_> = std::env::args().collect();
     match args[1].as_str() {
         "matrix" => matrix(Path::new(&args[2])),
+        "declared-profiles" => declared_profiles(Path::new(&args[2])),
         "camera" => camera(Path::new(&args[2]), Path::new(&args[3])),
         _ => panic!("matrix OUTPUT | camera INPUT OUTPUT"),
     }

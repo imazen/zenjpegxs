@@ -27,6 +27,7 @@ def main():
     parser.add_argument('output', type=Path)
     parser.add_argument('--cameras', type=Path)
     parser.add_argument('--label', default='published-crates')
+    parser.add_argument('--declared-profiles', action='store_true')
     args = parser.parse_args()
     binary = args.binary.resolve()
     out = args.output.resolve()
@@ -89,6 +90,15 @@ def main():
             producer_counts=dict(Counter(r['producer'] for r in rows)),
             zen_oxideav=dict(Counter(r.get('zen_oxideav', {}).get('status', 'encode_rejection') for r in rows)),
             cases_sha256=sha(out / 'matrix/cases.jsonl'))
+        if args.declared_profiles:
+            run('declared-profiles', [binary, 'declared-profiles', out / 'declared-profiles'])
+            cases = out / 'declared-profiles/cases.jsonl'
+            declared = [json.loads(s) for s in cases.read_text().splitlines()]
+            assert len(declared) == len({r['id'] for r in declared}) == 45
+            for r in declared:
+                assert all(r[key]['status'] == 'exact' for key in ['zen_svt', 'zen_threads', 'zen_oxideav'])
+            meta['declared_profiles'] = dict(scope='Actual EncoderConfig profile/level overrides; unmodified published peer; regular 8bpp, five layouts, depths 8/10/12, V0/V1/V2.',
+                configurations=45, exact=45, cases_sha256=sha(cases))
         if args.cameras:
             receipt = json.loads((args.cameras / 'receipt.json').read_text())
             meta['camera_manifest_sha256'] = sha(args.cameras / 'receipt.json')

@@ -294,26 +294,35 @@ sequence-summary run log output:
 
 interop-build log target="rust/target":
     test ! -e '{{log}}'
-    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- bash -ec 'cargo fmt --manifest-path tools/interop-gate/Cargo.toml --check; cargo clippy --locked --manifest-path tools/interop-gate/Cargo.toml --target-dir "$1" -- -D warnings; cargo build --locked --release --manifest-path tools/interop-gate/Cargo.toml --target-dir "$1"' -- '{{target}}' 2>&1 | tee '{{log}}'
+    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- bash -ec 'cargo fmt --manifest-path tools/interop-gate/Cargo.toml --check; cargo clippy --locked --all-targets --manifest-path tools/interop-gate/Cargo.toml --target-dir "$1" -- -D warnings; cargo build --locked --release --manifest-path tools/interop-gate/Cargo.toml --target-dir "$1"' -- '{{target}}' 2>&1 | tee '{{log}}'
 
 interop-camera-fetch output ids="all":
     TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/fetch-interop-camera.py '{{output}}' --ids '{{ids}}' 2>&1 | tee '{{output}}.log'
 
-interop binary output cameras="" label="published-crates":
+interop binary output cameras="" label="published-crates" declared="false":
     #!/usr/bin/env bash
     set -euo pipefail
     xs_interop_args=()
     if test -n '{{cameras}}'; then xs_interop_args+=(--cameras '{{cameras}}'); fi
+    if test '{{declared}}' = true; then xs_interop_args+=(--declared-profiles); elif test '{{declared}}' != false; then exit 2; fi
     TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/run-interop.py '{{binary}}' '{{output}}' --label '{{label}}' "${xs_interop_args[@]}" 2>&1 | tee '{{output}}.log'
 
-interop-diagnostic-build source output published target="rust/target" no_prediction="":
-    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/build-interop-diagnostic.py '{{source}}' '{{output}}' --target '{{target}}' --published-binary '{{published}}' {{no_prediction}} 2>&1 | tee '{{output}}.log'
+interop-diagnostic-build source output published target="rust/target" no_prediction="" axis_order="":
+    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/build-interop-diagnostic.py '{{source}}' '{{output}}' --target '{{target}}' --published-binary '{{published}}' {{no_prediction}} {{axis_order}} 2>&1 | tee '{{output}}.log'
 
-interop-summary run log output diagnostic_build="":
+interop-axis-control binary output:
+    test ! -e '{{output}}'
+    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- '{{binary}}' 2>&1 | tee '{{output}}'
+
+interop-signalling-audit run output:
+    python3 tools/audit-signalling.py '{{run}}' '{{output}}'
+
+interop-summary run log output diagnostic_build="" axis_log="" axis_binary="":
     #!/usr/bin/env bash
     set -euo pipefail
     xs_summary_args=()
     if test -n '{{diagnostic_build}}'; then xs_summary_args+=(--diagnostic-build '{{diagnostic_build}}'); fi
+    if test -n '{{axis_log}}'; then xs_summary_args+=(--axis-control-log '{{axis_log}}' --axis-control-binary '{{axis_binary}}'); fi
     python3 tools/summarize-interop.py '{{run}}' '{{log}}' '{{output}}' "${xs_summary_args[@]}"
 
 # Use a fresh tag: profiler recordings and parity fixtures are never overwritten.
