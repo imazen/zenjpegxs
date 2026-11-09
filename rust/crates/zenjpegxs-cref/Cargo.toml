@@ -8,6 +8,7 @@ publish = false
 rayon-core = "=1.13.0"
 zenjpegxs = { path = "../zenjpegxs" }
 zenbench = { version = "=0.1.11", default-features = false, features = ["precise-timing"] }
+y4m = "=0.8.0"
 
 [features]
 profiling-coz = ["dep:coz"]
