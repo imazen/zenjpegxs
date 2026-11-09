@@ -1,0 +1,32 @@
+{
+  "pairs": 476,
+  "changed_headers": 392,
+  "unchanged_headers": 84,
+  "changed_fields": [
+    "Ppih (two bytes only)"
+  ],
+  "transitions": {
+    "3240->0000": 22,
+    "3240->4240": 3,
+    "3540->0000": 12,
+    "3540->4a40": 2,
+    "3a40->0000": 87,
+    "3a40->4a40": 7,
+    "3e40->0000": 66,
+    "3e40->4e40": 6,
+    "6ec0->0000": 187
+  },
+  "automatic_profiles": {
+    "0000": 374,
+    "3240": 3,
+    "3540": 4,
+    "3a40": 14,
+    "3e40": 12,
+    "4240": 3,
+    "4a40": 9,
+    "4e40": 6,
+    "6ec0": 51
+  },
+  "pixel_comparison": "separate C++ regression compares every active decoded sample",
+  "driver_sha256": "fc8b71399d7d262a92d05f910c52c74e39ed15cb5b2ad606e67e898ffedea15e"
+}

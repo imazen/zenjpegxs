@@ -33,7 +33,9 @@ normative wording or table numbers are asserted. Part 2:2024 A.2.1/Table A.1
 lists Main precision choices as discrete sets and limits vertical levels;
 its [ISO preview text](https://standards.iteh.ai/catalog/standards/iso/9b3ad91a-5b37-4ed7-879a-01418e4c5a4c/iso-iec-21122-2-2024)
 also shows Rl=0 and 16-image-row slices for Main. The PDF preview alone ends
-before these tables. High/MLS details below are anchored in the software rows.
+before these tables. High/MLS restrictions are also visible in Part 2:2022 Tables A.3/A.4
+([ISO preview text](https://standards.iteh.ai/catalog/standards/iso/60dea5a5-f603-4f3c-a248-c1f7ecdf151d/iso-iec-21122-2-2022)).
+The edition-3 software MLS default Rl=1 is not used as a normative restriction.
 No reference implementation source was copied into either production patch.
 
 ## OxideAV DWT correction
@@ -68,7 +70,7 @@ Auto-selection uses the finalized configuration. Non-discrete precisions
 9/11/13/14 use Unrestricted, preserving encoding support and ABI. With valid
 precision, raw-disabled 16-row lossy configurations select Main at V0/V1 and
 High at V2. Rl=1 defaults use Unrestricted rather than falsely claiming Main
-or High. MLS.12 is limited to 8/10/12 and Rl=1; long-header enforcement also
+or High. MLS.12 is limited to 8/10/12, Rl=0 and 16-row slices; long-header enforcement also
 falls back to Unrestricted. Explicit nonzero profile overrides remain verbatim;
 zero still means automatic at the API boundary. No new sentinel or public API
 is introduced. This fixes static declarations, not a complete temporal buffer
@@ -76,6 +78,9 @@ model qualification.
 
 New tests check 476 accepted configurations and 112 explicit rejections,
 covering every integer input precision 8–14 and all supported encoder layouts.
+The [actual-header audit](../tools/upstream-prep/svt-profile-audit.json) finds
+392 changed and 84 unchanged declarations in those 476 stream pairs. Only Ppih
+changes: 374 final declarations are Unrestricted; 18 are High.
 476 pairs compare automatic versus legacy explicit declarations: every byte
 outside the two Ppih bytes and every active decoded sample must be identical.
 The original three default-header expectations require an explicit review
@@ -101,3 +106,9 @@ because the defaults themselves violate their former named-profile claims.
   and [all undecomposed rows](https://github.com/lilith/SVT-JPEG-XS/commit/e877ad14277e).
   The third local oracle patch still needs its own independent upstream test
   preparation; it is not silently folded into the profile correction.
+
+High 420.12 and the zero Unrestricted codepoint also have direct normative
+anchors: ISO/IEC 21122-2:2022/Amd 1:2022, A.2.1 replacement Table A.3 and
+A.2.2 replacement Table A.7 ([ISO amendment preview](https://cdn.standards.iteh.ai/samples/84584/0f72bf975aac40449c334ec3334ed42c/ISO-IEC-21122-2-2022-Amd-1-2022.pdf)).
+These confirm the High 420.12 precision set, V1/V2, Rl=0, 16-row slices,
+and Unrestricted Ppih=0 without inferring normative permission from defaults.

@@ -37,7 +37,8 @@ int main(void) {
     const int shapes[][4]={{2,2,1,1},{3,3,1,1},{4,5,2,2},{5,4,2,2},
         {8,9,3,2},{9,8,3,2},{32,4,5,2},{33,5,5,2},{32,2,5,0},{33,3,5,0}};
     for(unsigned s=0;s<sizeof(shapes)/sizeof(shapes[0]);++s)
-    for(int depth=8;depth<=16;++depth) for(int fq=0;fq<=8;fq+=8) {
+    for(int depth=8;depth<=16;++depth) for(int fi=0;fi<3;++fi) {
+        int fq=fi==0?0:(fi==1?6:8);
         int r=cell(shapes[s][0],shapes[s][1],shapes[s][2],shapes[s][3],depth,fq);
         if(r) return r;
     }
@@ -45,7 +46,8 @@ int main(void) {
      * These cells do not assert named-profile or header conformance. */
     for(int nx=1;nx<=8;++nx) for(int ny=0;ny<=nx;++ny)
     for(int odd=0;odd<=1;++odd) for(int depth=8;depth<=16;depth+=8)
-    for(int fq=0;fq<=8;fq+=8) {
+    for(int fi=0;fi<3;++fi) {
+        int fq=fi==0?0:(fi==1?6:8);
         int r=cell((1<<nx)+odd,(ny?(1<<ny):2)+odd,nx,ny,depth,fq);
         if(r) return r;
     }

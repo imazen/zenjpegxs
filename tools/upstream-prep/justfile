@@ -18,3 +18,11 @@ svt source build log:
     '{{source}}/Bin/Release/SvtJpegxsUnitTests' --gtest_filter='AutomaticProfileConstraints.*:StreamProfile*:StreamLevel*:ProfileLevel*' >> '{{log}}' 2>&1
 
 # Caller wraps build/test recipes in its resource/serialization policy.
+
+profile-audit streams receipt:
+    python3 audit-profile-streams.py '{{streams}}' '{{receipt}}'
+
+reference-decode source build driver:
+    cmake -S '{{source}}' -B '{{build}}' -G Ninja -DCMAKE_BUILD_TYPE=Release
+    cmake --build '{{build}}' -j4
+    cc -O2 -I '{{source}}/libjxs/public' reference-decode.c '{{build}}/libjxs/libjxs.a' -lm -o '{{driver}}'

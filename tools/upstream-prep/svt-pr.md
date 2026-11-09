@@ -24,9 +24,10 @@ Independent references:
   `libjxs/src/xs_config.c:117–153` contains Main/High/MLS parameter rows;
   `xs_config_validate` checks vertical limits and header enforcement.
 
-The High/MLS details here are independently verified against those executable
-software rows. Full normative tables beyond the available preview were not
-available for independent quotation; no unseen wording is asserted. The patch
+ISO/IEC 21122-2:2022 Tables A.3/A.4 are independently readable in the
+[ISO preview text](https://standards.iteh.ai/catalog/standards/iso/60dea5a5-f603-4f3c-a248-c1f7ecdf151d/iso-iec-21122-2-2022).
+The guard conservatively preserves their Rl=0 and 16-row restrictions for MLS.12.
+The edition-3 software MLS default Rl=1 is not treated as a normative restriction. The patch
 does not claim to qualify the complete temporal decoder-buffer model.
 
 Against current base `4d7e116c3ef259529a0917060e5b113834ed4894`, new constraint
@@ -36,3 +37,9 @@ pass. An additional 476 auto-versus-legacy-explicit stream pairs preserve every
 byte outside Ppih and every active decoded sample. Nonstandard slices and
 verbatim explicit overrides have separate checks. No reconstruction correction
 or optimization is included in this series.
+
+High 420.12 and the zero Unrestricted codepoint also have direct normative
+anchors: ISO/IEC 21122-2:2022/Amd 1:2022, A.2.1 replacement Table A.3 and
+A.2.2 replacement Table A.7 ([ISO amendment preview](https://cdn.standards.iteh.ai/samples/84584/0f72bf975aac40449c334ec3334ed42c/ISO-IEC-21122-2-2022-Amd-1-2022.pdf)).
+These confirm the High 420.12 precision set, V1/V2, Rl=0, 16-row slices,
+and Unrestricted Ppih=0 without inferring normative permission from defaults.
