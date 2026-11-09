@@ -1,0 +1,64 @@
+{
+  "scope": "Additional generated 64x48 four-frame interlaced GStreamer controls; two codestream fields per frame. Rust encoded bytes and decoded pixels compared with separate original C backend executions. Progressive native controls remain unchanged. Not an upstream frozen fixture or latency cohort.",
+  "gstreamer_commit": "8ca913845a142ebbea86eede74292d840f12a046",
+  "date": "2026-11-09",
+  "source_sha256": {
+    "tools/test-gstreamer-oracle.py": "6a66a018005f5f39d86440f15b7211f842c3099610fe8465c5d1b74447582a33"
+  },
+  "checks": [
+    "All nine advertised YUV420/422/444 formats at 8/10/12 bits in each field order",
+    "C and Rust encoded codestream identity",
+    "C and Rust standalone decoded pixel identity",
+    "C and Rust combined-pipeline pixels match separate C decoding",
+    "Four full raw output frames and minimum eight actual Rust field calls per encode/decode process",
+    "No relaxed progressive assertion or implicit skipped case"
+  ],
+  "runs": [
+    {
+      "mode": "tff",
+      "completed_cases": [
+        "420-8",
+        "420-10",
+        "420-12",
+        "422-8",
+        "422-10",
+        "422-12",
+        "444-8",
+        "444-10",
+        "444-12"
+      ],
+      "progress_sha256": "2299d4b9c294bc30955d00591be30ab2dadefb1f121e7538c696319aeda7f1bc",
+      "binary_sha256": {
+        "gst-launch-1.0": "e4ae2890b75e2cfb8f5fdaf1aa477416425af83958f24a3e5e2597bbaa2a8d4d",
+        "libzenjpegxs-framework.so": "8e8f17c6c3e716fbc64da83c365ec3efb29db29fea5c35751ae671abbffc3465"
+      },
+      "rust_processes": 27,
+      "rust_encode_field_calls": 144,
+      "rust_decode_field_calls": 144,
+      "resource": "run-heavy: done rc=0 3s | peak-RSS 0.03GiB | min-avail 48852MiB | peak-load 0.71"
+    },
+    {
+      "mode": "bff",
+      "completed_cases": [
+        "420-8",
+        "420-10",
+        "420-12",
+        "422-8",
+        "422-10",
+        "422-12",
+        "444-8",
+        "444-10",
+        "444-12"
+      ],
+      "progress_sha256": "aeb085c99298fd76b5551ed6d59c9b8ba5616c3ca10c82bf71a11051123cc668",
+      "binary_sha256": {
+        "gst-launch-1.0": "e4ae2890b75e2cfb8f5fdaf1aa477416425af83958f24a3e5e2597bbaa2a8d4d",
+        "libzenjpegxs-framework.so": "8e8f17c6c3e716fbc64da83c365ec3efb29db29fea5c35751ae671abbffc3465"
+      },
+      "rust_processes": 27,
+      "rust_encode_field_calls": 144,
+      "rust_decode_field_calls": 144,
+      "resource": "run-heavy: done rc=0 4s | peak-RSS 0.03GiB | min-avail 48875MiB | peak-load 0.38"
+    }
+  ]
+}

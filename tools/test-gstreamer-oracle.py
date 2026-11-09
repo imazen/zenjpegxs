@@ -15,6 +15,7 @@ def main():
     parser.add_argument('framework',type=Path)
     parser.add_argument('fixtures',type=Path)
     parser.add_argument('output',type=Path)
+    parser.add_argument('--mode',choices=['progressive','tff','bff'],default='progressive')
     args=parser.parse_args()
     gst,framework,fixtures,output=[p.resolve() for p in [args.gst,args.framework,args.fixtures,args.output]]
     output.mkdir(parents=True,exist_ok=False)
@@ -23,7 +24,7 @@ def main():
     bridge=framework/'bridge-build/libzenjpegxs-framework.so'
     cases=[(fmt,depth) for fmt in ['420','422','444'] for depth in [8,10,12]]
     meta=dict(stage='start',pid=os.getpid(),started_utc=datetime.now(timezone.utc).isoformat(),
-              cases=[f'{f}-{d}' for f,d in cases],completed=[],commands=[],
+              cases=[f'{f}-{d}' for f,d in cases],mode=args.mode,completed=[],commands=[],
               binaries_sha256={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in [launcher,bridge]})
 
     def save():
@@ -43,7 +44,8 @@ def main():
         if result.returncode:raise RuntimeError(f'{name} failed: {output/(name+".log")}')
         if rust:
             receipt=json.loads((output/(name+'.receipt.json')).read_text())
-            assert receipt['encode_frames']+receipt['decode_frames']>=4
+            required=4*(1 if args.mode=='progressive' else 2)*(2 if name.endswith('-pipeline') else 1)
+            assert receipt['encode_frames']+receipt['decode_frames']>=required
 
     def equal(a,b):
         if a.read_bytes()!=b.read_bytes():raise ValueError(f'mismatch: {a} / {b}')
@@ -55,22 +57,36 @@ def main():
             rawfmt={'420':'i420','422':'y42b','444':'y444'}[fmt] if depth==8 else {'420':'i420','422':'i422','444':'y444'}[fmt]+f'-{depth}le'
             sampling={'420':'YCbCr-4:2:0','422':'YCbCr-4:2:2','444':'YCbCr-4:4:4'}[fmt]
             encode=['filesrc',f'location={prefix.with_suffix(".input.raw")}','!','rawvideoparse',
-                    f'format={rawfmt}','width=64','height=48','framerate=25/1','!',
+                    f'format={rawfmt}','width=64','height=48','framerate=25/1',
+                    *([] if args.mode=='progressive' else ['interlaced=true',f'top-field-first={str(args.mode=="tff").lower()}']), '!',
                     'svtjpegxsenc','threads=4','bits-per-pixel=4','decomp-v=2','decomp-h=5',
                     'slice-height=16','quant-mode=0','rate-control-mode=1','coding-signs=0',
                     'coding-raw=true','cap-compat=false']
+            if args.mode!='progressive':
+                # rawvideoparse marks field order on buffers; negotiate the
+                # explicit caps field required by the JPEG XS sink template.
+                boundary=encode.index('svtjpegxsenc')
+                encode[boundary:boundary]=[
+                    f'video/x-raw,interlace-mode=(string)interleaved,field-order=(string){"top" if args.mode=="tff" else "bottom"}-field-first','!']
             caps=f'image/x-jxsc,alignment=(string)frame,interlace-mode=(string)progressive,sampling=(string){sampling},depth=(int){depth},width=(int)64,height=(int)48,framerate=(fraction)25/1'
+            if args.mode!='progressive':
+                caps=caps.replace('interlace-mode=(string)progressive',
+                                  f'interlace-mode=(string)fields,field-order=(string){"top" if args.mode=="tff" else "bottom"}-field-first')
+            control_stream=prefix.with_suffix('.jxs') if args.mode=='progressive' else output/(case+'-C.jxs')
+            control_pixels=prefix.with_suffix('.decoded.raw') if args.mode=='progressive' else output/(case+'-C.raw')
             for arm in ['C','Rust']:
                 encoded=output/(case+'-'+arm+'.jxs')
                 run(case+'-'+arm+'-encode',encode+['!','filesink',f'location={encoded}'],arm=='Rust')
-                equal(encoded,prefix.with_suffix('.jxs'))
+                assert encoded.stat().st_size==prefix.with_suffix('.jxs').stat().st_size
+                if args.mode=='progressive' or arm=='Rust':equal(encoded,control_stream)
                 decoded=output/(case+'-'+arm+'.raw')
                 run(case+'-'+arm+'-decode',['filesrc',f'location={encoded}','blocksize=1536','!',caps,
                     '!','svtjpegxsdec','threads=4','!','filesink',f'location={decoded}'],arm=='Rust')
-                equal(decoded,prefix.with_suffix('.decoded.raw'))
+                assert decoded.stat().st_size==prefix.with_suffix('.decoded.raw').stat().st_size
+                if args.mode=='progressive' or arm=='Rust':equal(decoded,control_pixels)
                 pipeline=output/(case+'-'+arm+'-pipeline.raw')
                 run(case+'-'+arm+'-pipeline',encode+['!','svtjpegxsdec','threads=4','!','filesink',f'location={pipeline}'],arm=='Rust')
-                equal(pipeline,prefix.with_suffix('.decoded.raw'))
+                equal(pipeline,control_pixels)
             meta['completed'].append(case);save()
     except BaseException as error:
         meta.update(stage='failed',failure=repr(error));save();raise

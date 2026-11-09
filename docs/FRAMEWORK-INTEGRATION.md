@@ -73,7 +73,7 @@ FFmpeg's configure selector is `image_jpegxs_pipe`, while its runtime name is
 
 - Frame/packet latency against C under the same pacing, CPU budget and stalls.
 - Measured native container processing overhead against C.
-- GStreamer interlaced/latency controls and MTL plugin execution, callbacks,
+- GStreamer latency controls and MTL plugin execution, callbacks,
   formats and transport controls.
 - Lossless/proxy/interlaced framework controls and the other C-supported FFmpeg
   versions. Only FFmpeg 8.1 is established by this receipt.
@@ -88,10 +88,19 @@ depth combinations pass C/Rust encode, decode and combined pipeline controls:
 64×48 frames. Encoder bytes and decoded pixels match the native controls.
 The [receipt](../benchmarks/gstreamer_interop_2026-11-09.json) records actual Rust
 execution separately. This plugin uses blocking frame calls; MTL callback and
-interlaced/latency controls remain separate.
+latency controls remain separate.
 
 Source preparation uses the pinned archive from the
 [official GStreamer mirror](https://github.com/GStreamer/gstreamer/tree/8ca913845a142ebbea86eede74292d840f12a046).
 Meson runs with system build tools so an optional user-installed pre-commit
 hook installer does not try to modify an archive without Git metadata. Prior
 failed setup logs are preserved on resume. Installed system GStreamer is not changed.
+
+Both advertised interlaced field orders also pass all nine format/depth cases:
+18/18 configurations, four frames/eight fields each. Rust encoder bytes and
+standalone/combined decoder pixels match separate C backend executions. The
+54 Rust processes record 288 encoder and 288 decoder field calls. Full output
+lengths and minimum per-process field counts are asserted. See the
+[interlaced receipt](../benchmarks/gstreamer_interlaced_2026-11-09.json).
+`tools/test-gstreamer-oracle.py --mode tff` or `--mode bff` selects the field
+order explicitly. The progressive default and its native goldens are unchanged.
