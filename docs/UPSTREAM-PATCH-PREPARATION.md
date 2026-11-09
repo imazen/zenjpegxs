@@ -19,7 +19,7 @@ identity expectations in this repository are unchanged.
   `8054b61afb139a4a889aed8b6830bcaf03e81e4115c0bfa00ae34bc636f7ccaf`.
 - The same archive's `libjxs/public/libjxs.h:89–101` defines Unrestricted
   as zero and MLS.16 separately. `libjxs/src/xs_config.c:100–153` contains
-  Main/High/MLS parameter rows; `xs_config_validate:3230–3243` checks
+  Main/High/MLS parameter rows; `xs_config_validate:3222–3233` checks
   vertical limits and `:3278–3283` requires Br in {4,5}.
   Configuration file SHA256
   `73a7c0b484fd47f5247f0922c0df3c36f631f1d96f5d1f43ca3b45528fd99a79`.
@@ -49,14 +49,21 @@ the column loop. Existing 1D-kernel scratch allocation remains.
 The integer witness is input rows `[0,0]`, `[1,0]`: independent two-sample
 lifting gives LL/HL/LH/HH `[1,-1,1,-1]`; current upstream emits `[1,0,1,-1]`.
 The witness and an independently generated reference coefficient fixture both
-fail before correction. The fixture covers 180 geometry/depth/fractional/cascade
-cells. All source values and expected-coefficient fingerprints are replayable
+fail before correction. The final fixture covers 798 geometry/depth/fractional/cascade
+cells, including every numerical level pair through eight, both parities and
+fractional shifts 0/6/8. The reference level-8 driver composes one plus seven
+levels because its level fields are signed four-bit values. All source values and expected-coefficient fingerprints are replayable
 with [the companion C driver](../tools/upstream-prep/reference-dwt.c), linked
 to the unchanged public ISO source. It verifies the reference inverse too.
 
-A second regression enumerates 43,218 signed-edge 2×2 inputs across precisions
-8–16 and fractional shifts 0/8, comparing both directions to independently
-derived pair equations. Full original-suite results are recorded after execution.
+A second regression enumerates 64,827 signed-edge 2×2 inputs across precisions
+8–16 and fractional shifts 0/6/8, comparing both directions to independently
+derived pair equations. The original complete run passes 65/65 ISO vectors with zero unsupported or
+failed streams, 695 unit tests, five conformance-harness tests, two encoder
+hash tests, 11 registry/container tests and one doctest. The final separate
+inverse witness increases the unit total to 696, all passing; final clippy
+with warnings denied also passes. The production transform body is identical
+across these runs; only test coverage and comments were subsequently extended.
 
 The DWT correction changes 15/16 frozen encoder hashes. The horizontal-only
 Light-Subline control stays identical. Every old/new SHA256 and per-case rationale
@@ -83,15 +90,22 @@ The [actual-header audit](../tools/upstream-prep/svt-profile-audit.json) finds
 changes: 374 final declarations are Unrestricted; 18 are High.
 476 pairs compare automatic versus legacy explicit declarations: every byte
 outside the two Ppih bytes and every active decoded sample must be identical.
-The original three default-header expectations require an explicit review
-because the defaults themselves violate their former named-profile claims.
+The user approved correcting the three original default-header expectations.
+All 42 selected profile tests pass, including positive Main/High encoded headers.
+The [unmodified ISO decoder sample check](../tools/upstream-prep/svt-reference-samples.json)
+also passes all 476/476 streams sample-for-sample. This is a focused profile gate,
+not a rerun of every SVT unit or a new Windows/ARM qualification.
 
 ## Cases kept separate
 
 - Br=8 is inconsistent with the edition-3 reference validator. Br=4 permits
   GCLI counts only through 15; Br=5 permits through 31. MLS.16 uses Br=5
-  in the reference table. A production selection policy across every tool and
-  precision is not yet proved. No blind Br=4 replacement is included.
+  in the reference table. An isolated Br=4 copy fails six of ten existing 16-bit tests and both added
+  domain/edge tests (count 16 exceeds cap 15). Br=5 passes all ten existing
+  16-bit tests, every value 0–65535 in a 256×256 plane, and all binary 2×2
+  edge patterns tiled with/without RCT. A production selection policy across
+  every tool, profile, edition and precision remains unproved. These are
+  diagnostic copies, not released-peer interoperability or a submitted fix.
 - First-precinct prediction under raw fallback remains unresolved as a syntax
   question. `libjxs/src/packing.c:719–727` reads raw GCLI values and returns
   before consulting prediction; `:1030–1033` reads D flags without a first-row
@@ -112,3 +126,22 @@ anchors: ISO/IEC 21122-2:2022/Amd 1:2022, A.2.1 replacement Table A.3 and
 A.2.2 replacement Table A.7 ([ISO amendment preview](https://cdn.standards.iteh.ai/samples/84584/0f72bf975aac40449c334ec3334ed42c/ISO-IEC-21122-2-2022-Amd-1-2022.pdf)).
 These confirm the High 420.12 precision set, V1/V2, Rl=0, 16-row slices,
 and Unrestricted Ppih=0 without inferring normative permission from defaults.
+
+## Prepared fork patches and review gate
+
+- [SVT prepared commit 2c479dd3](https://github.com/lilith/SVT-JPEG-XS/commit/2c479dd3314206410940f1cfaf64a97f50b4d72c),
+  branch `fix-auto-profile-constraints`, based on current upstream main above.
+- [OxideAV production correction 6e8a13d7](https://github.com/lilith/oxideav-jpegxs/commit/6e8a13d7a5433c85111f0d682febad7275f758c6),
+  branch `fix-joint-dwt-order`; [test-only head a7185d1e](https://github.com/lilith/oxideav-jpegxs/commit/a7185d1edd04b34e6e531bc37030ff209c7bc509)
+  asserts the complete fixture counts.
+- Complete unposted text: [SVT PR draft](../tools/upstream-prep/svt-pr.md) and
+  [OxideAV PR draft](../tools/upstream-prep/oxide-pr.md).
+
+Fork pushes are verified by fetched remote ancestry and source-blob hashes.
+No upstream PR, issue or comment was posted. Independent coordinator review
+and project integration are still required; these project preparation commits
+must not be described as landed on the project's remote main.
+
+The [verification receipt](../tools/upstream-prep/verification.json) records
+exact commands, before/after values, log SHA256s and preserved binary identities.
+The full logs, streams and binaries remain outside git.

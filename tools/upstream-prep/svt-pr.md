@@ -43,3 +43,19 @@ anchors: ISO/IEC 21122-2:2022/Amd 1:2022, A.2.1 replacement Table A.3 and
 A.2.2 replacement Table A.7 ([ISO amendment preview](https://cdn.standards.iteh.ai/samples/84584/0f72bf975aac40449c334ec3334ed42c/ISO-IEC-21122-2-2022-Amd-1-2022.pdf)).
 These confirm the High 420.12 precision set, V1/V2, Rl=0, 16-row slices,
 and Unrestricted Ppih=0 without inferring normative permission from defaults.
+
+Validation:
+
+```sh
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+cmake --build build -j4
+Bin/Release/SvtJpegxsUnitTests --gtest_filter='AutomaticProfileConstraints.*:StreamProfile*:StreamLevel*:ProfileLevel*'
+```
+
+All 42 selected tests pass. The three previous default-header assertions are
+corrected to Unrestricted; separate positive encoded-header regressions retain
+Main/High coverage. Existing candidate-helper expectations and explicit-override
+semantics remain intact. A separate driver links to the unmodified edition-3
+ISO decoder and validates/decodes all 476 final automatic streams; every active
+decoded sample agrees with SVT. The full SVT unit inventory and native
+Windows/ARM execution were not rerun for this focused proposal.

@@ -36,3 +36,29 @@ hash and rationale.
 Validation receipts and the complete command list accompany the prepared patch.
 Br signalling and first-precinct prediction flags under raw fallback are separate
 questions and are deliberately outside this correction.
+
+Validation on the current upstream base:
+
+```sh
+cargo clippy --all-targets -- -D warnings
+OXIDEAV_JXS_CONFORMANCE_DIR=/path/to/complete/iso-vectors cargo test --all-targets -- --nocapture
+cargo test --doc
+cargo test --lib reference_order_tests
+```
+
+The complete original run passes all 65 ISO codestream/reference-image pairs
+with zero unsupported/failing streams, 695 unit tests, the encoder pins, 11
+registry/container tests and the doctest. Adding a separately failing-before
+inverse witness brings the final unit total to 696, all passing. The independent
+fixture has 798 cases (all numerical level pairs through eight, both parities,
+depths 8–16 in the small geometry set, fractional shifts 0/6/8). The direct
+signed-edge regression checks and asserts 64,827 executed 2×2 cases. Final
+clippy denies warnings. Production transform code is unchanged between the
+complete conformance run and the final test-coverage extensions.
+
+Before correction the independent inverse witness reconstructs `[0,-1,2,0]`
+from the reference coefficients, rather than `[0,0,1,0]`. After correction both
+literal directions and all coefficient/source checks pass. The reference driver
+is also checked under UBSan. The [hash review ledger](tests/data/encoder-dwt-hashes.json)
+retains all 16 old/new pins. Native Windows/ARM execution of this proposal has
+not been measured.
