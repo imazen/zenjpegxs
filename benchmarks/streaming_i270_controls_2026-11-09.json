@@ -1,0 +1,598 @@
+{
+  "scope": "Warm repeated RGB8 input8201,1920x1080,4bpp,H5/V2,16-row slices,four P-cores2\u20135 on Intel Core Ultra 7 270K Plus. Interleaved C/Rust 30rounds per launch. Constructors and two warmups untimed. All packet bytes and final pixels checked against C. Contended controls: background training observed in post-run CPU delta audit; quiet-host isolation not established. No video or quiet-host performance claim.",
+  "date": "2026-11-09",
+  "binary_sha256": "5c32a68e38f039e07240750845eb62f42bf3992f2033dc6415aaf505537f25ff",
+  "input_sha256": "431d118859bcae9006523cc50937d03f8c3d6dfd3f6c4090e51438435b511937",
+  "codec_source_commit": "c47083346358e09930f11fe9905afe3be49889c4",
+  "benchmark_source_sha256": "69c5329d2817b35ae7d147108e692009fe30701a5df3998dabf81fff9b2591a9",
+  "runs": [
+    {
+      "file": "latency-4cores-01.log",
+      "sha256": "f6b67b416da2e2677fe1ef7e417f6e78c3e75751a5a0e0727ef2d826058b942d",
+      "resources": "run-heavy: done rc=0 2s | peak-RSS 0.09GiB | min-avail 26275MiB | peak-load 0.47",
+      "groups": [
+        {
+          "stage": "decode",
+          "arm": "C",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_after_last_ns": {
+              "median": 203627.0,
+              "p95_nearest_rank": 225969,
+              "p99_nearest_rank": 245772
+            },
+            "final_rows_ns": {
+              "median": 3102872.0,
+              "p95_nearest_rank": 3157947,
+              "p99_nearest_rank": 3220922
+            },
+            "first_rows_ns": null,
+            "last_input_ns": {
+              "median": 2893786.5,
+              "p95_nearest_rank": 2946128,
+              "p99_nearest_rank": 3021432
+            }
+          }
+        },
+        {
+          "stage": "decode",
+          "arm": "Rust",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_after_last_ns": {
+              "median": 136401.5,
+              "p95_nearest_rank": 157014,
+              "p99_nearest_rank": 159957
+            },
+            "final_rows_ns": {
+              "median": 2557339.5,
+              "p95_nearest_rank": 3500160,
+              "p99_nearest_rank": 3935236
+            },
+            "first_rows_ns": {
+              "median": 199529.0,
+              "p95_nearest_rank": 237885,
+              "p99_nearest_rank": 240671
+            },
+            "last_input_ns": {
+              "median": 2427081.5,
+              "p95_nearest_rank": 3363032,
+              "p99_nearest_rank": 3778222
+            }
+          }
+        },
+        {
+          "stage": "encode",
+          "arm": "C",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_packet_ns": {
+              "median": 4845895.5,
+              "p95_nearest_rank": 5191123,
+              "p99_nearest_rank": 5224970
+            },
+            "first_slice_ns": {
+              "median": 264507.5,
+              "p95_nearest_rank": 464851,
+              "p99_nearest_rank": 749096
+            },
+            "header_ns": {
+              "median": 264248.5,
+              "p95_nearest_rank": 464293,
+              "p99_nearest_rank": 748804
+            }
+          }
+        },
+        {
+          "stage": "encode",
+          "arm": "Rust",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_packet_ns": {
+              "median": 4898630.5,
+              "p95_nearest_rank": 9161339,
+              "p99_nearest_rank": 9477131
+            },
+            "first_slice_ns": {
+              "median": 188929.0,
+              "p95_nearest_rank": 205721,
+              "p99_nearest_rank": 216195
+            },
+            "header_ns": {
+              "median": 296.5,
+              "p95_nearest_rank": 372,
+              "p99_nearest_rank": 473
+            }
+          }
+        },
+        {
+          "stage": "pipeline",
+          "arm": "C",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_rows_ns": {
+              "median": 5154945.5,
+              "p95_nearest_rank": 6516453,
+              "p99_nearest_rank": 7088124
+            },
+            "first_rows_ns": null,
+            "first_slice_ns": {
+              "median": 300142.0,
+              "p95_nearest_rank": 1789442,
+              "p99_nearest_rank": 2606859
+            }
+          }
+        },
+        {
+          "stage": "pipeline",
+          "arm": "Rust",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_rows_ns": {
+              "median": 7830026.5,
+              "p95_nearest_rank": 8994514,
+              "p99_nearest_rank": 9565930
+            },
+            "first_rows_ns": {
+              "median": 332248.0,
+              "p95_nearest_rank": 356197,
+              "p99_nearest_rank": 379742
+            },
+            "first_slice_ns": {
+              "median": 209078.0,
+              "p95_nearest_rank": 217203,
+              "p99_nearest_rank": 218813
+            }
+          }
+        }
+      ]
+    },
+    {
+      "file": "latency-4cores-02.log",
+      "sha256": "e0a7763d465da9e0415448dd46d195f57ff3a52aef5fa69d8dfd4ae08c554a99",
+      "resources": "run-heavy: done rc=0 3s | peak-RSS 0.09GiB | min-avail 25400MiB | peak-load 2.79",
+      "groups": [
+        {
+          "stage": "decode",
+          "arm": "C",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_after_last_ns": {
+              "median": 431337.0,
+              "p95_nearest_rank": 521068,
+              "p99_nearest_rank": 524287
+            },
+            "final_rows_ns": {
+              "median": 6650748.0,
+              "p95_nearest_rank": 6829696,
+              "p99_nearest_rank": 6848826
+            },
+            "first_rows_ns": null,
+            "last_input_ns": {
+              "median": 6209173.0,
+              "p95_nearest_rank": 6569049,
+              "p99_nearest_rank": 6592618
+            }
+          }
+        },
+        {
+          "stage": "decode",
+          "arm": "Rust",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_after_last_ns": {
+              "median": 297718.5,
+              "p95_nearest_rank": 302040,
+              "p99_nearest_rank": 1999611
+            },
+            "final_rows_ns": {
+              "median": 7606156.0,
+              "p95_nearest_rank": 7816237,
+              "p99_nearest_rank": 33797052
+            },
+            "first_rows_ns": {
+              "median": 232124.5,
+              "p95_nearest_rank": 276753,
+              "p99_nearest_rank": 281814
+            },
+            "last_input_ns": {
+              "median": 7307687.0,
+              "p95_nearest_rank": 7515996,
+              "p99_nearest_rank": 31797441
+            }
+          }
+        },
+        {
+          "stage": "encode",
+          "arm": "C",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_packet_ns": {
+              "median": 5201308.0,
+              "p95_nearest_rank": 10943039,
+              "p99_nearest_rank": 12022847
+            },
+            "first_slice_ns": {
+              "median": 315024.0,
+              "p95_nearest_rank": 489894,
+              "p99_nearest_rank": 692689
+            },
+            "header_ns": {
+              "median": 313171.0,
+              "p95_nearest_rank": 489588,
+              "p99_nearest_rank": 687786
+            }
+          }
+        },
+        {
+          "stage": "encode",
+          "arm": "Rust",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_packet_ns": {
+              "median": 7737030.0,
+              "p95_nearest_rank": 12794793,
+              "p99_nearest_rank": 12892429
+            },
+            "first_slice_ns": {
+              "median": 188601.5,
+              "p95_nearest_rank": 206357,
+              "p99_nearest_rank": 210818
+            },
+            "header_ns": {
+              "median": 390.0,
+              "p95_nearest_rank": 661,
+              "p99_nearest_rank": 1165
+            }
+          }
+        },
+        {
+          "stage": "pipeline",
+          "arm": "C",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_rows_ns": {
+              "median": 8952780.0,
+              "p95_nearest_rank": 16180854,
+              "p99_nearest_rank": 16450554
+            },
+            "first_rows_ns": null,
+            "first_slice_ns": {
+              "median": 302313.0,
+              "p95_nearest_rank": 906341,
+              "p99_nearest_rank": 920799
+            }
+          }
+        },
+        {
+          "stage": "pipeline",
+          "arm": "Rust",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_rows_ns": {
+              "median": 11094125.0,
+              "p95_nearest_rank": 39001012,
+              "p99_nearest_rank": 43942905
+            },
+            "first_rows_ns": {
+              "median": 346796.5,
+              "p95_nearest_rank": 1161359,
+              "p99_nearest_rank": 1920349
+            },
+            "first_slice_ns": {
+              "median": 218540.5,
+              "p95_nearest_rank": 389935,
+              "p99_nearest_rank": 399789
+            }
+          }
+        }
+      ]
+    },
+    {
+      "file": "latency-4cores-03.log",
+      "sha256": "11762159dbfc42b0d61858b800acb4d97badabafc851285c2ac59c119bdae910",
+      "resources": "run-heavy: done rc=0 3s | peak-RSS 0.09GiB | min-avail 25365MiB | peak-load 2.89",
+      "groups": [
+        {
+          "stage": "decode",
+          "arm": "C",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_after_last_ns": {
+              "median": 225531.0,
+              "p95_nearest_rank": 251717,
+              "p99_nearest_rank": 252145
+            },
+            "final_rows_ns": {
+              "median": 3461148.5,
+              "p95_nearest_rank": 4433611,
+              "p99_nearest_rank": 4504758
+            },
+            "first_rows_ns": null,
+            "last_input_ns": {
+              "median": 3270468.5,
+              "p95_nearest_rank": 4210087,
+              "p99_nearest_rank": 4297491
+            }
+          }
+        },
+        {
+          "stage": "decode",
+          "arm": "Rust",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_after_last_ns": {
+              "median": 194935.0,
+              "p95_nearest_rank": 199182,
+              "p99_nearest_rank": 199462
+            },
+            "final_rows_ns": {
+              "median": 4211729.0,
+              "p95_nearest_rank": 4370968,
+              "p99_nearest_rank": 4374189
+            },
+            "first_rows_ns": {
+              "median": 243383.0,
+              "p95_nearest_rank": 282978,
+              "p99_nearest_rank": 283599
+            },
+            "last_input_ns": {
+              "median": 4016995.5,
+              "p95_nearest_rank": 4175177,
+              "p99_nearest_rank": 4184603
+            }
+          }
+        },
+        {
+          "stage": "encode",
+          "arm": "C",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_packet_ns": {
+              "median": 5688562.0,
+              "p95_nearest_rank": 9090950,
+              "p99_nearest_rank": 9325289
+            },
+            "first_slice_ns": {
+              "median": 387580.0,
+              "p95_nearest_rank": 617043,
+              "p99_nearest_rank": 879841
+            },
+            "header_ns": {
+              "median": 387335.5,
+              "p95_nearest_rank": 616731,
+              "p99_nearest_rank": 879694
+            }
+          }
+        },
+        {
+          "stage": "encode",
+          "arm": "Rust",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_packet_ns": {
+              "median": 7597532.0,
+              "p95_nearest_rank": 9797401,
+              "p99_nearest_rank": 10122640
+            },
+            "first_slice_ns": {
+              "median": 190130.0,
+              "p95_nearest_rank": 207406,
+              "p99_nearest_rank": 227136
+            },
+            "header_ns": {
+              "median": 399.5,
+              "p95_nearest_rank": 555,
+              "p99_nearest_rank": 661
+            }
+          }
+        },
+        {
+          "stage": "pipeline",
+          "arm": "C",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_rows_ns": {
+              "median": 8684556.0,
+              "p95_nearest_rank": 10207148,
+              "p99_nearest_rank": 10685924
+            },
+            "first_rows_ns": null,
+            "first_slice_ns": {
+              "median": 291389.0,
+              "p95_nearest_rank": 916219,
+              "p99_nearest_rank": 1332338
+            }
+          }
+        },
+        {
+          "stage": "pipeline",
+          "arm": "Rust",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_rows_ns": {
+              "median": 10952431.5,
+              "p95_nearest_rank": 11673580,
+              "p99_nearest_rank": 11906978
+            },
+            "first_rows_ns": {
+              "median": 341591.5,
+              "p95_nearest_rank": 902836,
+              "p99_nearest_rank": 970065
+            },
+            "first_slice_ns": {
+              "median": 201579.5,
+              "p95_nearest_rank": 227352,
+              "p99_nearest_rank": 379882
+            }
+          }
+        }
+      ]
+    },
+    {
+      "file": "latency-separate-01.log",
+      "sha256": "ab0d863c3b13aedef1fa592c8a7567e11d66f26803fd52f969dee9ebbc0c53ba",
+      "resources": "run-heavy: done rc=0 3s | peak-RSS 0.09GiB | min-avail 26282MiB | peak-load 0.08",
+      "groups": [
+        {
+          "stage": "decode",
+          "arm": "C",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_after_last_ns": {
+              "median": 203269.0,
+              "p95_nearest_rank": 224159,
+              "p99_nearest_rank": 245530
+            },
+            "final_rows_ns": {
+              "median": 3097926.0,
+              "p95_nearest_rank": 3128958,
+              "p99_nearest_rank": 3273431
+            },
+            "first_rows_ns": null,
+            "last_input_ns": {
+              "median": 2887448.5,
+              "p95_nearest_rank": 2918236,
+              "p99_nearest_rank": 3075543
+            }
+          }
+        },
+        {
+          "stage": "decode",
+          "arm": "Rust",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_after_last_ns": {
+              "median": 136169.0,
+              "p95_nearest_rank": 139362,
+              "p99_nearest_rank": 317212
+            },
+            "final_rows_ns": {
+              "median": 2561120.0,
+              "p95_nearest_rank": 3084112,
+              "p99_nearest_rank": 3152526
+            },
+            "first_rows_ns": {
+              "median": 199653.5,
+              "p95_nearest_rank": 229790,
+              "p99_nearest_rank": 232304
+            },
+            "last_input_ns": {
+              "median": 2427138.0,
+              "p95_nearest_rank": 2911799,
+              "p99_nearest_rank": 2948705
+            }
+          }
+        },
+        {
+          "stage": "encode",
+          "arm": "C",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_packet_ns": {
+              "median": 4971922.0,
+              "p95_nearest_rank": 5775181,
+              "p99_nearest_rank": 7020582
+            },
+            "first_slice_ns": {
+              "median": 161601.5,
+              "p95_nearest_rank": 439868,
+              "p99_nearest_rank": 520567
+            },
+            "header_ns": {
+              "median": 161417.5,
+              "p95_nearest_rank": 439635,
+              "p99_nearest_rank": 520291
+            }
+          }
+        },
+        {
+          "stage": "encode",
+          "arm": "Rust",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_packet_ns": {
+              "median": 5861427.5,
+              "p95_nearest_rank": 8975388,
+              "p99_nearest_rank": 9222763
+            },
+            "first_slice_ns": {
+              "median": 188141.0,
+              "p95_nearest_rank": 355624,
+              "p99_nearest_rank": 366613
+            },
+            "header_ns": {
+              "median": 312.5,
+              "p95_nearest_rank": 384,
+              "p99_nearest_rank": 456
+            }
+          }
+        },
+        {
+          "stage": "pipeline",
+          "arm": "C",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_rows_ns": {
+              "median": 5498813.5,
+              "p95_nearest_rank": 6348046,
+              "p99_nearest_rank": 6433121
+            },
+            "first_rows_ns": null,
+            "first_slice_ns": {
+              "median": 244267.5,
+              "p95_nearest_rank": 715524,
+              "p99_nearest_rank": 2043936
+            }
+          }
+        },
+        {
+          "stage": "pipeline",
+          "arm": "Rust",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_rows_ns": {
+              "median": 11892020.5,
+              "p95_nearest_rank": 14675831,
+              "p99_nearest_rank": 15464062
+            },
+            "first_rows_ns": {
+              "median": 343104.5,
+              "p95_nearest_rank": 499150,
+              "p99_nearest_rank": 507857
+            },
+            "first_slice_ns": {
+              "median": 208882.0,
+              "p95_nearest_rank": 219122,
+              "p99_nearest_rank": 224649
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -82,6 +82,25 @@ ARM product: run-heavy: done rc=0 31s | peak-RSS 0.35GiB | min-avail 27215MiB | 
 x86 Clippy: run-heavy: done rc=0 12s | peak-RSS 0.40GiB | min-avail 48558MiB | peak-load 0.73
 ```
 
+## i270 native controls (2026-11-09)
+
+Intel Core Ultra 7 270K Plus passes 29 product units, the special-stream C
+identity target and four worker controls with the current GCLI kernel:
+
+```text
+run-heavy: done rc=0 14s | peak-RSS 0.43GiB | min-avail 25269MiB | peak-load 1.06
+```
+
+Three four-P-core shared-pool pipeline launches measure Rust/C medians of
+7.830/5.155, 11.094/8.953 and 10.952/8.685 ms for the same repeated 1080p RGB8
+input. Each arm completes 30 rounds with packet/pixel identity. The separate-pool
+control measures 11.892/5.499 ms. A post-run one-second process CPU audit finds
+four background training workers active. Quiet-host isolation is not established:
+retain all launches as contended controls and do not select the fastest launch
+as a final performance comparison. The
+[receipt](../benchmarks/streaming_i270_controls_2026-11-09.json) preserves all four
+cohorts, source/binary/input identities and each resource line.
+
 ## Measured frame processing
 
 The [468-cell timing run](../benchmarks/current_vs_c_2026-11-07.md) contains one
