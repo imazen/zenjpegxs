@@ -477,3 +477,6 @@ lossless-profile binary baseline output stream arm tag tool="stat":
 # Affinity and caps are explicit on shared hybrid hosts; background gates stay enabled.
 perf-adoption-i270 before after inputs output mode="uniform" baseline="266222e3164a":
     TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 8G --jobs 4 -- python3 tools/run-perf-adoption.py '{{before}}' '{{after}}' '{{inputs}}' '{{output}}' --quantizer '{{mode}}' --baseline-commit '{{baseline}}' --cpuset --one-cpu 0 --four-cpus 0,1,2,3 --memory 8G
+
+perf-counters directory output scope:
+    python3 tools/collect-perf-counters.py '{{directory}}' '{{output}}' --scope '{{scope}}'

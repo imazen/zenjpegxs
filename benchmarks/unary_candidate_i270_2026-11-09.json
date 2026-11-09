@@ -1,0 +1,228 @@
+{
+  "host": "i270",
+  "observed_utc": "2026-11-09T11:24:08.107658+00:00",
+  "scope": "Core Ultra 7 270K Plus, P-core 0, concurrent training; two reversed-order pairs of 300 warm uniform RGB8 photo 1003 frames at 1024x768, codec-only counters, exact output checks. Candidate 56ae9882 is retained only as a test witness; production stays on the scalar word reader.",
+  "cases": {
+    "1003-1024x768-b4-p0-t1-rust-decode-stat-pair-0-after": {
+      "frames": 300,
+      "arm": "rust-decode",
+      "counters": {
+        "cpu_core/cpu-cycles/u": {
+          "value": 7131316197,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "cpu_core/instructions/u": {
+          "value": 24627490239,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "cpu_core/branch-instructions/u": {
+          "value": 3384846533,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "cpu_core/branch-misses/u": {
+          "value": 50912404,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "task-clock": {
+          "value": 1323.35,
+          "unit": "msec",
+          "running_pct": 100.0
+        },
+        "context-switches": {
+          "value": 12,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "page-faults": {
+          "value": 0,
+          "unit": "",
+          "running_pct": 100.0
+        }
+      },
+      "binary_sha256": "3c0e68ebc99dbe064c8f78bc9fd229a9e1afcccecf8b6ebb3882cba7e82d3cc5",
+      "stream_sha256": "51f47fd4e1fe8581d0364be7736876b8b03c7a6a3e885cc16a2d3bf998bcf433",
+      "counters_sha256": "0e58e93b5b41c581c3172dcb351ff8b056ccaa15000516167fcf29e834194c92",
+      "command_sha256": "298fe72704355f2ded18746f65b54c1ea061b3cb320bf6ac3d1d673e33fa0baa",
+      "result_sha256": "495ee05df99b8e5f038dd53f6bb62b546b03c123aac5fa793a4cf74983130488",
+      "artifact_directory": "/mnt/v/output/zenjpegxs/perf-adoption-20261109-i270/unary-profile-01/1003-1024x768-b4-p0-t1-rust-decode-stat-pair-0-after"
+    },
+    "1003-1024x768-b4-p0-t1-rust-decode-stat-pair-0-before": {
+      "frames": 300,
+      "arm": "rust-decode",
+      "counters": {
+        "cpu_core/cpu-cycles/u": {
+          "value": 6978202142,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "cpu_core/instructions/u": {
+          "value": 23622798912,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "cpu_core/branch-instructions/u": {
+          "value": 3277578806,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "cpu_core/branch-misses/u": {
+          "value": 50639456,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "task-clock": {
+          "value": 1294.76,
+          "unit": "msec",
+          "running_pct": 100.0
+        },
+        "context-switches": {
+          "value": 5,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "page-faults": {
+          "value": 0,
+          "unit": "",
+          "running_pct": 100.0
+        }
+      },
+      "binary_sha256": "8a3f844e76ea556fca37adddf25652984ec16dcfb7efdd3b0aba226139a0325f",
+      "stream_sha256": "51f47fd4e1fe8581d0364be7736876b8b03c7a6a3e885cc16a2d3bf998bcf433",
+      "counters_sha256": "436cc67fe55c29f43cacf32cd738f3549bed4efc48ef10ba00a0c4a8b5b5297c",
+      "command_sha256": "a503118b39045a0b5f9ef919afa26d42d9ada0386615d2fa7cda1ff51e6f9267",
+      "result_sha256": "495ee05df99b8e5f038dd53f6bb62b546b03c123aac5fa793a4cf74983130488",
+      "artifact_directory": "/mnt/v/output/zenjpegxs/perf-adoption-20261109-i270/unary-profile-01/1003-1024x768-b4-p0-t1-rust-decode-stat-pair-0-before"
+    },
+    "1003-1024x768-b4-p0-t1-rust-decode-stat-pair-1-after": {
+      "frames": 300,
+      "arm": "rust-decode",
+      "counters": {
+        "cpu_core/cpu-cycles/u": {
+          "value": 7065228076,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "cpu_core/instructions/u": {
+          "value": 24627490592,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "cpu_core/branch-instructions/u": {
+          "value": 3384846605,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "cpu_core/branch-misses/u": {
+          "value": 50758571,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "task-clock": {
+          "value": 1311.14,
+          "unit": "msec",
+          "running_pct": 100.0
+        },
+        "context-switches": {
+          "value": 11,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "page-faults": {
+          "value": 0,
+          "unit": "",
+          "running_pct": 100.0
+        }
+      },
+      "binary_sha256": "3c0e68ebc99dbe064c8f78bc9fd229a9e1afcccecf8b6ebb3882cba7e82d3cc5",
+      "stream_sha256": "51f47fd4e1fe8581d0364be7736876b8b03c7a6a3e885cc16a2d3bf998bcf433",
+      "counters_sha256": "f29da0ca3e322ce47af9aeb1f8ddcc92ce5637e77bf48a12da9f4036d7463776",
+      "command_sha256": "12875850e0de67363929fa3dd189808990c0598b5c8b3b48270599f985ea1f3e",
+      "result_sha256": "495ee05df99b8e5f038dd53f6bb62b546b03c123aac5fa793a4cf74983130488",
+      "artifact_directory": "/mnt/v/output/zenjpegxs/perf-adoption-20261109-i270/unary-profile-01/1003-1024x768-b4-p0-t1-rust-decode-stat-pair-1-after"
+    },
+    "1003-1024x768-b4-p0-t1-rust-decode-stat-pair-1-before": {
+      "frames": 300,
+      "arm": "rust-decode",
+      "counters": {
+        "cpu_core/cpu-cycles/u": {
+          "value": 7028508392,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "cpu_core/instructions/u": {
+          "value": 23622798921,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "cpu_core/branch-instructions/u": {
+          "value": 3277578815,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "cpu_core/branch-misses/u": {
+          "value": 50685864,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "task-clock": {
+          "value": 1303.9,
+          "unit": "msec",
+          "running_pct": 100.0
+        },
+        "context-switches": {
+          "value": 4,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "page-faults": {
+          "value": 0,
+          "unit": "",
+          "running_pct": 100.0
+        }
+      },
+      "binary_sha256": "8a3f844e76ea556fca37adddf25652984ec16dcfb7efdd3b0aba226139a0325f",
+      "stream_sha256": "51f47fd4e1fe8581d0364be7736876b8b03c7a6a3e885cc16a2d3bf998bcf433",
+      "counters_sha256": "8f60fece19ac00ef54f0059612fa1d6653d019c1b45927c0e9ca3a4f1ce2819f",
+      "command_sha256": "4dc261ffd5277e4cb7f9d087687c65e45663c320e0ce409e8a95d931d314e28b",
+      "result_sha256": "495ee05df99b8e5f038dd53f6bb62b546b03c123aac5fa793a4cf74983130488",
+      "artifact_directory": "/mnt/v/output/zenjpegxs/perf-adoption-20261109-i270/unary-profile-01/1003-1024x768-b4-p0-t1-rust-decode-stat-pair-1-before"
+    }
+  },
+  "resources": {
+    "unary-profile-01.log": {
+      "sha256": "d5d7ee933b40e2d6901d5e1aaabf41d2b8ac2a78611932c0b341298917ccb5eb",
+      "summaries": [
+        "run-heavy: done rc=0 6s | peak-RSS 0.03GiB | min-avail 22362MiB | peak-load 5.49"
+      ]
+    },
+    "unary-build-01.log": {
+      "sha256": "ff62fbad7948b33720fad77fa3a2f2cbc6497a39829a31d6d10fec144489dcc1",
+      "summaries": [
+        "test result: ok. 36 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.99s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 36 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.32s",
+        "run-heavy: done rc=0 40s | peak-RSS 0.50GiB | min-avail 21396MiB | peak-load 8.42"
+      ]
+    },
+    "baseline-build-02.log": {
+      "sha256": "4370e7c8b7daef8cfb39ec81e283b2fddb37825a0054b03310c0d7e9103cf6af",
+      "summaries": [
+        "run-heavy: done rc=0 6s | peak-RSS 0.43GiB | min-avail 21705MiB | peak-load 6.27"
+      ]
+    },
+    "unary-pairs-01.log": {
+      "sha256": "91ea094b1eb6abe79d2ae8564c1a19c201a99f3ce7bb28fc614c1d1f4ee3343a",
+      "summaries": [
+        "run-heavy: done rc=0 47s | peak-RSS 0.14GiB | min-avail 22245MiB | peak-load 6.74"
+      ]
+    }
+  },
+  "candidate_commit": "56ae9882f748bad9a47630fdf559bea84deeabde",
+  "baseline_commit": "266222e3164a969d72487be717dbc2c47ed8d558",
+  "frame_timing_qualification": "0/16 stage pairs clean under concurrent training; no clean wall-clock speed claim. All 16 binary launches pass C byte/pixel assertions.",
+  "retained_scalar_function_matches_baseline": true
+}

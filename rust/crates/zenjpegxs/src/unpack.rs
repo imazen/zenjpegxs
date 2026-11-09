@@ -410,7 +410,8 @@ pub(crate) fn unpack_sign(
     Ok(())
 }
 
-fn read_gcli(
+#[cfg(test)]
+fn read_gcli_batched(
     r: &mut BitReader<'_>,
     band: &mut BandData<'_>,
     top: Option<Prediction<'_>>,
@@ -484,10 +485,10 @@ fn read_gcli(
             // rewrites it completely and preserves its corruption side effects.
         }
     }
-    read_gcli_scalar(r, band, top, bi, y, max_lines, mode, run, left)
+    read_gcli(r, band, top, bi, y, max_lines, mode, run, left)
 }
 
-fn read_gcli_scalar(
+fn read_gcli(
     r: &mut BitReader<'_>,
     band: &mut BandData<'_>,
     top: Option<Prediction<'_>>,
@@ -889,7 +890,7 @@ mod tests {
                 ..Default::default()
             };
             let result = if scalar {
-                read_gcli_scalar(
+                read_gcli(
                     &mut reader,
                     &mut band,
                     top,
@@ -901,7 +902,7 @@ mod tests {
                     &mut left,
                 )
             } else {
-                read_gcli(
+                read_gcli_batched(
                     &mut reader,
                     &mut band,
                     top,

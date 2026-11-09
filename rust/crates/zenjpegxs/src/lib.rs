@@ -25,6 +25,7 @@ mod quant;
 mod rc;
 mod reader;
 mod types;
+#[cfg(test)]
 mod unary;
 mod unpack;
 mod weights;
