@@ -15,10 +15,16 @@ Do not weaken an existing gate to make the port pass. Enumerate missing coverage
 
 Independent interoperability (2026-11-09): published oxideav-jpegxs 0.0.9 rejects
 all 133 default streams from our/SVT encoders in the measured matrix at
-declaration validation. Declaration-only copies yield 87 exact decodes and 46
-lossless pixel disagreements. Both our/SVT decoders reject all 213 published
-peer streams (Br=8 versus our Br=4 restriction). Private diagnostics remain
-separate. Nikon HE/HE* vendor streams are unsupported; ticoraw 0.2.0 passes all
+declaration validation. A later peer-only axis-order diagnostic resolves all
+46 lossless disagreements: 133/133 declaration-neutral streams and 204/204
+accepted diagnostic peer streams now match exactly. The published peer uses
+the reverse joint 2D lifting order; the minimal integer witness reproduces it.
+Our/SVT defaults separately violate profile precision/vertical limits in 49/133
+checked streams. Do not change their byte-parity expectations without approval;
+the initial proposal is an additive validated media policy. Both our/SVT
+decoders reject all 213 published peer streams (Br=8 versus our Br=4 restriction).
+Private diagnostics remain separate. Nikon HE/HE* vendor streams are unsupported;
+ticoraw 0.2.0 passes all
 13 public frozen CFA controls while our/SVT/OxideAV reject their strips.
 See docs/INTEROPERABILITY.md and the pinned standalone test workspace.
 

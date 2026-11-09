@@ -8,6 +8,10 @@ in the standalone [test workspace lockfile](../tools/interop-gate/Cargo.lock).
 Repository descriptions and self-roundtrip claims are not interoperability
 evidence. These tests compare actual encoded streams and native samples.
 
+The later [axis-order triage](#axis-order-triage) resolves the measured pixel
+disagreements and identifies a separate profile-signalling defect in our/SVT
+defaults. Earlier results below remain the unmodified-crate baseline.
+
 ## Weaknesses relative to SVT
 
 - The measured four-core changing-video pipeline remains slower: Rust median
@@ -99,7 +103,8 @@ such as 0x040c and profiles such as 0x6ec0/0x3240. It also rejects a 14-bit stre
 declared Main444.12. This exposes a declaration compatibility/audit requirement;
 counting SVT byte parity alone cannot resolve it. The scope and code assignments
 need checking against the intended standard edition before changing emitted
-bytes or accepting more declarations.
+bytes or accepting more declarations. The partial profile audit below already
+establishes invalid declarations in 49 of these streams.
 
 Separate copies clearing only Ppih/Plev let OxideAV decode all 133 payloads:
 87 match exactly and 46 disagree. All 46 disagreements are in lossless cases;
@@ -123,7 +128,90 @@ qualifies the published encoder nor settles every disagreement against the
 wire specification.
 
 Reproduction, strict controls and retained-artifact policy are in the
-[test tool README](../tools/interop-gate/README.md). Next work is the declaration
-audit and small independent stream/transform checks for the pixel disagreements,
-followed by a separate decision on Nikon extension support. No existing pixel
-expectation was relaxed.
+[test tool README](../tools/interop-gate/README.md). No existing pixel expectation
+was relaxed.
+
+## Axis-order triage
+
+OxideAV 0.0.9's joint 2D forward transform applies horizontal then vertical;
+its inverse applies vertical then horizontal. JPEG XS Annex E requires the
+forward joint level in vertical-then-horizontal order, with inverse passes in
+reverse order. Integer 5/3 lifting rounds between passes, so these operations
+do not commute. Matched self-roundtrips do not expose that order difference.
+
+The [minimal executable witness](../tools/interop-gate/src/bin/axis_order.rs)
+uses the two-sample lifting equations directly. For a 2×2 input with rows
+`[0,0]` and `[1,0]`, the required LL/HL/LH/HH coefficients are `[1,-1,1,-1]`.
+The published peer forward transform gives `[1,0,1,-1]`. Its inverse decodes
+the required coefficients as `[0,-1,2,0]` rather than `[0,0,1,0]`, while its
+self-roundtrip passes. This is a transform-order defect in the published peer,
+not evidence that our decoder should change its rounding.
+
+A private axis-order swap uses the existing peer's 1D kernels through
+transposition, alongside the already explicit Br=4/no-prediction changes.
+Results in the [triage receipt](../benchmarks/interop_axis_triage_2026-11-09.json):
+
+- All 133 declaration-neutral copies of our/SVT streams now match the peer
+  decoder exactly, resolving all 46 earlier lossless disagreements.
+- All 204 accepted diagnostic peer streams now match our/SVT pixels exactly,
+  resolving all 96 earlier disagreements. This includes the tested Star-Tetrix,
+  suppressed-component, grayscale and odd-size probes.
+- Two/five/eight-component streams remain unsupported by our/SVT layout path;
+  six peer cases remain unencodable under the diagnostic Br=4 constraint.
+
+Product pixels and existing assertions are unchanged. This qualifies the stated
+root cause for this measured matrix, not every peer codec feature. Br=8 remains
+outside the Br=4/5 field values; our/SVT currently support only Br=4. The separate
+first-precinct prediction rejection needs its own syntax/semantic review,
+especially when raw fallback makes prediction unused; do not relax the existing
+malformed-input contract on the strength of this diagnostic alone.
+
+```text
+axis diagnostic matrix: run-heavy: done rc=0 14s | peak-RSS 0.29GiB | min-avail 48675MiB | peak-load 0.70
+published minimal witness: run-heavy: done rc=0 7s | peak-RSS 0.14GiB | min-avail 48649MiB | peak-load 0.47
+```
+
+## Profile-signalling audit
+
+There are two separate issues. The peer's Part-2 table covers the older profile/
+level set, so some newer declarations are unsupported there. Our/SVT defaults
+also declare profiles that their actual configurations exceed: 14-bit precision
+under a 10/12-bit profile, or V2 under a Main profile limited to V1.
+
+The independent [two-constraint audit](../tools/audit-signalling.py) reads the
+actual headers and checks profile precision and vertical decomposition directly.
+It finds [49/133 affected defaults](../benchmarks/signalling_audit_2026-11-09.json):
+31 precision violations and 24 vertical-level violations, with overlap. Passing
+these two checks does not establish complete profile or buffer-model compliance.
+This is a product signalling defect even though bytes match SVT.
+
+A strict profile policy should choose an actually supported conformance point,
+require explicit unrestricted signalling, or reject an incompatible request
+before publishing headers. Our current zero profile override means automatic
+selection, so it cannot explicitly request unrestricted. Fixing defaults changes
+the byte-parity contract and requires a deliberate compatibility decision;
+an additive validated media configuration is the initial proposal. See the
+[media/control design and encoder priorities](MEDIA-CONTROL-DESIGN.md).
+
+## Explicit profile/level controls with the published peer
+
+The existing `profile_override` and `level_override` fields already permit a
+positive interoperability control without rewriting output or patching a peer.
+The [separate receipt](../benchmarks/interop_declared_profiles_2026-11-09.json)
+passes 45/45 original emitted streams through unmodified oxideav-jpegxs 0.0.9,
+our decoder and SVT, with exact native pixels and C/Rust encoder bytes.
+
+These are regular 8bpp streams at 128×48, with 8/10/12-bit precision,
+V0/V1/V2, and 4:4:4/4:2:2/RGB-RCT/four-component/4:2:2-alpha layouts.
+Main profiles cover V0/V1 and corresponding High profiles cover V2; 2k-1 and
+9bpp give compatible upper bounds for this geometry/rate. This is a separate
+configured cohort, not a replacement for the 0/133 automatic-declaration result.
+It covers neither lossless nor 14-bit nor 4:2:0 peer interoperability, and does
+not establish complete buffer-model conformance.
+
+The same run rechecks the unchanged 349-cell baseline: its case-result digest
+remains identical to the earlier published-crate run. Resource receipt:
+
+```text
+run-heavy: done rc=0 7s | peak-RSS 0.03GiB | min-avail 48542MiB | peak-load 0.42
+```

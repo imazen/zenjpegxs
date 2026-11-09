@@ -79,10 +79,13 @@ GStreamer interlaced controls, MTL progressive UDP loopback and immediate native
 MP4/Matroska frame publication also pass their documented correctness gates.
 Transport stalls and framework latency remain unqualified.
 
-The [weakness and interoperability audit](docs/INTEROPERABILITY.md) records the
-measured gaps against SVT, broader format limits, and actual tests against
-oxideav-jpegxs 0.0.9 and ticoraw 0.2.0. Default-stream interoperability with
-those crates is not established; declaration and pixel disagreements remain.
+The [weakness and interoperability audit](docs/INTEROPERABILITY.md) records
+actual tests against oxideav-jpegxs 0.0.9 and ticoraw 0.2.0. Triage identifies
+OxideAV's integer 2D transform-order defect and a separate profile-signalling
+defect in 49/133 of our/SVT defaults. Explicit profile/level controls pass 45/45
+with unmodified OxideAV at 8/10/12-bit fixed rate. The
+[media/control proposal](docs/MEDIA-CONTROL-DESIGN.md) covers sessions, bounded
+queues, Pulse cancellation/progress and encoder priorities; it is not implemented yet.
 
 ## Licence
 

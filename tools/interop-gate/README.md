@@ -45,9 +45,19 @@ verifies the original source digest, preserves the published binary, retains
 the exact patch and builds a separately labelled binary. Results from this
 private patch do not describe the published crate.
 
+`--swap-axis-order` separately transposes around the peer's existing 2D kernels
+to exchange its forward/inverse pass order. The published-crate `axis_order`
+executable supplies a minimal integer-lifting counterexample; run it only with
+the unmodified registry dependency. These diagnostics are correctness tests,
+not performance comparisons.
+
 ```sh
 just interop-diagnostic-build /absolute/published-peer-source /absolute/new-diagnostic-build /absolute/published-control rust/target --no-prediction
 just interop /absolute/new-diagnostic-build/br4-diagnostic /absolute/new-diagnostic-run '' private-br4-nopred-diagnostic
+just interop-diagnostic-build /absolute/published-peer-source /absolute/new-axis-build /absolute/published-control rust/target --no-prediction --swap-axis-order
+just interop-axis-control rust/target/release/axis_order /absolute/new-axis-control.log
+just interop-signalling-audit /absolute/published-run /absolute/new-signalling-audit.json
+just interop /absolute/published-binary /absolute/new-declared-run '' published-declaration-controls true
 ```
 
 See [results and weaknesses](../../docs/INTEROPERABILITY.md).
