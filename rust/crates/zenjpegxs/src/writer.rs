@@ -215,6 +215,31 @@ impl<'a> BitWriter<'a> {
         }
     }
 
+    // Whole data-packet size is known before serialization. Eight spare bytes
+    // belong to this output window; subsequent sections overwrite that padding.
+    #[inline]
+    pub(crate) fn padded_run_writer(&mut self, bytes: u32) -> Option<RunWriter<'_, 'a, true>> {
+        let end = (self.offset as usize)
+            .checked_add(bytes as usize)?
+            .checked_add(8)?;
+        if end > self.mem.len() {
+            return None;
+        }
+        let acc = if self.bits_used == 0 {
+            0
+        } else {
+            self.mem.get(self.offset as usize).copied().unwrap_or(0) >> (8 - self.bits_used)
+        };
+        let pos = self.offset as usize;
+        let nbits = self.bits_used;
+        Some(RunWriter {
+            w: self,
+            pos,
+            acc: u64::from(acc),
+            nbits,
+        })
+    }
+
     /// Appends group nibbles through a 64-bit accumulator. `nib_writer_t`.
     #[inline]
     pub(crate) fn nibble_writer(&mut self) -> NibbleWriter<'_, 'a> {
@@ -241,18 +266,18 @@ fn store_be32(mem: &mut [u8], pos: usize, be: u32) {
     }
 }
 
-pub(crate) struct RunWriter<'w, 'a> {
+pub(crate) struct RunWriter<'w, 'a, const PADDED: bool = false> {
     w: &'w mut BitWriter<'a>,
     pos: usize,
     acc: u64,
     nbits: u32,
 }
 
-impl<'w, 'a> RunWriter<'w, 'a> {
+impl<'w, 'a, const PADDED: bool> RunWriter<'w, 'a, PADDED> {
     // Copy inside the hot ISA leaf so output byte stores cannot make the
     // compiler reload the accumulator/cursor from the caller-owned object.
     #[inline]
-    pub(crate) fn local(&mut self) -> RunWriter<'_, 'a> {
+    pub(crate) fn local(&mut self) -> RunWriter<'_, 'a, PADDED> {
         RunWriter {
             w: &mut *self.w,
             pos: self.pos,
@@ -276,6 +301,18 @@ impl<'w, 'a> RunWriter<'w, 'a> {
     /// `len` is at most 32 and `value` holds `len` significant low bits.
     #[inline]
     pub(crate) fn put(&mut self, value: u64, len: u32) {
+        if PADDED {
+            self.acc = (self.acc << len) | value;
+            self.nbits += len;
+            let bytes = self.acc.wrapping_shl(64 - self.nbits).to_be_bytes();
+            if let Some(out) = self.w.mem.get_mut(self.pos..self.pos + 8) {
+                out.copy_from_slice(&bytes);
+            }
+            self.pos += (self.nbits / 8) as usize;
+            self.nbits %= 8;
+            self.acc &= (1u64 << self.nbits) - 1;
+            return;
+        }
         self.acc = (self.acc << len) | value;
         self.nbits += len;
         if self.nbits >= 32 {
@@ -428,5 +465,61 @@ mod raw_tests {
             }
         });
         std::eprintln!("{report}");
+    }
+}
+
+#[cfg(test)]
+mod padded_tests {
+    use super::*;
+
+    #[test]
+    fn padded_runs_match_guarded_bits_and_respect_the_spare_window() {
+        for start in 0..8 {
+            for seed in 0..64u64 {
+                let mut guarded = [0xa5; 1024];
+                let mut padded = guarded;
+                let mut expected = BitWriter::new(&mut guarded);
+                let mut actual = BitWriter::new(&mut padded);
+                for _ in 0..start {
+                    expected.bit(1);
+                    actual.bit(1);
+                }
+                let mut bits = start;
+                let mut values = [(0, 0); 64];
+                let mut rng = seed + 1;
+                for item in &mut values {
+                    rng = rng.wrapping_mul(6364136223846793005).wrapping_add(1);
+                    let len = (rng % 33) as u32;
+                    *item = (rng & ((1u64 << len) - 1), len);
+                    bits += len;
+                }
+                let bytes = bits.div_ceil(8) as usize;
+                let mut er = expected.run_writer();
+                let mut ar = actual.padded_run_writer(bytes as u32).unwrap();
+                for (value, len) in values {
+                    er.put(value, len);
+                    ar.put(value, len);
+                }
+                er.finish();
+                ar.finish();
+                assert_eq!(
+                    (actual.offset, actual.bits_used),
+                    (expected.offset, expected.bits_used)
+                );
+                assert_eq!(padded[..bytes], guarded[..bytes]);
+                assert!(padded[bytes + 8..].iter().all(|&v| v == 0xa5));
+            }
+        }
+        for capacity in 0..32usize {
+            for bytes in 0..32u32 {
+                let mut data = [0xa5; 32];
+                let mut w = BitWriter::new(&mut data[..capacity]);
+                assert_eq!(
+                    w.padded_run_writer(bytes).is_some(),
+                    bytes as usize + 8 <= capacity
+                );
+                assert_eq!(data, [0xa5; 32]);
+            }
+        }
     }
 }
