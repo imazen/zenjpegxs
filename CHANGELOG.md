@@ -31,6 +31,8 @@
 
 ### Changed
 
+- Inline coefficient-group serialization with local writer state; preserve guarded stores and record paired i270 counter evidence.
+
 - Add bulk raw-GCLI row kernels with guarded nibble fallbacks and exact cursor/buffer controls; document the limited performance evidence.
 
 - Accelerate uniform quantization/dequantization on AVX2 through archmage, preserving scalar-C rounding and malformed-input behavior; retain explicitly qualified frame measurements.

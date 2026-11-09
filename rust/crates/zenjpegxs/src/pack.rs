@@ -61,43 +61,48 @@ fn spread(value: u16) -> u64 {
     (value | (value << 3)) & 0x1111_1111_1111_1111
 }
 
+// This helper has no ISA requirements, so it can always inline inside the
+// selected leaf. An outlined closure here adds a call to every code group and
+// prevents the writer's local accumulator/cursor from staying in registers.
+#[inline(always)]
+fn put_group_planes(w: &mut RunWriter<'_, '_>, planes: u64, g: u8, gtli: u8, signs: SignHandling) {
+    let mut n = u32::from(g - gtli) * 4;
+    let mut bits = (planes >> (u32::from(gtli) * 4)) & ((1u64 << n) - 1);
+    if signs == SignHandling::Off {
+        bits |= (planes >> 60) << n;
+        n += 4;
+    }
+    if n > 32 {
+        n -= 32;
+        w.put(bits >> n, 32);
+        bits &= (1u64 << n) - 1;
+    }
+    w.put(bits, n);
+}
+
 #[attune(dispatch, +v4(cfg(avx512)), +v4x(cfg(avx512)))]
 fn pack_data(w: &mut RunWriter<'_, '_>, coeff: &[u16], gcli: &[u8], gtli: u8, signs: SignHandling) {
     let mut local = w.local();
-    {
-        let w = &mut local;
-
-        let mut put_group = |data: [u16; 4], g: u8| {
-            if g <= gtli {
-                return;
-            }
+    let (groups, tail) = coeff.as_chunks::<4>();
+    for (data, &g) in groups.iter().zip(gcli) {
+        if g > gtli {
             let planes = (attuned!(spread(data[0]), [_v3, _scalar]) << 3)
                 | (attuned!(spread(data[1]), [_v3, _scalar]) << 2)
                 | (attuned!(spread(data[2]), [_v3, _scalar]) << 1)
                 | attuned!(spread(data[3]), [_v3, _scalar]);
-            let mut n = u32::from(g - gtli) * 4;
-            // GCLI excludes the sign bit: n is at most 60 here.
-            let mut bits = (planes >> (u32::from(gtli) * 4)) & ((1u64 << n) - 1);
-            if signs == SignHandling::Off {
-                bits |= (planes >> 60) << n;
-                n += 4;
-            }
-            // RunWriter accepts at most 32 bits, including a possible full 64-bit group.
-            if n > 32 {
-                n -= 32;
-                w.put(bits >> n, 32);
-                bits &= (1u64 << n) - 1;
-            }
-            w.put(bits, n);
-        };
-        let (groups, tail) = coeff.as_chunks::<4>();
-        for (data, &g) in groups.iter().zip(gcli) {
-            put_group(*data, g);
+            put_group_planes(&mut local, planes, g, gtli, signs);
         }
-        if !tail.is_empty() {
-            let mut data = [0; 4];
-            data[..tail.len()].copy_from_slice(tail);
-            put_group(data, gcli[groups.len()]);
+    }
+    if !tail.is_empty() {
+        let mut data = [0; 4];
+        data[..tail.len()].copy_from_slice(tail);
+        let g = gcli[groups.len()];
+        if g > gtli {
+            let planes = (attuned!(spread(data[0]), [_v3, _scalar]) << 3)
+                | (attuned!(spread(data[1]), [_v3, _scalar]) << 2)
+                | (attuned!(spread(data[2]), [_v3, _scalar]) << 1)
+                | attuned!(spread(data[3]), [_v3, _scalar]);
+            put_group_planes(&mut local, planes, g, gtli, signs);
         }
     }
     let state = local.into_state();
