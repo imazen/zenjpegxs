@@ -17,6 +17,8 @@ def main():
     parser.add_argument('log', type=Path)
     parser.add_argument('output', type=Path)
     parser.add_argument('--diagnostic-build', type=Path)
+    parser.add_argument('--axis-control-log', type=Path)
+    parser.add_argument('--axis-control-binary', type=Path)
     args = parser.parse_args()
     assert not args.output.exists()
     meta = json.loads((args.run / 'progress.json').read_text())
@@ -35,6 +37,17 @@ def main():
         build = json.loads((args.diagnostic_build / 'progress.json').read_text())
         assert build['stage'] == 'complete' and build['binary_sha256'] == meta['binary_sha256']
         summary['private_diagnostic_build'] = build
+    assert (args.axis_control_log is None) == (args.axis_control_binary is None)
+    if args.axis_control_log:
+        lines = args.axis_control_log.read_text().splitlines()
+        witness = [json.loads(s) for s in lines if s.startswith('{')]
+        assert len(witness) == 1 and witness[0]['input'] == witness[0]['normative_inverse']
+        assert witness[0]['published_coefficients'] != witness[0]['normative_vertical_then_horizontal_coefficients']
+        resource = [s for s in lines if s.startswith('run-heavy: done')]
+        assert len(resource) == 1 and 'rc=0 ' in resource[0]
+        summary['axis_order_witness'] = dict(result=witness[0], resources=resource[0],
+            source_sha256=sha(Path(__file__).parent / 'interop-gate/src/bin/axis_order.rs'),
+            binary_sha256=sha(args.axis_control_binary), log_sha256=sha(args.axis_control_log))
     for producer in sorted({r['producer'] for r in rows}):
         selected = [r for r in rows if r['producer'] == producer]
         summary.setdefault('comparisons', {})[producer] = {
@@ -47,6 +60,8 @@ def main():
         changed_original_zen_pixels=sum(r['unrestricted_diagnostic']['zen_original_pixels']['status'] != 'exact' for r in diagnostic),
         disagreement_ids=[r['id'] for r in diagnostic if r['unrestricted_diagnostic']['zen_oxideav']['status'] != 'exact'])
     summary['encoder_rejections'] = [{k: r[k] for k in ['id', 'producer', 'encode_error']} for r in rows if 'encode_error' in r]
+    if 'declared_profiles' in meta:
+        summary['declared_profiles'] = meta['declared_profiles']
     cameras = meta.get('cameras', [])
     summary['cameras'] = dict(samples=len(cameras),
         ticoraw_frozen_cfa_hashes_passed=len(cameras),

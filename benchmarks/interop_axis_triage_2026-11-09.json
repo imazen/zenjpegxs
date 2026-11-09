@@ -1,0 +1,264 @@
+{
+  "label": "private-br4-nopred-axis-diagnostic",
+  "binary_sha256": "955149b7824523654aae263269b8410f8b12d44507547be8c14c6ff514c8fd39",
+  "versions": {
+    "oxideav-jpegxs": "0.0.9",
+    "ticoraw": "0.2.0"
+  },
+  "started_utc": "2026-11-09T04:51:41.308750+00:00",
+  "last_check_utc": "2026-11-09T04:51:49.939567+00:00",
+  "matrix": {
+    "cells": 349,
+    "encoded": 340,
+    "producer_counts": {
+      "zenjpegxs+SVT-byte-control": 133,
+      "oxideav-jpegxs": 213,
+      "zenjpegxs": 3
+    },
+    "zen_oxideav": {
+      "right_reject": 133,
+      "exact": 204,
+      "encode_rejection": 9,
+      "left_reject": 3
+    },
+    "cases_sha256": "a655ac89240bf90a29d43038a9cf9c9689544e4475ecfc06573f66ec6cef6890"
+  },
+  "source_files_sha256": {
+    "rust/crates/zenjpegxs/src/binary_search.rs": "6df68c136af7db69ff15e2ea827863feb3f2dd1ee5d6d04a7acfac4477efff80",
+    "rust/crates/zenjpegxs/src/decoder/framer.rs": "26628bcea88a2c9db8b28ebd49451726feea27198c3f8aa1e0670c2947710e15",
+    "rust/crates/zenjpegxs/src/decoder/packet.rs": "efbd7aa2ab9e669ef859bfd021a0eca430a310b38a25be0ea49b6d78987d96d5",
+    "rust/crates/zenjpegxs/src/decoder/reuse_tests.rs": "81b4a0fdfa0cc330cebcde26ff82646cbf57b6e1c8339b4662e2e7c9478449f0",
+    "rust/crates/zenjpegxs/src/decoder/stream_tests.rs": "6bb0ea9f2cbdb5aa09ee0d805c20488cd223bb7ca79a234878ca730867ee2ed3",
+    "rust/crates/zenjpegxs/src/decoder/test_access.rs": "19ecc45df5e4871d0790698d77bf73971fb12521c9e18e61fa4a61a0c8134f05",
+    "rust/crates/zenjpegxs/src/decoder.rs": "7f629506fce26431d68f0dacba3928dd27d816246808e5e90879a6ce8f749e4a",
+    "rust/crates/zenjpegxs/src/dwt.rs": "93795e29fd61c2afef5f8aaae5823dfecb4dcc60c5a94b44c933f55a5a9b8df2",
+    "rust/crates/zenjpegxs/src/encoder/packet.rs": "bb3dbf26444d23a7f4115f257086b2d6ae3820c47f93db584ba8c89c5d87d6b0",
+    "rust/crates/zenjpegxs/src/encoder/reuse_tests.rs": "64b3e93507f02522f2fd7ae35b3a1f30ddb2ef1e97a99ceef3a2e223606c88a7",
+    "rust/crates/zenjpegxs/src/encoder/stream_tests.rs": "00c3f9bad0a95c2ddc9a7998901e5eddf17e6935f5a6cc0298105d613a538117",
+    "rust/crates/zenjpegxs/src/encoder.rs": "c2d26ef678a701800f8dcd7506f7ac9b76575296ab4e210ae18b8b4c828f32df",
+    "rust/crates/zenjpegxs/src/error.rs": "467ba78e152bd33fd256155dd53a63740b2da51d1538677b5d6c49aa18f4ee27",
+    "rust/crates/zenjpegxs/src/execution.rs": "9498e53d226b391cd7b79c5a01c83d767009ff0ed668987293d1ab50bf140690",
+    "rust/crates/zenjpegxs/src/header.rs": "06ac651c57065e95783957f9bf4f5405a210fffc0b3c48e2e2429198e8ca9c5d",
+    "rust/crates/zenjpegxs/src/idwt.rs": "d4967e9c978cc1624145f2cbfd6285cf89d0697e61663a0d994b1cf5111a4c3f",
+    "rust/crates/zenjpegxs/src/kernels.rs": "5b0a237be10b8a0d49372ccd41381007cc29a0639679794f2c9ef79cf864e37c",
+    "rust/crates/zenjpegxs/src/lib.rs": "e2f01490bfca8493cada82b3df36eb95c906091a0df3b7f71a493084785fcdd6",
+    "rust/crates/zenjpegxs/src/mct.rs": "bd38dfa31ccb8101f32e3e1a668f977adbed111f704c49158e84f9308ffff0ed",
+    "rust/crates/zenjpegxs/src/nlt.rs": "34e75c61b55b04e16a18e553cb1ed3a7bd2502e024d7a348de4c03c7d06ea8db",
+    "rust/crates/zenjpegxs/src/oracle_config.rs": "440aa86c3d9cad7a7711ada0bc818218f12377608b4fdacff3d75753166cbc18",
+    "rust/crates/zenjpegxs/src/pack.rs": "d8fe66e611cf4d67d80e0c0efa4eeabb3cd97bfa316db4638cc6d6f56208cb20",
+    "rust/crates/zenjpegxs/src/pi.rs": "7fbde36f395db46cf9b2833e53f89bce30a9e6ce2b25ce5a5a17767cf6895742",
+    "rust/crates/zenjpegxs/src/pi_enc.rs": "c1e63a71de479582037940cae0ec311d4657de09a62aacce54cc7835e9ac294d",
+    "rust/crates/zenjpegxs/src/profile.rs": "a00c72c28484bee7a2af12c260ae012563e7e0036e8a2638efab23b9b0d8153b",
+    "rust/crates/zenjpegxs/src/quant.rs": "17e8c0f4d270df3bf9b2b77f95e365d83fd4c999ea5af343366820cf55990eeb",
+    "rust/crates/zenjpegxs/src/rc.rs": "5a3ca584ca875b5fde7f5ad831980ef9ff02655dc66985547b9f60c32548e9fa",
+    "rust/crates/zenjpegxs/src/reader.rs": "92f7f947df74100fbe9707f8ea830ce2f5317ae5e9ae0ebabac8caac71824be2",
+    "rust/crates/zenjpegxs/src/test_input.rs": "cdfd8c30d128422292ac8259d2a2f43bf7aab18d1dcd70ecc5e72b99e4f51123",
+    "rust/crates/zenjpegxs/src/types.rs": "fb2a4b22102fb27c2fdd3dd2a6bb6eb0c764ff691a985fb91521d48aead38256",
+    "rust/crates/zenjpegxs/src/unpack.rs": "5e5aeadd945ac189d54a7db30f8bd4486ab5e5a7cd09bc2a6327b8578ee082c1",
+    "rust/crates/zenjpegxs/src/weight_tables.rs": "12ac534604d4d6c72af7d1693d652ead61180486124d97ac1a80aaea905dc3a1",
+    "rust/crates/zenjpegxs/src/weights.rs": "529f357863e55386b52d379404a048ba4a647e7538423087c8306f84665e67d8",
+    "rust/crates/zenjpegxs/src/writer.rs": "7d1a32e9604830570d356a2ec8c58d2bde68291b3a57ca811e5ebe27cbccb3a5",
+    "tools/fetch-interop-camera.py": "5a1206483ddcae8b84cb4dad7643c427dc6d0c9a14159a47e42d510e4eeba94b",
+    "tools/interop-gate/Cargo.lock": "4ffa6ce456cef68119628822308207f3b72221882e0d8d102ecc86a01e0cf651",
+    "tools/interop-gate/Cargo.toml": "468ce7aad00193957c6fa2abf70f1dbdb8effa66fd00500dc02cdaaf3e7a0b39",
+    "tools/interop-gate/src/main.rs": "a0d91f6c1c80e7ab6fdfdef0c60cd9d5567f2f6c8db6e0ea3b229f53d9357a15",
+    "tools/run-interop.py": "310418c7df61746b7f7c0b51dfb43ba26161bb2c24aa37b5e999d734870e53c5"
+  },
+  "scope": "Independent-codec compatibility assessment, not a conformance or performance claim.",
+  "host_cpu": "AMD Ryzen 9 5900XT",
+  "resources": "run-heavy: done rc=0 14s | peak-RSS 0.29GiB | min-avail 48675MiB | peak-load 0.70",
+  "full_progress_sha256": "0e4e89a98ca520cb0a07afc0e00f86db80db2df540937e57ba8d65cb3dd75ef1",
+  "source_snapshot_sha256": "481eba0d1d5fc1a97ae849b89e9f6a06197d568499182334cab611cc2ffce8b7",
+  "raw_log_sha256": "8899b562ef4355c22687e92f3bba99cdd8a92874950a1d5f96ffc100f5f77eef",
+  "artifact_root": "/mnt/v/output/zenjpegxs/streaming-20261108/interop-axis-assessment-01",
+  "private_diagnostic_build": {
+    "stage": "complete",
+    "started_utc": "2026-11-09T04:51:35.786232+00:00",
+    "label": "private Br=4 diagnostic, not published oxideav-jpegxs interoperability",
+    "source_encoder_sha256": "848d6eb3e8eec9737cd3bc0bc3d0cf8a997789e5c7582c8237c74aa6f237a2fd",
+    "published_binary_sha256": "342772509ae9fc027370ce995105ad77c5d69ae164ec6389fafe89c857244380",
+    "additional_diagnostic_change": "Exclude vertical-prediction candidates; raw/no-prediction/significance remain available.",
+    "patched_encoder_sha256": "77ff8fe84c867c14c0a2948ddd8317d25a03be54321c1eaee12b8a16735a83e7",
+    "patch": {
+      "before": "        ss: 8,\n        br: 8,\n        nlx,",
+      "after": "        ss: 8,\n        br: 4,\n        nlx,"
+    },
+    "axis_order_diagnostic": {
+      "original_sha256": "e9097f50e5ae3133c814427f1809dd0f2a8c07ebc87d615e2762d3eef0e1dcc8",
+      "patched_sha256": "4a6635abe0f5a9fe7b8354bf91e12a2b2ff954f1446c36511c3680344aa5524e",
+      "wrappers": "\nfn triage_transpose(input: &[i32], w: usize, h: usize) -> Vec<i32> {\n    let mut result = vec![0; input.len()];\n    for y in 0..h { for x in 0..w { result[x*h+y] = input[y*w+x]; } }\n    result\n}\npub fn inverse_2d(w:usize,h:usize,ll:&[i32],hl:&[i32],lh:&[i32],hh:&[i32],out:&mut[i32])->Result<()> {\n    let (lw,hw,lhh,hhh)=(w.div_ceil(2),w/2,h.div_ceil(2),h/2);\n    let mut transposed=vec![0;out.len()];\n    triage_original_inverse_2d(h,w,&triage_transpose(ll,lw,lhh),&triage_transpose(lh,lw,hhh),\n        &triage_transpose(hl,hw,lhh),&triage_transpose(hh,hw,hhh),&mut transposed)?;\n    out.copy_from_slice(&triage_transpose(&transposed,h,w)); Ok(())\n}\npub fn forward_2d(w:usize,h:usize,input:&[i32],ll:&mut[i32],hl:&mut[i32],lh:&mut[i32],hh:&mut[i32])->Result<()> {\n    let (lw,hw,lhh,hhh)=(w.div_ceil(2),w/2,h.div_ceil(2),h/2);\n    let (mut a,mut b,mut c,mut d)=(vec![0;ll.len()],vec![0;lh.len()],vec![0;hl.len()],vec![0;hh.len()]);\n    triage_original_forward_2d(h,w,&triage_transpose(input,w,h),&mut a,&mut b,&mut c,&mut d)?;\n    ll.copy_from_slice(&triage_transpose(&a,lhh,lw)); hl.copy_from_slice(&triage_transpose(&c,lhh,hw));\n    lh.copy_from_slice(&triage_transpose(&b,hhh,lw)); hh.copy_from_slice(&triage_transpose(&d,hhh,hw)); Ok(())\n}\n"
+    },
+    "command": [
+      "cargo",
+      "build",
+      "--release",
+      "--manifest-path",
+      "/mnt/v/output/zenjpegxs/streaming-20261108/interop-axis-build-01/harness/Cargo.toml",
+      "--target-dir",
+      "rust/target"
+    ],
+    "binary_sha256": "955149b7824523654aae263269b8410f8b12d44507547be8c14c6ff514c8fd39",
+    "manifest_sha256": "4936687342d6e915cfe6092006a6975bfdb31fdf1eccbb149d8813fb8d6565b5",
+    "lock_sha256": "611d310fdabaa11062389bf480f9276fed9aace71d7830e80ca3ff066c01f283"
+  },
+  "axis_order_witness": {
+    "result": {
+      "input": [
+        0,
+        0,
+        1,
+        0
+      ],
+      "normative_inverse": [
+        0,
+        0,
+        1,
+        0
+      ],
+      "normative_vertical_then_horizontal_coefficients": [
+        1,
+        -1,
+        1,
+        -1
+      ],
+      "published_coefficients": [
+        1,
+        0,
+        1,
+        -1
+      ],
+      "published_inverse_of_normative_coefficients": [
+        0,
+        -1,
+        2,
+        0
+      ],
+      "published_self_roundtrip": [
+        0,
+        0,
+        1,
+        0
+      ],
+      "scope": "published oxideav-jpegxs 0.0.9 integer 2D lifting order witness; not a performance test"
+    },
+    "resources": "run-heavy: done rc=0 7s | peak-RSS 0.14GiB | min-avail 48649MiB | peak-load 0.47",
+    "source_sha256": "5206404ffdc1905bf8b8ccb11d738e35de775d42a14fdf4cfd43861ae35ce029",
+    "binary_sha256": "c31f4cbdcc2e8a88d405f80d9e2bdee99d3bf1ceb93764202763d321dcc13def",
+    "log_sha256": "075340dab9198c627fa111720a15eea1313e43f43e40b39f4a264318f70f6465"
+  },
+  "comparisons": {
+    "oxideav-jpegxs": {
+      "zen_svt": {
+        "exact": 204,
+        "encode_rejection": 6,
+        "both_reject": 3
+      },
+      "zen_oxideav": {
+        "exact": 204,
+        "encode_rejection": 6,
+        "left_reject": 3
+      },
+      "svt_oxideav": {
+        "exact": 204,
+        "encode_rejection": 6,
+        "left_reject": 3
+      },
+      "zen_threads": {
+        "exact": 204,
+        "encode_rejection": 6,
+        "both_reject": 3
+      }
+    },
+    "zenjpegxs": {
+      "zen_svt": {
+        "encode_rejection": 3
+      },
+      "zen_oxideav": {
+        "encode_rejection": 3
+      },
+      "svt_oxideav": {
+        "encode_rejection": 3
+      },
+      "zen_threads": {
+        "encode_rejection": 3
+      }
+    },
+    "zenjpegxs+SVT-byte-control": {
+      "zen_svt": {
+        "exact": 133
+      },
+      "zen_oxideav": {
+        "right_reject": 133
+      },
+      "svt_oxideav": {
+        "right_reject": 133
+      },
+      "zen_threads": {
+        "exact": 133
+      }
+    }
+  },
+  "declaration_only_diagnostic": {
+    "change": "Clear Ppih/Plev in separate copies; payload unchanged. Never counted as original-stream interoperability.",
+    "outcomes": {
+      "exact": 133
+    },
+    "changed_original_zen_pixels": 0,
+    "disagreement_ids": []
+  },
+  "encoder_rejections": [
+    {
+      "id": "zen-rgb-rct-d14-v0-lossless",
+      "producer": "zenjpegxs",
+      "encode_error": "bad parameter"
+    },
+    {
+      "id": "zen-rgb-rct-d14-v1-lossless",
+      "producer": "zenjpegxs",
+      "encode_error": "bad parameter"
+    },
+    {
+      "id": "oxide-rgb-rct-d14-v1-lossless",
+      "producer": "oxideav-jpegxs",
+      "encode_error": "Ok(Err(InvalidData(\"jpegxs encoder: code group 15 bitplane count 16 exceeds Br = 4 (cap 15). Use a higher Br or quantize the input.\")))"
+    },
+    {
+      "id": "oxide-rgb-rct-d14-v1-lossy",
+      "producer": "oxideav-jpegxs",
+      "encode_error": "Ok(Err(InvalidData(\"jpegxs encoder: code group 15 bitplane count 16 exceeds Br = 4 (cap 15). Use a higher Br or quantize the input.\")))"
+    },
+    {
+      "id": "zen-rgb-rct-d14-v2-lossless",
+      "producer": "zenjpegxs",
+      "encode_error": "bad parameter"
+    },
+    {
+      "id": "oxide-rgb-rct-d14-v2-lossless",
+      "producer": "oxideav-jpegxs",
+      "encode_error": "Ok(Err(InvalidData(\"jpegxs encoder: code group 15 bitplane count 16 exceeds Br = 4 (cap 15). Use a higher Br or quantize the input.\")))"
+    },
+    {
+      "id": "oxide-rgb-rct-d14-v2-lossy",
+      "producer": "oxideav-jpegxs",
+      "encode_error": "Ok(Err(InvalidData(\"jpegxs encoder: code group 15 bitplane count 16 exceeds Br = 4 (cap 15). Use a higher Br or quantize the input.\")))"
+    },
+    {
+      "id": "oxide-scope-gray16",
+      "producer": "oxideav-jpegxs",
+      "encode_error": "Ok(Err(InvalidData(\"jpegxs encoder: code group 1 bitplane count 16 exceeds Br = 4 (cap 15). Use a higher Br or quantize the input.\")))"
+    },
+    {
+      "id": "oxide-scope-four16",
+      "producer": "oxideav-jpegxs",
+      "encode_error": "Ok(Err(InvalidData(\"jpegxs encoder: code group 0 bitplane count 16 exceeds Br = 4 (cap 15). Use a higher Br or quantize the input.\")))"
+    }
+  ],
+  "cameras": {
+    "samples": 0,
+    "ticoraw_frozen_cfa_hashes_passed": 0,
+    "zen": {},
+    "svt": {},
+    "oxideav": {},
+    "controls": []
+  }
+}
