@@ -289,6 +289,31 @@ profile-build features="" debug="line-tables-only" log="$HOME/tmp/zenjpegxs-prof
     cd rust && TMPDIR="$HOME/tmp" CARGO_PROFILE_RELEASE_DEBUG='{{debug}}' ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo build --release -p zenjpegxs-cref --example performance --features '{{features}}' 2>&1 | tee {{log}}
 
 # Use a fresh tag: profiler recordings and parity fixtures are never overwritten.
+interop-build log target="rust/target":
+    test ! -e '{{log}}'
+    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- bash -ec 'cargo fmt --manifest-path tools/interop-gate/Cargo.toml --check; cargo clippy --locked --manifest-path tools/interop-gate/Cargo.toml --target-dir "$1" -- -D warnings; cargo build --locked --release --manifest-path tools/interop-gate/Cargo.toml --target-dir "$1"' -- '{{target}}' 2>&1 | tee '{{log}}'
+
+interop-camera-fetch output ids="all":
+    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/fetch-interop-camera.py '{{output}}' --ids '{{ids}}' 2>&1 | tee '{{output}}.log'
+
+interop binary output cameras="" label="published-crates":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    xs_interop_args=()
+    if test -n '{{cameras}}'; then xs_interop_args+=(--cameras '{{cameras}}'); fi
+    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/run-interop.py '{{binary}}' '{{output}}' --label '{{label}}' "${xs_interop_args[@]}" 2>&1 | tee '{{output}}.log'
+
+interop-diagnostic-build source output published target="rust/target" no_prediction="":
+    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/build-interop-diagnostic.py '{{source}}' '{{output}}' --target '{{target}}' --published-binary '{{published}}' {{no_prediction}} 2>&1 | tee '{{output}}.log'
+
+interop-summary run log output diagnostic_build="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    xs_summary_args=()
+    if test -n '{{diagnostic_build}}'; then xs_summary_args+=(--diagnostic-build '{{diagnostic_build}}'); fi
+    python3 tools/summarize-interop.py '{{run}}' '{{log}}' '{{output}}' "${xs_summary_args[@]}"
+
+# Use a fresh tag: profiler recordings and parity fixtures are never overwritten.
 profile tool binary baseline output arm="rust-encode" frames="300" tag="profile" coz="":
     TMPDIR="$HOME/tmp" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/profile-performance.py '{{binary}}' '{{baseline}}' '{{output}}' --tool '{{tool}}' --arm '{{arm}}' --frames '{{frames}}' --tag '{{tag}}' --coz '{{coz}}'
 
