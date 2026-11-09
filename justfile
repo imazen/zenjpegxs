@@ -17,6 +17,19 @@ clippy:
 streaming-latency-build:
     cd rust && TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo build --release -p zenjpegxs-cref --example streaming_latency
 
+streaming-video output frames="60":
+    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/fetch-streaming-video.py '{{output}}' --frames '{{frames}}'
+
+sequence-latency-build:
+    cd rust && TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo build --release -p zenjpegxs-cref --example sequence_latency
+
+sequence-latency binary input frames bpp threads cpus rounds stage output period="0":
+    test ! -e '{{output}}'
+    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- '{{binary}}' '{{input}}' '{{frames}}' '{{bpp}}' '{{threads}}' '{{cpus}}' '{{rounds}}' '{{stage}}' '{{period}}' > '{{output}}' 2>&1
+
+sequence-cohort binary input output cpus="2,3,4,5":
+    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- python3 tools/run-sequence-cohort.py '{{binary}}' '{{input}}' '{{output}}' --cpus '{{cpus}}'
+
 streaming-test:
     cd rust && TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" ~/work/claudehints/scripts/run-heavy --mem 12G --jobs 4 -- cargo test -p zenjpegxs --all-targets
 
