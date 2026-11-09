@@ -36,7 +36,7 @@ Receipts: [selected data-only counters](branchless_data_counters_i270_2026-11-09
 [unselected unary/wide variant](branchless_wide_unary_counters_i270_2026-11-09.json),
 [unselected wide-data variant](branchless_wide_data_counters_i270_2026-11-09.json).
 They preserve raw counters, binary/stream hashes, commands and artifact paths.
-Baseline is `55c6e72c728a`. The [final frame receipt](branchless_frames_i270_2026-11-09.json) records all 16 launches passing exact C encoder-byte/decoder-pixel controls at one/four workers on photo/screen inputs. None of the 16 frame-stage pairs qualifies under the unchanged quiet-load gate; no wall-clock speedup is claimed. The final upstream selection executes 32/32 Rust-bound cases with zero failures or skips and per-case Rust-call evidence.
+Baseline is `55c6e72c728a`. The [final frame receipt](branchless_frames_i270_2026-11-09.json) records all 16 launches passing exact C encoder-byte/decoder-pixel controls at one/four workers on photo/screen inputs. Two of the 16 frame-stage pairs qualify under the unchanged quiet-load gate: photo/four-worker encode averages 2.634→2.641 ms and decode 1.919→1.987 ms. The reversed-order repeat does not qualify. These results do not establish a wall-clock improvement. The final upstream selection executes 32/32 Rust-bound cases with zero failures or skips and per-case Rust-call evidence.
 
 ```text
 Selected data-only counters: rc=0 6s | peak-RSS 0.03GiB | min-avail 24933MiB | peak-load 2.63
