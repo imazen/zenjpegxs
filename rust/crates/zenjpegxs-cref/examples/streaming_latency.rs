@@ -50,14 +50,15 @@ fn main() {
     let args: Vec<_> = std::env::args().collect();
     assert!(
         [8, 9, 10].contains(&args.len()),
-        "input.rgb width height bpp threads cpus rounds [separate|shared|shared-calls] [all|pipeline|pipeline-c|pipeline-rust]"
+        "input.rgb width height bpp threads cpus rounds [separate|shared|shared-calls|shared-yield] [all|pipeline|pipeline-c|pipeline-rust]"
     );
     let shared = args.get(8).is_some_and(|s| s != "separate");
     let calls = args.get(8).is_some_and(|s| s == "shared-calls");
+    let cooperative = args.get(8).is_some_and(|s| s == "shared-yield");
     let stage = args.get(9).map_or("all", String::as_str);
     assert!(["all", "pipeline", "pipeline-c", "pipeline-rust"].contains(&stage));
     if let Some(mode) = args.get(8) {
-        assert!(["shared", "shared-calls", "separate"].contains(&mode.as_str()));
+        assert!(["shared", "shared-calls", "shared-yield", "separate"].contains(&mode.as_str()));
     }
     let width: u32 = args[2].parse().unwrap();
     let height: u32 = args[3].parse().unwrap();
@@ -69,6 +70,10 @@ fn main() {
     );
     let rounds: usize = args[7].parse().unwrap();
     assert!(rounds > 0);
+    assert!(
+        !shared || calls || threads > 1,
+        "endpoint-scoped shared pools need at least two workers"
+    );
     let cpus: Vec<usize> = args[6].split(',').map(|s| s.parse().unwrap()).collect();
     let _affinity = zenbench::platform::pin_current_thread(&cpus).unwrap();
     let raw = std::fs::read(&args[1]).unwrap();
@@ -198,7 +203,18 @@ fn main() {
         decoder_latency(&stream, &ranges, width, height, threads, rounds);
     }
     pipeline_latency(
-        &input, &stream, &ranges, width, height, bpp, threads, rounds, shared, calls, stage,
+        &input,
+        &stream,
+        &ranges,
+        width,
+        height,
+        bpp,
+        threads,
+        rounds,
+        shared,
+        calls,
+        cooperative,
+        stage,
     );
 }
 
@@ -359,6 +375,7 @@ fn pipeline_latency(
     rounds: usize,
     shared: bool,
     calls: bool,
+    cooperative: bool,
     stage: &str,
 ) {
     // Complete all scalar C verification before constructing all-CPU sessions.
@@ -418,6 +435,7 @@ fn pipeline_latency(
         let (recycle, mut recycled) =
             std::sync::mpsc::sync_channel::<Vec<u8>>(threads as usize + 1);
         let (done, mut completed) = std::sync::mpsc::sync_channel(1);
+        let (started, startup) = std::sync::mpsc::sync_channel(1);
         let max_packet = ranges.iter().map(|r| r.len()).max().unwrap();
         let rpixels = cpixels.clone();
         let rust_golden = &golden;
@@ -432,6 +450,7 @@ fn pipeline_latency(
                     },
                 )
                 .unwrap();
+                started.send(()).unwrap();
                 let mut pixels = rpixels;
                 let mut batch: Vec<Vec<u8>> = Vec::with_capacity(threads as usize);
                 while let Ok((bytes, frame_start)) = receive.recv() {
@@ -448,7 +467,7 @@ fn pipeline_latency(
                         };
                         batch.clear();
                         for _ in 0..n {
-                            let (bytes, frame_start) = receive.recv().unwrap();
+                            let (bytes, frame_start) = queue_recv(&receive, cooperative).unwrap();
                             assert!(frame_start.is_none());
                             batch.push(bytes);
                         }
@@ -499,6 +518,7 @@ fn pipeline_latency(
                 consume()
             }
         });
+        startup.recv().unwrap();
         let mut encoder = Encoder::new(cfg).unwrap();
         let mut buffers: Vec<Vec<u8>> = (0..threads + 1)
             .map(|_| Vec::with_capacity(max_packet))
@@ -580,9 +600,10 @@ fn pipeline_latency(
                     assert!(cpixels == golden);
                     if round >= 2 {
                         println!(
-                            "{{\"stage\":\"pipeline\",\"rust_shared_pool\":{},\"rust_pool_calls\":{},\"round\":{},\"arm\":\"C\",\"threads\":{},\"width\":{},\"height\":{},\"bpp\":{},\"first_slice_ns\":{},\"first_rows_ns\":null,\"final_rows_ns\":{}}}",
+                            "{{\"stage\":\"pipeline\",\"rust_shared_pool\":{},\"rust_pool_calls\":{},\"rust_pool_yield\":{},\"round\":{},\"arm\":\"C\",\"threads\":{},\"width\":{},\"height\":{},\"bpp\":{},\"first_slice_ns\":{},\"first_rows_ns\":null,\"final_rows_ns\":{}}}",
                             shared,
                             calls,
+                            cooperative,
                             round - 2,
                             threads,
                             width,
@@ -620,20 +641,23 @@ fn pipeline_latency(
                             packet == &stream[ranges[count].clone()],
                             "Rust pipeline packet differs from frozen bytes"
                         );
-                        let mut bytes = buffers.pop().unwrap_or_else(|| recycled.recv().unwrap());
+                        let mut bytes = buffers
+                            .pop()
+                            .unwrap_or_else(|| queue_recv(recycled, cooperative).unwrap());
                         bytes.clear();
                         bytes.extend_from_slice(packet);
                         send.send((bytes, if count == 0 { Some(start) } else { None }))
                             .unwrap();
                         count += 1;
                     }
-                    let (first, elapsed) = completed.recv().unwrap();
+                    let (first, elapsed) = queue_recv(completed, cooperative).unwrap();
                     assert_eq!(count, ranges.len());
                     if round >= 2 {
                         println!(
-                            "{{\"stage\":\"pipeline\",\"rust_shared_pool\":{},\"rust_pool_calls\":{},\"round\":{},\"arm\":\"Rust\",\"threads\":{},\"width\":{},\"height\":{},\"bpp\":{},\"first_slice_ns\":{},\"first_rows_ns\":{},\"final_rows_ns\":{}}}",
+                            "{{\"stage\":\"pipeline\",\"rust_shared_pool\":{},\"rust_pool_calls\":{},\"rust_pool_yield\":{},\"round\":{},\"arm\":\"Rust\",\"threads\":{},\"width\":{},\"height\":{},\"bpp\":{},\"first_slice_ns\":{},\"first_rows_ns\":{},\"final_rows_ns\":{}}}",
                             shared,
                             calls,
+                            cooperative,
                             round - 2,
                             threads,
                             width,
@@ -667,5 +691,27 @@ fn pooled_next<'s>(
         pool.install(move || session.next_packet())
     } else {
         session.next_packet()
+    }
+}
+
+fn queue_recv<T>(
+    receiver: &std::sync::mpsc::Receiver<T>,
+    cooperative: bool,
+) -> Result<T, std::sync::mpsc::RecvError> {
+    if !cooperative {
+        return receiver.recv();
+    }
+    loop {
+        match receiver.try_recv() {
+            Ok(value) => return Ok(value),
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                return Err(std::sync::mpsc::RecvError);
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => {
+                if !matches!(rayon_core::yield_now(), Some(rayon_core::Yield::Executed)) {
+                    std::thread::yield_now();
+                }
+            }
+        }
     }
 }

@@ -88,3 +88,14 @@ Clippy also passes. Resource receipts on Ryzen 9 5900XT:
 run-heavy: done rc=0 14s | peak-RSS 0.31GiB | min-avail 48366MiB | peak-load 1.91
 run-heavy: done rc=0 1s | peak-RSS 0.14GiB | min-avail 49010MiB | peak-load 1.06
 ```
+
+The streaming latency example retains separate runtime controls: session pools,
+endpoint-scoped shared pools, per-call shared entry and cooperative queue waits.
+The cooperative control uses a dedicated pool and a startup handshake before
+allowing workers to run queued codec jobs while waiting inside a frame. Header
+waits remain blocking to keep endpoint jobs from nesting. This is a bounded
+application scheduling experiment, not a general asynchronous executor.
+One-worker endpoint-scoped shared mode is refused because both endpoints could
+occupy its only worker; the ordinary one-worker codec paths remain available.
+All controls retain independent C packet/pixel assertions. Placement alone has
+not closed the measured combined pipeline gap.
