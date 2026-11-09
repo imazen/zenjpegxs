@@ -25,4 +25,11 @@ profile-audit streams receipt:
 reference-decode source build driver:
     cmake -S '{{source}}' -B '{{build}}' -G Ninja -DCMAKE_BUILD_TYPE=Release
     cmake --build '{{build}}' -j4
-    cc -O2 -I '{{source}}/libjxs/public' reference-decode.c '{{build}}/libjxs/libjxs.a' -lm -o '{{driver}}'
+    cc -O2 -I '{{source}}/libjxs/public' reference-decode.c '{{build}}/bin/libjxs.a' -lm -o '{{driver}}'
+
+reference-samples decoder streams output:
+    python3 check-reference-decode.py '{{decoder}}' '{{streams}}' '{{output}}'
+
+br-domain source log:
+    cd '{{source}}' && cargo test --no-default-features --lib 16bit > '{{log}}' 2>&1
+    cd '{{source}}' && cargo test --no-default-features --test br_domain -- --nocapture >> '{{log}}' 2>&1
