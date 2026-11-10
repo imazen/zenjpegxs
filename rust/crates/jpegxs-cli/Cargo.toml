@@ -1,0 +1,18 @@
+[package]
+name = "jpegxs-cli"
+version = "0.0.1"
+description = "Safe Rust JPEG XS raw-frame command line encoder and decoder"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[features]
+avx512 = ["jpegxs/avx512", "archmage/avx512"]
+
+[dependencies]
+jpegxs = { path = "../zenjpegxs" }
+# Ceilings are set once in a standalone process, before any workers start.
+archmage = { version = "=0.9.31", default-features = false, features = ["std", "testable_dispatch"] }
+same-file = "1.0.6"

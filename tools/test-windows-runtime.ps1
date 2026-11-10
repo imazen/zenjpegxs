@@ -1,7 +1,9 @@
 # Run native Windows fixtures under an inherited CPU/commit limit.
 param(
     [Parameter(Mandatory=$true)][string]$Fixtures,
-    [int]$MemoryGiB = 4
+    [int]$MemoryGiB = 4,
+    [switch]$Cli,
+    [string]$CliOutput
 )
 $ErrorActionPreference = 'Stop'
 if ($MemoryGiB -lt 1) { throw 'MemoryGiB must be positive' }
@@ -67,12 +69,24 @@ $process.ProcessorAffinity = [IntPtr]15
 Set-Location (Join-Path $PSScriptRoot '..')
 Write-Output ('Native Windows: ' + (& rustc +stable -V))
 try {
+    if ($Cli) {
+        if (!$CliOutput) { throw '-Cli requires a fresh -CliOutput directory' }
+        & cargo +stable clippy --locked --manifest-path rust/Cargo.toml -p jpegxs-cli --all-targets -- -D warnings
+        if ($LASTEXITCODE -ne 0) { throw 'CLI Clippy failed' }
+        & cargo +stable test --locked --manifest-path rust/Cargo.toml -p jpegxs-cli --all-targets
+        if ($LASTEXITCODE -ne 0) { throw 'CLI tests failed' }
+        & cargo +stable build --locked --manifest-path rust/Cargo.toml -p jpegxs-cli
+        if ($LASTEXITCODE -ne 0) { throw 'CLI build failed' }
+        & python tools/test-cli.py rust/target/debug/jpegxs-enc.exe rust/target/debug/jpegxs-dec.exe $Fixtures $CliOutput
+        if ($LASTEXITCODE -ne 0) { throw 'Native CLI C-fixture replay failed' }
+    } else {
     foreach ($workers in @(1, 4)) {
         & cargo +stable run --locked --manifest-path tools/wasm-gate/Cargo.toml -- $Fixtures $workers
         if ($LASTEXITCODE -ne 0) { throw "Runtime fixtures failed, workers=$workers, exit=$LASTEXITCODE" }
     }
     & cargo +stable check --locked --manifest-path rust/Cargo.toml -p jpegxs --lib --no-default-features
     if ($LASTEXITCODE -ne 0) { throw 'no_std library check failed' }
+    }
 } finally {
     Write-Output ('Windows job: commit-cap=' + $MemoryGiB + 'GiB; peak-job-commit-bytes=' + [RuntimeJob]::PeakCommit())
 }

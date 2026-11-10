@@ -527,3 +527,14 @@ native-platform fixtures log:
 msrv-check log:
     test ! -e '{{log}}'
     TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 6G --jobs 4 -- sh -ec 'cargo +1.89 check --locked --manifest-path rust/Cargo.toml -p jpegxs --lib; cargo +1.89 check --locked --manifest-path rust/Cargo.toml -p jpegxs --lib --no-default-features; cargo clippy --locked --manifest-path tools/wasm-gate/Cargo.toml -- -D warnings' > '{{log}}' 2>&1
+
+cli-check log:
+    test ! -e '{{log}}'
+    TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 6G --jobs 4 -- sh -ec 'cargo fmt --manifest-path rust/Cargo.toml -p jpegxs-cli --check; cargo clippy --locked --manifest-path rust/Cargo.toml -p jpegxs-cli --all-targets -- -D warnings; cargo test --locked --manifest-path rust/Cargo.toml -p jpegxs-cli --all-targets; cargo build --locked --manifest-path rust/Cargo.toml -p jpegxs-cli' > '{{log}}' 2>&1
+
+cli-c-apps source build log:
+    test ! -e '{{build}}'
+    TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 6G --jobs 4 -- sh -ec 'cmake -S "$1" -B "$2" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_APPS=ON -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DNATIVE=OFF -DJPEGXS_LTO=OFF -DCMAKE_C_FLAGS=-fwrapv; cmake --build "$2" --parallel 4 --target SvtJpegxsEncApp SvtJpegxsDecApp' cli-c-apps '{{source}}' '{{build}}' > '{{log}}' 2>&1
+
+cli-parity encoder decoder fixtures output c_encoder c_decoder reference:
+    TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 6G --jobs 4 -- python3 tools/test-cli.py '{{encoder}}' '{{decoder}}' '{{fixtures}}' '{{output}}' --c-encoder '{{c_encoder}}' --c-decoder '{{c_decoder}}' --reference '{{reference}}'

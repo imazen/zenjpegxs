@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/zenjpegxs", "crates/zenjpegxs-cref", "crates/zenjpegxs-test-ffi"]
+members = ["crates/zenjpegxs", "crates/zenjpegxs-cref", "crates/zenjpegxs-test-ffi", "crates/jpegxs-cli"]
 default-members = ["crates/zenjpegxs", "crates/zenjpegxs-cref"]
 
 [workspace.package]
