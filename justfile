@@ -514,3 +514,7 @@ polish-check log:
 
 polish-finish log:
     TMPDIR="$HOME/tmp" CARGO_INCREMENTAL=0 flock "$HOME/tmp/zenjpegxs-heavy.lock" '{{heavy_runner}}' --mem 8G --jobs 4 -- taskset -c 0-3 bash -ec 'cargo clippy --manifest-path rust/Cargo.toml -p jpegxs --example encode_rgb -- -D warnings; cargo run --manifest-path rust/Cargo.toml -p jpegxs --example encode_rgb; for target in aarch64-unknown-linux-gnu i686-unknown-linux-gnu wasm32-unknown-unknown; do cargo check --manifest-path rust/Cargo.toml -p jpegxs --lib --no-default-features --target "$target"; done; cargo check --manifest-path rust/Cargo.toml -p jpegxs --lib --no-default-features --features avx512; cargo check --manifest-path tools/media-gate/Cargo.toml --locked; cargo check --manifest-path tools/interop-gate/Cargo.toml --locked; cargo check --manifest-path tools/wasm-gate/Cargo.toml --locked' > '{{log}}' 2>&1
+
+# Keep custom identifier patterns and all scan output outside the checkout.
+history-audit output gitleaks git_sizer patterns:
+    TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" '{{heavy_runner}}' --mem 4G --jobs 2 -- python3 tools/audit-git-history.py '{{output}}' --gitleaks '{{gitleaks}}' --git-sizer '{{git_sizer}}' --patterns '{{patterns}}'
