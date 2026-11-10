@@ -39,12 +39,17 @@ mod writer;
 mod decoder;
 mod encode;
 mod encoder;
+mod encoding_options;
 mod header;
 mod image;
 
 pub use decoder::{DecodedInfo, Decoder, DecoderConfig, PacketDecoder, PacketFramer, PacketKind};
 pub use encode::{EncodeJob, Encoder, EncoderConfig};
 pub use encoder::{EncodedFrame, EncoderSession, EncoderSessionConfig, PacketEncoder};
+pub use encoding_options::{
+    BitsPerPixel, ColorTransform, FrameRate, Level, LevelSelection, OutputBudget, Profile,
+    ProfileSelection,
+};
 pub use error::Error;
 pub use header::{FrameInfo, probe_frame};
 pub use image::ImageRef;
@@ -60,3 +65,12 @@ mod test_input;
 
 #[cfg(test)]
 mod encode_tests;
+
+/// Explicit borrowed/native execution routes, without generic media ownership.
+/// The crate-root exports remain available during the unpublished API review.
+pub mod native {
+    pub use crate::{
+        EncodedFrame, Encoder, EncoderSession, EncoderSessionConfig, ImageRef, PacketEncoder,
+        PlanesRef,
+    };
+}

@@ -249,28 +249,9 @@ fn reused_output_allocation_control() {
         ..Default::default()
     };
     let mut encoder = EncoderSession::new(cfg.clone()).unwrap();
-    let mut options = crate::EncoderConfig::new();
-    options.bpp_numerator = cfg.bpp_numerator;
-    options.bpp_denominator = cfg.bpp_denominator;
-    options.decom_h = cfg.decom_h;
-    options.decom_v = cfg.decom_v;
-    options.slice_height = cfg.slice_height;
-    options.quantization = cfg.quantization;
-    options.rate_control = cfg.rate_control;
-    options.signs = cfg.signs;
-    options.significance = cfg.significance;
-    options.vertical_prediction = cfg.vertical_prediction;
-    options.raw_mode_disabled = cfg.raw_mode_disabled;
-    options.cap_compat = cfg.cap_compat;
-    options.lossless = cfg.lossless;
-    options.color_transform = cfg.color_transform;
-    options.cpu_profile = cfg.cpu_profile;
-    options.threads = cfg.threads;
-    options.slice_packetization = cfg.slice_packetization;
-    options.profile_override = cfg.profile_override;
-    options.level_override = cfg.level_override;
+    let options = crate::EncoderConfig::from_native_for_test(cfg.clone());
     let mut job_encoder = if std::env::var("XS_REUSE_API").as_deref() == Ok("job") {
-        Some(options.job().encoder())
+        Some(options.job().encoder().unwrap())
     } else {
         None
     };

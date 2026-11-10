@@ -1,7 +1,8 @@
 //! Geometry-free encoder settings, per-operation jobs and retained execution.
 use crate::{
-    CpuProfile, EncodedFrame, EncoderSession, EncoderSessionConfig, Error, ImageLayout, ImageRef,
-    PacketEncoder, QuantType, RateControl, SignHandling, VerticalPrediction,
+    BitsPerPixel, ColorTransform, CpuProfile, EncodedFrame, EncoderSession, EncoderSessionConfig,
+    Error, FrameRate, ImageLayout, ImageRef, LevelSelection, OutputBudget, PacketEncoder,
+    ProfileSelection, QuantType, RateControl, SignHandling, VerticalPrediction,
 };
 
 /// Reusable JPEG XS coding settings, independent of image geometry and storage.
@@ -17,7 +18,7 @@ use crate::{
 ///     (&plane, 64), (&plane, 64), (&plane, 64), (&[], 0),
 /// ])?;
 /// let settings = EncoderConfig::new().with_threads(1);
-/// let mut encoder = settings.job().encoder();
+/// let mut encoder = settings.job().encoder()?;
 /// let mut output = jpegxs::EncodedFrame::default();
 /// encoder.encode_into(image, &mut output)?;
 /// assert!(!output.data.is_empty());
@@ -27,69 +28,24 @@ use crate::{
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct EncoderConfig {
-    /// Numerator of the target compressed bits per luma pixel; ignored in lossless mode.
-    pub bpp_numerator: u32,
-    /// Nonzero denominator of the rate target; ignored in lossless mode.
-    pub bpp_denominator: u32,
-    /// Vertical wavelet levels, from 0 through 2; YUV420 requires at least one.
-    pub decom_v: u8,
-    /// Horizontal wavelet levels, from 1 through 5 and at least `decom_v`.
-    pub decom_h: u8,
-    /// Maximum slice height in luma rows. Interior slices require a multiple of 2^decom_v.
-    pub slice_height: u32,
-    /// Coefficient quantizer for lossy encoding.
-    pub quantization: QuantType,
-    /// Distribution of the rate budget across precincts and slices.
-    pub rate_control: RateControl,
-    /// Placement and rate estimation of coefficient signs.
-    pub signs: SignHandling,
-    /// Enable significance-group coding.
-    pub significance: bool,
-    /// Prediction of bit-plane counts from the previous precinct.
-    pub vertical_prediction: VerticalPrediction,
-    /// Disable raw packet coding for compatibility with decoders that lack it.
-    pub raw_mode_disabled: bool,
-    /// Emit an empty CAP marker when no capability bit is required.
-    pub cap_compat: bool,
-    /// Preserve input samples exactly, using variable frame sizes instead of the rate target.
-    pub lossless: bool,
-    /// Apply reversible RGB colour decorrelation; requires RGB and the LowLatency profile.
-    pub color_transform: bool,
-    /// Encoder work scheduling. Zero vertical levels select LowLatency internally.
-    pub cpu_profile: CpuProfile,
-    /// Worker budget; zero chooses available native parallelism. no_std and wasm use one.
-    pub threads: usize,
-    /// Return header/slice packet ranges in the completed frame; rejected in lossless mode.
-    /// Encoding still completes the whole frame before returning.
-    pub slice_packetization: bool,
-    /// PIH profile codeword; zero derives it from the input configuration.
-    pub profile_override: u16,
-    /// PIH level/sublevel codeword; 0xffff derives it, while zero means unrestricted.
-    pub level_override: u16,
+    parameters: EncoderSessionConfig,
+    budget: OutputBudget,
+    rate_error: bool,
+    profile: ProfileSelection,
+    level: LevelSelection,
+    #[cfg(test)]
+    native_headers: bool,
 }
 impl Default for EncoderConfig {
     fn default() -> Self {
-        let c = EncoderSessionConfig::default();
         Self {
-            bpp_numerator: 4,
-            bpp_denominator: c.bpp_denominator,
-            decom_v: c.decom_v,
-            decom_h: c.decom_h,
-            slice_height: c.slice_height,
-            quantization: c.quantization,
-            rate_control: c.rate_control,
-            signs: c.signs,
-            significance: c.significance,
-            vertical_prediction: c.vertical_prediction,
-            raw_mode_disabled: c.raw_mode_disabled,
-            cap_compat: c.cap_compat,
-            lossless: c.lossless,
-            color_transform: c.color_transform,
-            cpu_profile: c.cpu_profile,
-            threads: c.threads,
-            slice_packetization: c.slice_packetization,
-            profile_override: c.profile_override,
-            level_override: c.level_override,
+            parameters: EncoderSessionConfig::default(),
+            budget: OutputBudget::Automatic,
+            rate_error: false,
+            profile: ProfileSelection::Automatic,
+            level: LevelSelection::Automatic,
+            #[cfg(test)]
+            native_headers: false,
         }
     }
 }
@@ -99,129 +55,157 @@ impl EncoderConfig {
         Self::default()
     }
 
-    /// Set the target compressed bits per luma pixel, for example `4.0` or `2.5`.
-    ///
-    /// Rounded to the nearest millionth of a bit, then reduced to a u32 ratio.
-    /// Nonpositive, nonfinite or unrepresentable targets are rejected during
-    /// lossy encoding, as are targets that round to zero. Lossless ignores BPP.
-    /// Use [`Self::with_target_bits_per_pixel_ratio`] for an exact rational rate.
-    pub fn with_target_bits_per_pixel(self, bits_per_pixel: f64) -> Self {
-        if !bits_per_pixel.is_finite() || bits_per_pixel <= 0.0 || bits_per_pixel > u32::MAX as f64
-        {
-            return self.with_target_bits_per_pixel_ratio(0, 1);
+    /// Selected output policy. Invalid numeric input is reported, not substituted.
+    pub fn output_budget(&self) -> Result<OutputBudget, Error> {
+        if self.rate_error {
+            Err(Error::BadParameter)
+        } else {
+            Ok(self.budget)
         }
-        const SCALE: u64 = 1_000_000;
-        let numerator = (bits_per_pixel * SCALE as f64 + 0.5) as u64;
-        let (mut a, mut b) = (numerator, SCALE);
-        while b != 0 {
-            (a, b) = (b, a % b);
-        }
-        let numerator = numerator / a;
-        let denominator = SCALE / a;
-        self.with_target_bits_per_pixel_ratio(
-            u32::try_from(numerator).unwrap_or(0),
-            denominator as u32,
-        )
     }
-
-    /// Short alias for [`Self::with_target_bits_per_pixel`], with identical
-    /// rounding and validation. For example, `with_bpp(4.0)` targets 4 bits/pixel.
+    /// Replace the sole output-budget policy. The last rate setter wins.
+    pub fn with_output_budget(mut self, budget: OutputBudget) -> Self {
+        self.budget = budget;
+        self.rate_error = false;
+        self
+    }
+    /// Set fixed compressed bits/pixel, rounded to a millionth bit then frame bytes.
+    /// This fills the resolved frame budget; it is not a maximum-size request.
+    /// Invalid values fail before execution, even when lossless is requested.
+    pub fn with_target_bits_per_pixel(mut self, value: f64) -> Self {
+        match BitsPerPixel::from_f64(value) {
+            Ok(rate) => {
+                self.budget = OutputBudget::FixedBitsPerPixel(rate);
+                self.rate_error = false;
+            }
+            Err(_) => self.rate_error = true,
+        }
+        self
+    }
+    /// Identical short alias for [`Self::with_target_bits_per_pixel`].
     pub fn with_bpp(self, bits_per_pixel: f64) -> Self {
         self.with_target_bits_per_pixel(bits_per_pixel)
     }
-
-    /// Set an exact rational target in compressed bits per luma pixel.
-    /// For example, `(5, 2)` means 2.5 bits/pixel, without floating-point rounding.
-    /// Both terms must be nonzero for lossy encoding; checked at execution.
+    /// Select an exact rational fixed rate. Both terms must be positive.
     pub fn with_target_bits_per_pixel_ratio(mut self, numerator: u32, denominator: u32) -> Self {
-        self.bpp_numerator = numerator;
-        self.bpp_denominator = denominator;
+        match BitsPerPixel::from_ratio(numerator, denominator) {
+            Ok(rate) => {
+                self.budget = OutputBudget::FixedBitsPerPixel(rate);
+                self.rate_error = false;
+            }
+            Err(_) => self.rate_error = true,
+        }
         self
     }
-    /// Select exact-sample lossless encoding. The BPP target is ignored.
+    /// Select exactly this many complete codestream bytes, including headers.
+    /// Zero and an insufficient header budget are errors, not rounded substitutes.
+    pub fn with_fixed_frame_bytes(self, bytes: u32) -> Self {
+        self.with_output_budget(OutputBudget::FixedFrameBytes(bytes))
+    }
+    /// Select actual-size output. Currently supported only for exact lossless.
+    pub fn without_rate_target(self) -> Self {
+        self.with_output_budget(OutputBudget::Unconstrained)
+    }
+    /// Require an automatically qualified, unrestricted, or named profile.
+    pub fn with_profile(mut self, selection: ProfileSelection) -> Self {
+        self.profile = selection;
+        self
+    }
+    /// Select the picture-size/sample-rate level; named levels require job frame rate.
+    pub fn with_level(mut self, selection: LevelSelection) -> Self {
+        self.level = selection;
+        self
+    }
+    /// Select a supported colour transform without relabelling the input samples.
+    pub fn with_transform(mut self, transform: ColorTransform) -> Self {
+        self.parameters.color_transform = match transform {
+            ColorTransform::None => false,
+            ColorTransform::ReversibleRgb => true,
+        };
+        self
+    }
+    /// Whether exact sample preservation is required.
+    pub fn is_lossless(&self) -> bool {
+        self.parameters.lossless
+    }
+    /// Require exact samples. Automatic budget becomes unconstrained; an explicit
+    /// finite budget is preserved and currently refused as unsupported.
     pub fn with_lossless(mut self, lossless: bool) -> Self {
-        self.lossless = lossless;
+        self.parameters.lossless = lossless;
         self
     }
     /// Set the worker budget. Zero selects available native parallelism.
     pub fn with_threads(mut self, threads: usize) -> Self {
-        self.threads = threads;
+        self.parameters.threads = threads;
         self
     }
     /// Select the native work schedule, without changing input geometry.
     pub fn with_cpu_profile(mut self, profile: CpuProfile) -> Self {
-        self.cpu_profile = profile;
+        self.parameters.cpu_profile = profile;
         self
     }
     /// Enable reversible decorrelation for planar RGB on the LowLatency schedule.
     pub fn with_color_transform(mut self, enabled: bool) -> Self {
-        self.color_transform = enabled;
+        self.parameters.color_transform = enabled;
         self
     }
     /// Set horizontal and vertical wavelet levels. Validity depends on the input.
     pub fn with_decomposition(mut self, horizontal: u8, vertical: u8) -> Self {
-        self.decom_h = horizontal;
-        self.decom_v = vertical;
+        self.parameters.decom_h = horizontal;
+        self.parameters.decom_v = vertical;
         self
     }
     /// Maximum rows per slice; smaller images use their actual height.
     pub fn with_slice_height(mut self, rows: u32) -> Self {
-        self.slice_height = rows;
+        self.parameters.slice_height = rows;
         self
     }
     /// Include header/slice ranges in completed output. Lossless mode rejects this.
     pub fn with_slice_packetization(mut self, enabled: bool) -> Self {
-        self.slice_packetization = enabled;
+        self.parameters.slice_packetization = enabled;
         self
     }
     /// Set the coefficient quantizer.
     pub fn with_quantization(mut self, value: QuantType) -> Self {
-        self.quantization = value;
+        self.parameters.quantization = value;
         self
     }
     /// Set how the rate budget is distributed across precincts and slices.
     pub fn with_rate_control(mut self, value: RateControl) -> Self {
-        self.rate_control = value;
+        self.parameters.rate_control = value;
         self
     }
     /// Select sign coding and rate estimation.
     pub fn with_signs(mut self, value: SignHandling) -> Self {
-        self.signs = value;
+        self.parameters.signs = value;
         self
     }
     /// Enable significance-group coding.
     pub fn with_significance(mut self, value: bool) -> Self {
-        self.significance = value;
+        self.parameters.significance = value;
         self
     }
     /// Set prediction of bit-plane counts across precincts.
     pub fn with_vertical_prediction(mut self, value: VerticalPrediction) -> Self {
-        self.vertical_prediction = value;
+        self.parameters.vertical_prediction = value;
         self
     }
     /// Disable raw packet fallback for decoder compatibility.
     pub fn with_raw_mode_disabled(mut self, value: bool) -> Self {
-        self.raw_mode_disabled = value;
+        self.parameters.raw_mode_disabled = value;
         self
     }
     /// Emit an empty CAP marker when no capability bit is needed.
     pub fn with_cap_compat(mut self, value: bool) -> Self {
-        self.cap_compat = value;
-        self
-    }
-    /// Set the PIH profile codeword; zero selects native derivation.
-    pub fn with_profile_override(mut self, value: u16) -> Self {
-        self.profile_override = value;
-        self
-    }
-    /// Set the PIH level/sublevel codeword; 0xffff selects native derivation.
-    pub fn with_level_override(mut self, value: u16) -> Self {
-        self.level_override = value;
+        self.parameters.cap_compat = value;
         self
     }
     /// Create an independent operation, consuming these settings.
     pub fn job(self) -> EncodeJob {
-        EncodeJob { config: self }
+        EncodeJob {
+            config: self,
+            frame_rate: None,
+        }
     }
 
     /// Encode an image with a fresh job. Reuse an [`crate::Encoder`] for video.
@@ -229,34 +213,80 @@ impl EncoderConfig {
         self.job().encode(image)
     }
 
-    pub(crate) fn bind(&self, image: ImageRef<'_>) -> EncoderSessionConfig {
-        let layout = image.layout();
-        EncoderSessionConfig {
-            width: layout.width,
-            height: layout.height,
-            bit_depth: layout.bit_depth,
-            format: layout.format,
-            msb_aligned: image.is_msb_aligned(),
-            bpp_numerator: self.bpp_numerator,
-            bpp_denominator: self.bpp_denominator,
-            decom_v: self.decom_v,
-            decom_h: self.decom_h,
-            slice_height: self.slice_height,
-            quantization: self.quantization,
-            rate_control: self.rate_control,
-            signs: self.signs,
-            significance: self.significance,
-            vertical_prediction: self.vertical_prediction,
-            raw_mode_disabled: self.raw_mode_disabled,
-            cap_compat: self.cap_compat,
-            lossless: self.lossless,
-            color_transform: self.color_transform,
-            cpu_profile: self.cpu_profile,
-            threads: self.threads,
-            slice_packetization: self.slice_packetization,
-            profile_override: self.profile_override,
-            level_override: self.level_override,
+    fn validate(&self) -> Result<(), Error> {
+        let budget = self.output_budget()?;
+        if self.parameters.decom_v > 2
+            || self.parameters.decom_h == 0
+            || self.parameters.decom_h > 5
+            || self.parameters.decom_h < self.parameters.decom_v
+            || self.parameters.slice_height == 0
+            || matches!(budget, OutputBudget::FixedFrameBytes(0))
+        {
+            return Err(Error::BadParameter);
         }
+        match (self.parameters.lossless, budget) {
+            (true, OutputBudget::FixedBitsPerPixel(_) | OutputBudget::FixedFrameBytes(_)) => {
+                Err(Error::UnsupportedConfiguration(
+                    "exact lossless with an explicit fixed budget is not implemented",
+                ))
+            }
+            (false, OutputBudget::Unconstrained) => Err(Error::UnsupportedConfiguration(
+                "unconstrained lossy coding is not implemented; select a fixed budget or exact lossless",
+            )),
+            _ => Ok(()),
+        }
+    }
+    pub(crate) fn bind(&self, image: ImageRef<'_>) -> Result<EncoderSessionConfig, Error> {
+        self.validate()?;
+        let layout = image.layout();
+        let mut config = self.parameters.clone();
+        config.width = layout.width;
+        config.height = layout.height;
+        config.bit_depth = layout.bit_depth;
+        config.format = layout.format;
+        config.msb_aligned = image.is_msb_aligned();
+        let rate = match self.budget {
+            OutputBudget::Automatic if !config.lossless => Some(BitsPerPixel::from_ratio(4, 1)?),
+            OutputBudget::FixedBitsPerPixel(r) => Some(r),
+            _ => None,
+        };
+        if let Some(r) = rate {
+            (config.bpp_numerator, config.bpp_denominator) = r.ratio();
+        }
+        Ok(config)
+    }
+    fn frame_bytes(&self, config: &EncoderSessionConfig) -> Result<Option<u32>, Error> {
+        if config.lossless {
+            return Ok(None);
+        }
+        match self.budget {
+            OutputBudget::Automatic => BitsPerPixel::from_ratio(4, 1)?
+                .bytes(config.width, config.height)
+                .map(Some),
+            OutputBudget::FixedBitsPerPixel(r) => r.bytes(config.width, config.height).map(Some),
+            OutputBudget::FixedFrameBytes(n) => Ok(Some(n)),
+            OutputBudget::Unconstrained => Err(Error::UnsupportedConfiguration(
+                "unconstrained lossy coding is not implemented",
+            )),
+        }
+    }
+    #[cfg(test)]
+    pub(crate) fn native_headers(mut self) -> Self {
+        self.native_headers = true;
+        self
+    }
+    #[cfg(test)]
+    pub(crate) fn from_native_for_test(config: EncoderSessionConfig) -> Self {
+        let mut result = Self::new().native_headers();
+        result.budget = if config.lossless {
+            OutputBudget::Automatic
+        } else {
+            OutputBudget::FixedBitsPerPixel(
+                BitsPerPixel::from_ratio(config.bpp_numerator, config.bpp_denominator).unwrap(),
+            )
+        };
+        result.parameters = config;
+        result
     }
 }
 
@@ -269,15 +299,26 @@ impl EncoderConfig {
 #[derive(Clone, Debug)]
 pub struct EncodeJob {
     config: EncoderConfig,
+    frame_rate: Option<FrameRate>,
 }
 impl EncodeJob {
     /// Create a lazy executor. The first input binds geometry and allocates state.
-    pub fn encoder(self) -> Encoder {
-        Encoder::new(self.config)
+    pub fn encoder(self) -> Result<Encoder, Error> {
+        self.config.validate()?;
+        Ok(Encoder {
+            config: self.config,
+            session: None,
+            frame_rate: self.frame_rate,
+        })
+    }
+    /// Declare the sample/field rate for checked level selection. Does not pace I/O.
+    pub fn with_frame_rate(mut self, frame_rate: FrameRate) -> Self {
+        self.frame_rate = Some(frame_rate);
+        self
     }
     /// Encode a single image, binding its dimensions and format here.
     pub fn encode(self, image: ImageRef<'_>) -> Result<EncodedFrame, Error> {
-        self.encoder().encode(image)
+        self.encoder()?.encode(image)
     }
 }
 
@@ -291,14 +332,12 @@ impl EncodeJob {
 pub struct Encoder {
     config: EncoderConfig,
     session: Option<EncoderSession>,
+    frame_rate: Option<FrameRate>,
 }
 impl Encoder {
-    /// Create an executor without binding dimensions or allocating image storage.
-    pub fn new(config: EncoderConfig) -> Self {
-        Self {
-            config,
-            session: None,
-        }
+    /// Validate static policies and create an executor without binding dimensions or image storage.
+    pub fn new(config: EncoderConfig) -> Result<Self, Error> {
+        config.job().encoder()
     }
 
     /// Geometry of the last admitted image, or `None` before the first image.
@@ -311,7 +350,19 @@ impl Encoder {
             s.layout() != image.layout() || s.msb_aligned() != image.is_msb_aligned()
         });
         if replace {
-            let session = EncoderSession::new(self.config.bind(image))?;
+            let config = self.config.bind(image)?;
+            let bytes = self.config.frame_bytes(&config)?;
+            let declarations = Some((
+                self.config.profile.resolve(&config)?,
+                self.config.level.resolve(&config, self.frame_rate, bytes)?,
+            ));
+            #[cfg(test)]
+            let declarations = if self.config.native_headers {
+                None
+            } else {
+                declarations
+            };
+            let session = EncoderSession::new_resolved(config, bytes, declarations)?;
             self.session = Some(session);
         }
         // Admission above either installs a session or returns an error.

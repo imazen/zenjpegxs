@@ -391,7 +391,11 @@ impl EncoderSession {
         header.truncate(size);
         let overhead = size as u32 + 2 + 6 * pi.slice_num;
         if overhead >= d.lcod {
-            return Err(Error::BadParameter);
+            return Err(if frame_bytes.is_some() {
+                Error::ImpossibleCompression
+            } else {
+                Error::BadParameter
+            });
         }
         let all = d.lcod - overhead;
         let last_count = pi.precincts_line_num - (pi.slice_num - 1) * pi.precincts_per_slice;

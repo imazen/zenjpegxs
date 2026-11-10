@@ -22,7 +22,7 @@ fn main() -> Result<(), Error> {
     // A one-shot encode creates its own job and binds geometry at this call.
     let first = config.clone().encode(image)?;
     // A retained executor reuses native state for matching video frames.
-    let mut encoder = config.job().encoder();
+    let mut encoder = config.job().encoder()?;
     let mut output = encoder.encode(image)?;
     assert_eq!(output.data, first.data);
     encoder.encode_into(image, &mut output)?;

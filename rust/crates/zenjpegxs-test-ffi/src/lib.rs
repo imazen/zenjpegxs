@@ -18,6 +18,11 @@ pub(crate) use encode::{EncodeJob, Encoder, EncoderConfig};
 #[allow(unused_imports)]
 pub(crate) use encoder::{EncodedFrame, EncoderSession, EncoderSessionConfig, PacketEncoder};
 #[allow(unused_imports)]
+pub(crate) use encoding_options::{
+    BitsPerPixel, ColorTransform, FrameRate, Level, LevelSelection, OutputBudget, Profile,
+    ProfileSelection,
+};
+#[allow(unused_imports)]
 pub(crate) use error::Error;
 #[allow(unused_imports)]
 pub(crate) use header::{FrameInfo, probe_frame};
