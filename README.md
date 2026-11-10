@@ -2,7 +2,8 @@
 
 JPEG XS encoding and decoding in safe Rust, built on
 [SVT-JPEG-XS](https://github.com/OpenVisualCloud/SVT-JPEG-XS) 0.10.0.
-The crate is unpublished; its initial frame and packet APIs have been reviewed.
+The crate is unpublished. Its initial native frame/packet APIs have been reviewed;
+the checked factory changes are under [API review](https://github.com/imazen/zenjpegxs/pull/4).
 
 The codec accepts borrowed, strided pixel planes, reuses session storage, and
 supports frame and ordered-packet calls. Slice-local packet decoding reconstructs
@@ -41,7 +42,7 @@ fn main() -> Result<(), Error> {
     // A one-shot encode creates its own job and binds geometry at this call.
     let first = config.clone().encode(image)?;
     // A retained executor reuses native state for matching video frames.
-    let mut encoder = config.job().encoder();
+    let mut encoder = config.job().encoder()?;
     let mut output = encoder.encode(image)?;
     assert_eq!(output.data, first.data);
     encoder.encode_into(image, &mut output)?;

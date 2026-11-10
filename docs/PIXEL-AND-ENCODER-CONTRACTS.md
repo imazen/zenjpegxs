@@ -1,7 +1,7 @@
 # Pixel and encoder contract review, 2026-11-10
 
 The native API now separates geometry-free `EncoderConfig`, owned `EncodeJob`,
-a lazy retained `Encoder`, and validated borrowed `ImageRef` input. Dimensions,
+a checked lazy retained `Encoder`, and validated borrowed `ImageRef` input. Dimensions,
 sampling, precision, alignment and strides bind at encode time. The earlier
 fixed-shape route is explicitly named `EncoderSession` / `EncoderSessionConfig`.
 See the [API guide and migration](ENCODER-API.md).

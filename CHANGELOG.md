@@ -4,9 +4,14 @@
 
 ### QUEUED BREAKING CHANGES
 
+- Checked encoder settings are private, output budget has one typed policy, and `job().encoder()` returns `Result`. Explicit lossless/fixed-budget conflicts refuse; profile/level declarations are checked and unknown frame rate no longer claims a named rate level.
+
 - Geometry-free `EncoderConfig` / `EncodeJob` / lazy `Encoder` take `ImageRef` at encode time. Previous fixed-shape types become `EncoderSessionConfig` / `EncoderSession`; migrate plane inputs to declared images or retain the explicit session route (4cd77ea7).
 
 ### Added
+
+- Exact frame-byte targets, rational rate/clock types, explicit profile/level/transform selection, and an explicit native namespace. Unsupported future coding modes are not exposed as working setters.
+- Wide V0 packet-length protection with an independent C-decoder lossless regression (b7c9217e).
 
 - Explicit `with_target_bits_per_pixel(f64)` rate builder, `with_bpp(f64)` alias, and `with_target_bits_per_pixel_ratio(u32, u32)` for exact rates.
 

@@ -4,7 +4,9 @@ Design for review, not an implemented API inventory. The current native API and
 its migration are described in [ENCODER-API.md](ENCODER-API.md). This proposal
 keeps geometry out of reusable settings, preserves the numeric BPP names, and
 replaces parallel execution/control contracts with the shared codec contracts.
-The generic image/media adapters and the new coding modes below have not shipped.
+The checked native budget/profile/level implementation is in the API-review
+branch. Generic image/media trait adapters, metadata/limits/Pulse contracts and
+additional coding modes remain unimplemented.
 
 ## Ownership and execution
 
@@ -41,8 +43,8 @@ The current native retained `Encoder` and its `ImageRef` methods are not the
 generic single-image trait implementation. Keep that retained behavior on an
 explicit native/session route. Do not put an inherent `encode(ImageRef)` on the
 same generic executor where it would shadow the trait's `encode(PixelSlice)`.
-Likewise, the generic job's fallible `encoder()` should follow the shared trait;
-a native infallible constructor is not a second generic job contract.
+Likewise, the generic job's fallible `encoder()` must follow the shared trait.
+The checked native job now validates static policy, but is not that trait adapter.
 
 Prefer adapting the existing native types under a `native` namespace before
 initial publication. Preserve root aliases during a deliberate migration if
@@ -51,14 +53,17 @@ applications need not specify geometry in their reusable settings.
 
 ## One authoritative output budget
 
-Proposed shape; these variants are not all implemented:
+The current implemented budget enum contains `Automatic`, `FixedBitsPerPixel`,
+`FixedFrameBytes` and `Unconstrained` (lossless only). It deliberately omits a
+maximum-size variant until its rate allocation works. The target shape below
+shows the eventual extension, not a currently usable maximum-size setting:
 
 ```rust,ignore
 #[non_exhaustive]
 pub enum OutputBudget {
     Automatic,
     FixedBitsPerPixel(BitsPerPixel),
-    FixedFrameBytes(u64),
+    FixedFrameBytes(u32),
     MaximumFrameBytes(u64),
     Unconstrained,
 }
@@ -71,10 +76,11 @@ EncoderConfig::new().with_target_bits_per_pixel(4.0);
 EncoderConfig::new().with_bpp(4.0); // identical alias
 EncoderConfig::new().with_target_bits_per_pixel_ratio(5, 2);
 
-// Proposed additions, unavailable today:
+// Implemented exact bytes and unconstrained lossless:
 EncoderConfig::new().with_fixed_frame_bytes(65_536);
+EncoderConfig::new().with_lossless(true).without_rate_target();
+// Future, unavailable today:
 EncoderConfig::new().with_max_frame_bytes(65_536);
-EncoderConfig::new().without_rate_target();
 ```
 
 The two floating-point setters retain their documented rounding to a millionth
@@ -86,11 +92,11 @@ bounds even though a shared byte-limit type can represent larger integers.
 
 | Policy | Contract | Current support |
 |---|---|---|
-| Automatic | Default 4 bpp when quantization is permitted; unconstrained for an exact-lossless request | Equivalent defaults exist; the explicit policy type does not |
+| Automatic | Default 4 bpp when quantization is permitted; unconstrained for an exact-lossless request | Implemented in the checked factory |
 | Fixed BPP | Convert using the declared full-frame geometry, include headers and padding, produce the resolved size or fail | Native lossy path exists |
-| Fixed frame bytes | Produce exactly that codestream size or fail | Not exposed/implemented as an independent setting |
+| Fixed frame bytes | Produce exactly that codestream size or fail | Implemented for lossy fixed-size output |
 | Maximum frame bytes | Adjust permitted quantization to stay within the ceiling; avoid filling the whole ceiling merely to reach it | Not implemented |
-| Unconstrained | Write the actual coded size without a rate target; retain all syntax/alignment requirements | Available only through the current lossless path, not independently |
+| Unconstrained | Write the actual coded size without a rate target; retain all syntax/alignment requirements | Explicit policy, admitted only for lossless; lossy requests refuse |
 
 Changing BPP into an upper-bound request would silently change its existing
 meaning and is not part of the proposal. A maximum-size mode needs proper rate
@@ -115,9 +121,9 @@ Proposed admission rules:
 | Quantization permitted + unconstrained | Independent future mode; no exact-pixel guarantee follows just from the lack of a rate target |
 | Any fidelity + resource output limit | Enforce the limit or fail without substituting fidelity |
 
-This differs from the current native compatibility behavior, which ignores BPP
-in lossless mode. Implement the stricter resolution before making it a public
-promise; do not change the existing native C-parity contracts in place.
+The checked factory now implements this stricter resolution. The explicit
+native compatibility configuration still ignores BPP in lossless mode; its
+existing C-parity controls remain separate and unchanged.
 
 Use shared `Fidelity` for supported generic requests. Current shared lossy
 fidelity targets describe calibrated metrics or a native quality scale; they do
@@ -240,3 +246,5 @@ worker teardown, changed input content, zero-copy/strided views, aborted packet
 operations, live open pipes, and frame timing/configuration epochs. Retain the
 current allocation and malformed-input gates. Do not treat the presence of a
 setter, enum variant or test file as implementation coverage.
+
+Implementation follow-up is tracked in [future goals](https://github.com/imazen/zenjpegxs/issues/5).

@@ -7,7 +7,8 @@ shared API and explicitly marks unimplemented contracts.
 `EncoderConfig` contains reusable coding settings. `ImageRef` contains the
 borrowed input: dimensions, sampling, precision and a stride for every plane.
 Creating settings, a job or a lazy `Encoder` allocates no image storage and
-starts no worker threads. Validation that depends on image geometry happens
+starts no worker threads. Executor creation validates static policies and can
+fail. Validation that depends on image geometry happens
 when an image is admitted.
 
 ## One image
@@ -32,18 +33,30 @@ native rate target, not a calibrated perceptual quality score.
 Both accept fractional values such as `2.5`, rounding to the nearest millionth
 of a bit before reducing to the native u32 ratio. For an exact rational target,
 use `with_target_bits_per_pixel_ratio(5, 2)`. Nonpositive, nonfinite and
-unrepresentable values fail during lossy encoding; lossless ignores the target.
+unrepresentable values fail before execution. An explicit target is never
+silently ignored when exact lossless is requested.
 
-Builders cover coding settings; the public fields also allow advanced callers
-to edit individual knobs. `EncoderConfig` is non-exhaustive; start with `new()`
-or `default()` rather than a struct literal. Invalid settings return the same
-native errors during encode; configuration-dependent restrictions remain in
-force, including the supported dimensions, wavelet levels and RCT schedules.
+Configuration fields are private. Builders update one authoritative setting per
+concern; `OutputBudget` and the selection enums are non-exhaustive so new
+implemented modes can be added later. The default budget is `Automatic`: 4 bpp
+for lossy coding, actual size for exact lossless. The last rate setter wins.
+
+```rust
+let settings = EncoderConfig::new().with_fixed_frame_bytes(8192);
+let lossless = EncoderConfig::new().with_lossless(true).without_rate_target();
+```
+
+`with_fixed_frame_bytes` includes the complete codestream and padding. It is
+not a byte ceiling. A maximum-size adaptive mode is not exposed. Unconstrained
+lossy coding and exact lossless with an explicit finite budget currently return
+`UnsupportedConfiguration`; they are not accepted and then ignored.
+Invalid settings and configuration-dependent restrictions still fail, including
+unsupported dimensions, wavelet levels and RCT schedules.
 
 ## Repeated frames and output reuse
 
 ```rust
-let mut encoder = settings.job().encoder();
+let mut encoder = settings.job().encoder()?;
 let mut output = jpegxs::EncodedFrame::default();
 for image in images {
     encoder.encode_into(image, &mut output)?;
@@ -89,7 +102,7 @@ incremental input rows. See [packet semantics](PACKET-API.md).
 | Earlier name/call | Current equivalent |
 |---|---|
 | `EncoderConfig { width, height, bit_depth, format, ... }` | `EncoderConfig::new()` for coding settings; `ImageRef` for input declaration/storage |
-| `Encoder::new(fixed_config)?` | `settings.job().encoder()`; construction is now lazy and infallible |
+| `Encoder::new(fixed_config)?` | `settings.job().encoder()?`; lazy construction validates static policy |
 | `encoder.encode(planes)` | `encoder.encode(image)` |
 | `encoder.encode_into(planes, output)` | `encoder.encode_into(image, output)` |
 | `encoder.packets(planes)` | `encoder.packets(image)` |
@@ -99,18 +112,54 @@ The session API remains available for integration/oracle code that deliberately
 binds geometry during construction. The CLI continues using that route, with
 unchanged flags and output contracts. Existing decoder entry points are unchanged.
 
+## Checked declarations and frame rate
+
+`with_profile(ProfileSelection::Automatic)` selects a supported named profile
+only when its input/tool/slice constraints fit, otherwise codeword zero
+(unrestricted). This supported subset does not include every newer or Light
+family. The default raw-mode-enabled configuration currently falls back to
+unrestricted. `ProfileSelection::Unrestricted` is explicit;
+`Require(Profile::High444_12)` rejects incompatible inputs instead of writing a
+misleading declaration. This validates supported syntax/tool constraints, not a
+complete decoder-buffer-model certification.
+
+`with_level(LevelSelection::Automatic)` uses picture size and declared sample
+rate. With no frame rate, no named rate level is claimed; the sublevel still
+uses actual rounded frame bytes. Explicit `Unrestricted` emits Plev zero.
+`Require(Level::L4k2)` requires a frame rate and rejects exceeded bounds.
+
+```rust
+let job = EncoderConfig::new().job()
+    .with_frame_rate(jpegxs::FrameRate::new(60000, 1001)?);
+let mut encoder = job.encoder()?;
+```
+
+This is a declaration for level admission, not I/O pacing. For field-coded input
+use field rate and the actual field geometry. Timing supplied by a future media
+adapter must agree with the declaration.
+
+`with_transform(ColorTransform::ReversibleRgb)` names the existing RGB transform;
+`with_color_transform(true)` remains its boolean convenience. No nonlinear or
+Bayer transform setter is exposed until the forward path is implemented.
+
+`jpegxs::native` exposes the borrowed/native execution types. Its explicit
+`EncoderSessionConfig` retains the raw compatibility parameters and unchecked
+codeword overrides used by existing integration/oracle controls. It is not the
+checked factory policy. The root exports remain during this unpublished review.
+
 ## Rate semantics and future extension points
 
 The current lossy BPP setters select a **fixed codestream size**, including
 headers and padding, rounded to bytes. They are not a maximum-size request.
-Lossless mode ignores BPP and emits the actual size. Application allocation or
-output limits are separate from a compression rate target.
+An automatic lossless budget emits actual size. Explicit finite budgets combined
+with lossless are preserved and refused until supported. Application allocation
+or output limits are separate from a compression rate target.
 
 Future extensions should preserve these distinctions rather than silently
 changing the existing setters:
 
 - **Output budget:** fixed BPP, exact bytes per frame, an upper byte bound, and
-  unconstrained output are distinct policies. Only fixed BPP and the existing
+  unconstrained output are distinct policies. Fixed BPP, exact frame bytes and the
   lossless variable-size path are implemented. An upper-bound mode needs rate
   allocation/packing support and correct header lengths; stripping trailing
   zero bytes is not a valid implementation.
@@ -163,3 +212,15 @@ The [numeric-rate refresh](../benchmarks/encoder_rate_api_2026-11-10.json)
 records the explicit rate name, floating-point alias, exact-ratio builder and
 conversion/error controls: 51 product units in the Linux workspace gate, seven
 no_std API tests, two focused native macOS ARM64 rate tests, and Rust 1.89 checks.
+
+The typed-budget refresh adds independent C decoder checks for strict declaration
+changes, exact-frame-byte C controls, explicit unsupported-policy errors and
+frame-rate/byte-rounded level admission. A wide V0 lossless sign-coded regression
+fails before the packet-length fix and decodes exact pixels afterward.
+
+The [checked-policy receipt](../benchmarks/checked_encoder_api_2026-11-10.json)
+records 59 native product tests on Linux and macOS ARM64, 14 no_std API tests,
+exact-byte and strict-declaration C controls, Rust 1.89 checks and a fresh
+zero-additional-allocation job-API control for both schedules at one/four workers.
+The remaining modes and shared integration are tracked in
+[future goals](https://github.com/imazen/zenjpegxs/issues/5).

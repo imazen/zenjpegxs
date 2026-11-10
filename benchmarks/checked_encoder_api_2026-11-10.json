@@ -1,0 +1,127 @@
+{
+  "date": "2026-11-10",
+  "typed_api_commit": "b57e43233a13",
+  "wide_packet_fix_commit": "b7c9217ed000",
+  "scope": "Checked native encoder budgets and declarations; no completed generic zencodec trait/media/control adapter claim.",
+  "tests": {
+    "linux_product_std_avx512": {
+      "passed": 59,
+      "failed": 0,
+      "ignored": 0
+    },
+    "macos_arm64_product_std": {
+      "passed": 59,
+      "failed": 0,
+      "ignored": 0
+    },
+    "no_std_api_selection": {
+      "passed": 14,
+      "failed": 0,
+      "ignored": 0,
+      "filter": "encode_tests"
+    },
+    "workspace": "all targets pass, including the test-only module graph and CLI controls",
+    "other": [
+      "doctests",
+      "warnings-denied Clippy",
+      "Rust 1.89 with/without std",
+      "public example",
+      "five media-tool units",
+      "standalone interop tool compilation"
+    ]
+  },
+  "contracts": [
+    "One private OutputBudget; exact fixed frame-byte output matches independent C encoder controls",
+    "Explicit fidelity/rate conflicts and unsupported independent-unconstrained lossy mode refuse before work",
+    "Supported profile selection checks final input/tools/slice shape; named levels use declared rational frame rate",
+    "Rounded actual bytes determine nominal sublevel; unknown rate makes no named level claim",
+    "Strict declaration streams retain independently decoded C pixels; raw native compatibility byte controls remain separate",
+    "Native long packet fields prevent wide V0 truncation; 8192x4 strided RGB8 separate-sign lossless C-decoder regression fails before and passes after"
+  ],
+  "heaptrack": {
+    "scope": "Whole-process one-versus-ten-frame controls after identical warmup, 1024x768 strided RGB8, independent C bytes, job API with compatibility headers for attribution. Not constructor-only or generic media adapter counts.",
+    "pairs": [
+      {
+        "profile": 0,
+        "threads": 1,
+        "allocations_1": 1216,
+        "allocations_10": 1216,
+        "additional": 0
+      },
+      {
+        "profile": 0,
+        "threads": 4,
+        "allocations_1": 1322,
+        "allocations_10": 1322,
+        "additional": 0
+      },
+      {
+        "profile": 1,
+        "threads": 1,
+        "allocations_1": 2258,
+        "allocations_10": 2258,
+        "additional": 0
+      },
+      {
+        "profile": 1,
+        "threads": 4,
+        "allocations_1": 2354,
+        "allocations_10": 2354,
+        "additional": 0
+      }
+    ]
+  },
+  "source_sha256": {
+    "rust/crates/zenjpegxs/src/encode.rs": "5bf8f8a827efc01f927be390a74defd1128a1b333567112c932ad095b180d91a",
+    "rust/crates/zenjpegxs/src/encoding_options.rs": "cfc99ea4b934ddc03ac5401af9410dce55ae794a85826244e76a794104befc69",
+    "rust/crates/zenjpegxs/src/encoder.rs": "223baa489d0e443460fca6b381b89f26f6e1e5a56508f91f246ec9fe0dac25e2",
+    "rust/crates/zenjpegxs/src/pack.rs": "2bce7e623117b0b0efb69aaf71a6dcdf791ed3d7e951281d4a04d07f1785a67a",
+    "rust/crates/zenjpegxs/src/encode_tests.rs": "79a517fc71c74653b5c64c8655629d2f0c899738faf99261792bf41af454c5fd",
+    "rust/crates/zenjpegxs/src/encoder/wide_tests.rs": "d01ea4418289dd9e832917ba2e4d536b7d85c7ee8c0795b42de4ab7479544f04"
+  },
+  "artifact_root": "/mnt/v/output/zenjpegxs/budget-api-20261110",
+  "resources": {
+    "main-gates": [
+      "run-heavy: done rc=0 16s | peak-RSS 0.42GiB | min-avail 24430MiB | peak-load 0.79",
+      "run-heavy: done rc=0 4s | peak-RSS 0.46GiB | min-avail 24273MiB | peak-load 0.75",
+      "run-heavy: done rc=0 2s | peak-RSS 0.36GiB | min-avail 24347MiB | peak-load 1.09",
+      "run-heavy: done rc=0 1s | peak-RSS 0.31GiB | min-avail 24486MiB | peak-load 1.09",
+      "run-heavy: done rc=0 0s | peak-RSS 0.21GiB | min-avail 24562MiB | peak-load 1.09",
+      "run-heavy: done rc=0 1s | peak-RSS 0.31GiB | min-avail 24577MiB | peak-load 1.09"
+    ],
+    "msrv": [
+      "run-heavy: done rc=0 3s | peak-RSS 0.22GiB | min-avail 25201MiB | peak-load 0.25"
+    ],
+    "mac-tests": [
+      "run-heavy: done rc=0 6s | peak-RSS 0.70GiB | min-avail 9559MiB | peak-load 2.08"
+    ],
+    "heap": [
+      "run-heavy: done rc=0 0s | peak-RSS 0.11GiB | min-avail 25313MiB | peak-load 0.24",
+      "run-heavy: done rc=0 0s | peak-RSS 0.11GiB | min-avail 25174MiB | peak-load 0.24",
+      "run-heavy: done rc=0 1s | peak-RSS 0.11GiB | min-avail 25138MiB | peak-load 0.24",
+      "run-heavy: done rc=0 0s | peak-RSS 0.11GiB | min-avail 25057MiB | peak-load 0.24",
+      "run-heavy: done rc=0 0s | peak-RSS 0.11GiB | min-avail 25062MiB | peak-load 0.24",
+      "run-heavy: done rc=0 1s | peak-RSS 0.11GiB | min-avail 24996MiB | peak-load 0.30",
+      "run-heavy: done rc=0 0s | peak-RSS 0.11GiB | min-avail 24969MiB | peak-load 0.30",
+      "run-heavy: done rc=0 0s | peak-RSS 0.11GiB | min-avail 24974MiB | peak-load 0.30"
+    ],
+    "media-tests": [
+      "run-heavy: done rc=0 2s | peak-RSS 0.31GiB | min-avail 25318MiB | peak-load 0.34"
+    ],
+    "interop-check": [
+      "run-heavy: done rc=0 0s | peak-RSS 0.22GiB | min-avail 25133MiB | peak-load 0.34"
+    ],
+    "wide-v0-before": [
+      "run-heavy: done rc=101 2s | peak-RSS 0.40GiB | min-avail 25328MiB | peak-load 0.20"
+    ],
+    "wide-v0-after": [
+      "run-heavy: done rc=0 2s | peak-RSS 0.43GiB | min-avail 24868MiB | peak-load 0.59"
+    ]
+  },
+  "limitations": [
+    "No full upstream registered-case/application/sweep rerun or new throughput/latency measurement",
+    "Supported syntax/tool/pixel-rate checks are not complete decoder-buffer-model certification",
+    "The explicit native/CLI compatibility route retains its declaration defaults",
+    "Maximum-size adaptive, finite lossless budgets, independent unconstrained lossy coding, expanded profiles/tools and actual shared adapters remain future goals"
+  ]
+}

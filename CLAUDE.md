@@ -13,6 +13,14 @@ Do not weaken an existing gate to make the port pass. Enumerate missing coverage
 
 ## Known Bugs / incomplete translation
 
+Resolved on the API-review branch, 2026-11-10: wide V0 sign-coded packets could
+truncate short length fields, producing an undecodable frame. Encoder admission
+now selects long fields before rate allocation; packing rejects unrepresentable
+packet/precinct lengths. The new 8192x4 strided RGB8 lossless control fails before
+and passes with exact independent C-decoder pixels after the fix (b7c9217e).
+The checked factory has independent profile/level admission; the explicit raw
+native/CLI compatibility route retains its existing declaration behavior.
+
 2026-11-10 API validation: the complete no-default-features libtest selection
 cannot pass the existing packet-decoder batch-4 scenario: no_std normalizes the
 worker budget to one and rows_for_packets(4) returns BadParameter. The normal
