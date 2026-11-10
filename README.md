@@ -8,7 +8,7 @@ execution remain incomplete. The draft packet API supports incremental reconstru
 encoder input still requires complete frame planes. See [PORTING.md](PORTING.md)
 for the translation map and verification history.
 
-The product crate forbids unsafe code and uses archmage/magetypes 0.9.31-beta.2 with attune dispatch.
+The product crate forbids unsafe code and uses archmage/magetypes 0.9.31 with attune dispatch.
 The separate `zenjpegxs-cref` crate is reserved for the test-only C oracle.
 An unpublished [C ABI adapter](docs/UPSTREAM-COVERAGE-PARITY.md) runs original upstream C++ fixtures
 against the actual Rust implementation while preserving their assertions and goldens.
