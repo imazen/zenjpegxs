@@ -13,6 +13,11 @@ Do not weaken an existing gate to make the port pass. Enumerate missing coverage
 
 ## Known Bugs / incomplete translation
 
+Resolved 2026-11-10: CLI decoder replay could retry EOF indefinitely if its
+source became empty after a completed frame. Restarting at the origin without
+a complete frame now returns a clear error. The changing-file process regression
+fails before the guard and passes afterward; completed pixels remain intact.
+
 Resolved 2026-11-10: Apple Clang optimized a signed-overflowing scalar C
 output-scaling edge differently from the existing wrapping Rust contract.
 The test oracle and shims now compile with `-fwrapv`, included in the cache key.

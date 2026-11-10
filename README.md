@@ -59,9 +59,10 @@ See the [complete example](rust/crates/zenjpegxs/examples/encode_rgb.rs),
 [output reuse](docs/ENCODER-OUTPUT-REUSE.md) and [packet API](docs/PACKET-API.md).
 The packet API has completed its initial API review.
 
-A user-facing CLI is not implemented yet. The
-[upstream CLI assessment](docs/CLI-COMPATIBILITY.md) maps the encoder/decoder
-options to existing codec controls and identifies the remaining frontend work.
+The [command-line tools](rust/crates/jpegxs-cli/README.md), `jpegxs-enc` and
+`jpegxs-dec`, accept SVT-style raw-frame/codestream arguments with helpful
+diagnostics. Build with `cargo build --release --manifest-path rust/Cargo.toml -p jpegxs-cli`. Alternate-codec/container transcoding is deferred.
+The [CLI assessment](docs/CLI-COMPATIBILITY.md) records compatibility limits.
 
 ## Verification
 

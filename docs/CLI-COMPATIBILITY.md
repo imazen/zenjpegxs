@@ -1,12 +1,11 @@
 # Upstream CLI compatibility assessment
 
-Source review, 2026-11-10. We do not yet ship a user-facing Rust encoder or
-decoder CLI. Codec parity tests and the private C test adapter do not establish
-command-line compatibility.
+Updated 2026-11-10: the Rust `jpegxs-enc` and `jpegxs-dec` applications implement
+the registered argument surface. See their [usage and intentional differences](../rust/crates/jpegxs-cli/README.md). Codec parity tests and the private C test
+adapter remain distinct from actual CLI execution.
 
-Matching SVT's raw-frame/concatenated-codestream CLI is feasible using the
-existing codec. The remaining work is an application frontend and explicit
-compatibility tests; it is not another codec translation. Exact CPU scheduling,
+The frontend uses the existing codec for raw frames and concatenated
+codestreams. Alternate-codec/container transcoding is deferred. Exact CPU scheduling,
 ISA implementation and performance-log values cannot be identical across the
 two implementations.
 
@@ -44,31 +43,32 @@ registered option. It is excluded from the 32-option count.
 | `--profile` | `cpu_profile` (`latency` / `cpu`) |
 | `--packetization-mode` | Frame packet ranges or incremental `Encoder::packets` |
 
-These are **22 encoder option names with existing codec controls**, not 22
-implemented CLI options. Decoder `--proxy-mode`, `--output-msb-aligned` and
+These are **22 encoder option names backed by existing codec controls**. The
+remaining registered options are implemented in the frontend. Decoder `--proxy-mode`, `--output-msb-aligned` and
 `--packetization-mode` similarly map to `DecoderConfig` and frame/packet APIs.
 
-Both CLIs also have `--lp` and `--asm`, requiring qualified mappings:
+Both CLIs also have `--lp` and `--asm`, with these explicit mappings:
 
 - `--lp` is C's thread-scaling parameter, while Rust configures a worker budget.
   C describes zero as its lowest thread count; Rust zero selects available
   native parallelism. Passing the same integer without an explicit CLI policy
-  would not preserve those default semantics or C's thread topology.
+  would not preserve those default semantics or C's thread topology. The Rust
+  CLI maps zero to one worker and caps positive budgets to available CPUs.
 - `--asm` accepts scalar, legacy x86, AVX2, AVX-512, maximum and ARM NEON names/
   aliases. Rust has runtime tiers and scalar fallbacks, rather than every C ISA
-  implementation. Archmage provides process-wide token disabling; a standalone
-  CLI could establish a tested ceiling before creating workers. It must not
-  claim MMX/SSE-specific Rust kernels, silently ignore a ceiling, or promise
-  identical instructions. AVX-512 generation is also a Cargo feature.
+  implementation. The CLI uses archmage process-wide token disabling before
+  creating workers; AVX2 also disables the GFNI-specific tier. Legacy x86
+  ceilings select scalar kernels, with an explanatory message. It does not
+  promise identical instructions. AVX-512 generation is a Cargo feature.
 
-## Missing frontend behavior
+## Frontend behavior
 
 The other eight encoder options are `--show-bands`, `-v`, `-i`, `-n`,
 `--limit-fps`, `-b`, `--no-progress` and `--help`. The other eight decoder options
 are `-v`, `--force-decode`, `-i`, `-n`, `--find-bitstream-header`, `--limit-fps`,
 `-o` and `--help`.
 
-They need:
+The applications implement:
 
 - Raw planar/packed file readers and writers with the same component order and
   high-bit-depth word representation. The library already accepts strided
@@ -92,15 +92,14 @@ MP4/Matroska/MPEG-TS demuxer, an RTP receiver, Y4M input or a dedicated stdin/
 stdout streaming mode. Those are separate extensions, not prerequisites for
 matching this CLI.
 
-## Proposed implementation and acceptance gate
+## Compatibility gates and remaining qualification
 
-Use Rust-named executables, such as `jpegxs-enc` and `jpegxs-dec`, with compatible
-SVT arguments and explicit Rust identity in help/version output. Keep CLI
-parsing, filesystem work and reporting out of the codec API. Reuse frame,
-packet, framing and probe APIs; avoid adding public codec methods merely for
-argument parsing. Any genuinely needed new public API goes through review.
+The executables are named `jpegxs-enc` and `jpegxs-dec`, with compatible
+SVT arguments and explicit Rust identity in help/version output. Parsing,
+filesystem work and reporting stay outside the codec API; no public codec
+signatures changed. The CLI reuses frame, packet and framing APIs.
 
-Before claiming compatibility:
+The following distinguish tested compatibility from broader qualification:
 
 1. Freeze each C CLI revision and generate an option inventory that fails on
    unknown additions or removals.
@@ -117,6 +116,15 @@ Before claiming compatibility:
    library/runtime fixtures are separate evidence. Exact SDK sample-pack shell
    goldens remain an additional gate where their assets are available.
 
-The existing codec gates prove their recorded pinned-C scope. They do not yet
-prove full current-main CLI byte compatibility, recovery behavior or a Rust
-command-line application.
+The Linux process gate compares all 38 frozen fixture sets: 150 single-frame
+Rust encodes match frozen C bytes, all 38 C CLI encodes match those same frozen
+streams, and 400 Rust/C decoder mode/proxy/MSB comparisons match. Changed-content
+three-frame encoding, five-frame replay, header search and negative parser
+commands have separate controls. Exact current-main behavior for every command,
+C logging/exit-value reproduction, malformed-stream recovery equivalence and
+missing SDK sample-pack shell goldens remain unqualified. The usage document
+identifies intentional numeric-parsing, diagnostics and force-decode differences.
+
+The [native CLI validation](CLI-VALIDATION-2026-11-10.md) records Linux optimized
+C process comparisons, native macOS ARM64/Windows x86-64 replay, all CPU-ceiling
+spellings, the changing-file regression and exact qualification limits.

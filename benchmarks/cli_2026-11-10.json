@@ -1,0 +1,462 @@
+{
+  "date": "2026-11-10",
+  "description": "Correctness qualification of safe Rust raw-file CLIs; not a performance or full SDK conformance claim.",
+  "compiled_source_commit": "0f815192dd0d",
+  "source_sha256": {
+    "rust/crates/jpegxs-cli/tests/commands.rs": "59d2f99b0bb442a60dc90ea2893adb4b27f6601b89d73a035f2de8ad47013078",
+    "rust/crates/jpegxs-cli/src/app/run.rs": "00a55f197ab4adb2ac168ab45511a094f13015377799187465c7dbd95aaed0eb",
+    "rust/crates/jpegxs-cli/src/app/io.rs": "e9bb274d1a77b5d6dd558241288ec8abb8ac9046c2a63df468c0b3c461fe912b",
+    "rust/crates/jpegxs-cli/src/app/args.rs": "10f9ca845a6a53550ea9b3d6a9e7b613a7433c56c85d2ab0b6f5bfe28f36d154",
+    "rust/crates/jpegxs-cli/src/app/mod.rs": "11e4c39499b987fc4b70f2022887cff279ae56d2c801a296182f8090bf8ca617",
+    "rust/crates/jpegxs-cli/src/app/help.rs": "88b23a303224fe59dec39dde04bcd19ba00e0e47469bb1b18faa5ae3781d0b35",
+    "rust/crates/jpegxs-cli/src/bin/jpegxs-dec.rs": "65b2980fa049704d48e6f48780a66af7f200aab49aca4ca33dd6c47f480be45c",
+    "rust/crates/jpegxs-cli/src/bin/jpegxs-enc.rs": "ee5bf6c6892298643163dfd9f1695c5d126eada45249f3e772f0de3cd87d4d0b",
+    "rust/crates/jpegxs-cli/Cargo.toml": "02bec72f467ecab8d4192a60d288537f1edb2ec1e2962846b759f0b7af92a15f",
+    "rust/Cargo.toml": "462ff78554cad5372b8fb4c28cb19b54702bafd258c0969c28eed821458ec99f",
+    "rust/Cargo.lock": "a19d4f08d00b4ba7299b321c23392f675e5c27bc7df2e12b5a30e04b2268a783",
+    "tools/test-cli.py": "4ae1673c5f72fc1e9214870496d3f79be2e47f1059c876782e6ea885b83e930e",
+    "tools/test-windows-runtime.ps1": "0738856a7e34c6a8c5c3586e6e065d61fd48ae4f65472b6f3a188c68272a745c"
+  },
+  "artifact_root": "/mnt/v/output/zenjpegxs/cli-20261110",
+  "upstream_base": "01bc7cc7123d2e4a3e330632fabec873f3cee62b",
+  "c_oracle": "pinned base plus the three documented reconstruction corrections; Release, NATIVE=OFF, LTO=OFF, -fwrapv",
+  "cli_options": {
+    "encoder": 32,
+    "decoder": 13,
+    "extension": "--version"
+  },
+  "cli_tests": {
+    "parser_source_cases": 16,
+    "original_c_parser_cases_ported": 13,
+    "parser_executions_per_binary": 16,
+    "command_integration_cases": 9,
+    "platforms": [
+      "Linux x86-64",
+      "macOS ARM64",
+      "Windows x86-64"
+    ]
+  },
+  "results": {
+    "linux_release": {
+      "stage": "complete",
+      "completed_fixture_sets": 38,
+      "required_fixture_sets": 38,
+      "commands": 1040,
+      "encoder_comparisons": 152,
+      "decoder_comparisons": 403,
+      "frozen_stream_comparisons": 38,
+      "negative_cases": 16,
+      "cpu_ceiling_controls": [
+        {
+          "value": "c",
+          "accepted": true
+        },
+        {
+          "value": "mmx",
+          "accepted": true
+        },
+        {
+          "value": "sse",
+          "accepted": true
+        },
+        {
+          "value": "sse2",
+          "accepted": true
+        },
+        {
+          "value": "sse3",
+          "accepted": true
+        },
+        {
+          "value": "ssse3",
+          "accepted": true
+        },
+        {
+          "value": "sse4_1",
+          "accepted": true
+        },
+        {
+          "value": "sse4_2",
+          "accepted": true
+        },
+        {
+          "value": "avx",
+          "accepted": true
+        },
+        {
+          "value": "avx2",
+          "accepted": true
+        },
+        {
+          "value": "avx512",
+          "accepted": true
+        },
+        {
+          "value": "max",
+          "accepted": true
+        },
+        {
+          "value": "0",
+          "accepted": true
+        },
+        {
+          "value": "1",
+          "accepted": true
+        },
+        {
+          "value": "2",
+          "accepted": true
+        },
+        {
+          "value": "3",
+          "accepted": true
+        },
+        {
+          "value": "4",
+          "accepted": true
+        },
+        {
+          "value": "5",
+          "accepted": true
+        },
+        {
+          "value": "6",
+          "accepted": true
+        },
+        {
+          "value": "7",
+          "accepted": true
+        },
+        {
+          "value": "8",
+          "accepted": true
+        },
+        {
+          "value": "9",
+          "accepted": true
+        },
+        {
+          "value": "10",
+          "accepted": true
+        },
+        {
+          "value": "11",
+          "accepted": true
+        },
+        {
+          "value": "neon",
+          "accepted": false
+        }
+      ],
+      "binary_sha256": {
+        "jpegxs-enc": "573bdb9c23d475287087b0f6c8c164506dd0dcf1b00fe27f630d675d50ca0d00",
+        "jpegxs-dec": "c7c2d5ac3d9bf8b3e5b8b336f704b54eb02d187fe69bf756b8bc8de2d2007bb6",
+        "SvtJpegxsEncApp": "9a6849ad225b5c83ca37167f9cb78f4d3937efc46d1a1e2e2929ac1e92c3ffd9",
+        "SvtJpegxsDecApp": "286e8774d578a1ae4f75f7df14057e51bacb4ec5a10b2243d6fdbf38ee9dbc9e"
+      }
+    },
+    "macos_arm64": {
+      "stage": "complete",
+      "completed_fixture_sets": 38,
+      "required_fixture_sets": 38,
+      "commands": 591,
+      "encoder_comparisons": 151,
+      "decoder_comparisons": 403,
+      "frozen_stream_comparisons": 0,
+      "negative_cases": 9,
+      "cpu_ceiling_controls": [
+        {
+          "value": "c",
+          "accepted": true
+        },
+        {
+          "value": "mmx",
+          "accepted": true
+        },
+        {
+          "value": "sse",
+          "accepted": true
+        },
+        {
+          "value": "sse2",
+          "accepted": true
+        },
+        {
+          "value": "sse3",
+          "accepted": true
+        },
+        {
+          "value": "ssse3",
+          "accepted": true
+        },
+        {
+          "value": "sse4_1",
+          "accepted": true
+        },
+        {
+          "value": "sse4_2",
+          "accepted": true
+        },
+        {
+          "value": "avx",
+          "accepted": true
+        },
+        {
+          "value": "avx2",
+          "accepted": true
+        },
+        {
+          "value": "avx512",
+          "accepted": true
+        },
+        {
+          "value": "max",
+          "accepted": true
+        },
+        {
+          "value": "0",
+          "accepted": true
+        },
+        {
+          "value": "1",
+          "accepted": true
+        },
+        {
+          "value": "2",
+          "accepted": true
+        },
+        {
+          "value": "3",
+          "accepted": true
+        },
+        {
+          "value": "4",
+          "accepted": true
+        },
+        {
+          "value": "5",
+          "accepted": true
+        },
+        {
+          "value": "6",
+          "accepted": true
+        },
+        {
+          "value": "7",
+          "accepted": true
+        },
+        {
+          "value": "8",
+          "accepted": true
+        },
+        {
+          "value": "9",
+          "accepted": true
+        },
+        {
+          "value": "10",
+          "accepted": true
+        },
+        {
+          "value": "11",
+          "accepted": true
+        },
+        {
+          "value": "neon",
+          "accepted": true
+        }
+      ],
+      "binary_sha256": {
+        "jpegxs-enc": "9dee756dd42e694da13bc7b13750989321cf4091623ae9f8b0bd1543b4920453",
+        "jpegxs-dec": "f0512ed6f4c659f88ee25f034e1ca6f781e1ef2f368dcb0dbf55a32094048da9"
+      }
+    },
+    "windows_x64": {
+      "stage": "complete",
+      "completed_fixture_sets": 38,
+      "required_fixture_sets": 38,
+      "commands": 591,
+      "encoder_comparisons": 151,
+      "decoder_comparisons": 403,
+      "frozen_stream_comparisons": 0,
+      "negative_cases": 9,
+      "cpu_ceiling_controls": [
+        {
+          "value": "c",
+          "accepted": true
+        },
+        {
+          "value": "mmx",
+          "accepted": true
+        },
+        {
+          "value": "sse",
+          "accepted": true
+        },
+        {
+          "value": "sse2",
+          "accepted": true
+        },
+        {
+          "value": "sse3",
+          "accepted": true
+        },
+        {
+          "value": "ssse3",
+          "accepted": true
+        },
+        {
+          "value": "sse4_1",
+          "accepted": true
+        },
+        {
+          "value": "sse4_2",
+          "accepted": true
+        },
+        {
+          "value": "avx",
+          "accepted": true
+        },
+        {
+          "value": "avx2",
+          "accepted": true
+        },
+        {
+          "value": "avx512",
+          "accepted": true
+        },
+        {
+          "value": "max",
+          "accepted": true
+        },
+        {
+          "value": "0",
+          "accepted": true
+        },
+        {
+          "value": "1",
+          "accepted": true
+        },
+        {
+          "value": "2",
+          "accepted": true
+        },
+        {
+          "value": "3",
+          "accepted": true
+        },
+        {
+          "value": "4",
+          "accepted": true
+        },
+        {
+          "value": "5",
+          "accepted": true
+        },
+        {
+          "value": "6",
+          "accepted": true
+        },
+        {
+          "value": "7",
+          "accepted": true
+        },
+        {
+          "value": "8",
+          "accepted": true
+        },
+        {
+          "value": "9",
+          "accepted": true
+        },
+        {
+          "value": "10",
+          "accepted": true
+        },
+        {
+          "value": "11",
+          "accepted": true
+        },
+        {
+          "value": "neon",
+          "accepted": false
+        }
+      ],
+      "binary_sha256": {
+        "jpegxs-enc.exe": "3b5db419b3911c6c9d1526b3d2057d93eb0955931a365a85a8c32bec10e8af76",
+        "jpegxs-dec.exe": "b16c0a548c58e983f59ff7cf9c8c53187b9348c8d376c10bc19513498df5585c"
+      }
+    }
+  },
+  "checks": {
+    "rust_1_89": "pass",
+    "optional_avx512_check": "pass",
+    "strict_workspace_clippy": "pass",
+    "workspace_all_target_tests": "pass",
+    "workspace_doctests": "pass",
+    "optimized_binary_c_parity": "pass",
+    "normal_dependency_graph_excludes_c_oracle_test_ffi_and_other_codecs": true
+  },
+  "replay_regression": {
+    "before_log_sha256": "1dcd939490781c328cb7de51c1145882817effff010a9a3ca30d22700331cd45",
+    "before": "real changing-file regression fails at its 5s deadline; only its own child is terminated",
+    "after": "fails promptly with a diagnostic if replay restarts at an empty origin; completed frame pixels preserved",
+    "assertions_weakened": false
+  },
+  "windows_memory_scope": "Native Job Object aggregate commit, not RSS. The outer Linux wrapper RSS measures only its launcher.",
+  "logs": {
+    "replay-after.log": {
+      "sha256": "ec0a9d71358b0e0b09e8a5a7b3c2f82d1e9f467648755be9386933668f924646",
+      "resources": [
+        "run-heavy: done rc=0 2s | peak-RSS 0.16GiB | min-avail 26128MiB | peak-load 0.31"
+      ]
+    },
+    "mac-guard.log": {
+      "sha256": "d5a70f60c2a213deca1d27959ccd226c372b3852d6a45fdbff1f695f44d795d6",
+      "resources": [
+        "run-heavy: done rc=0 5s | peak-RSS 0.15GiB | min-avail 9623MiB | peak-load 1.97"
+      ]
+    },
+    "windows-guard.log": {
+      "sha256": "582d42b8777f1cb056fbe0f5e4d59c8570c9ee13843260c3821a79bfe6aa63aa",
+      "resources": [
+        "Windows job: commit-cap=4GiB; peak-job-commit-bytes=880689152",
+        "run-heavy: done rc=0 17s | peak-RSS 0.00GiB | min-avail 7970MiB | peak-load 2.06"
+      ]
+    },
+    "workspace-guard-final.log": {
+      "sha256": "cf21b8eb33834405417c673724459b7d4ff46a1c57035ce3d62779e2e77a6fa7",
+      "resources": [
+        "run-heavy: done rc=0 13s | peak-RSS 0.17GiB | min-avail 14218MiB | peak-load 4.49"
+      ]
+    },
+    "release-guard-build.log": {
+      "sha256": "a329ac0ec04cd9ebd89333d17a6b04dcf4025863ee94554a293b78920e5947ab",
+      "resources": [
+        "run-heavy: done rc=0 3s | peak-RSS 0.26GiB | min-avail 16052MiB | peak-load 4.69"
+      ]
+    },
+    "release-guard-parity.log": {
+      "sha256": "8a3a8184d604f9e2539c239e8cb137f98e89af2e0cdee1d1b29734aea1142864",
+      "resources": [
+        "run-heavy: done rc=0 1s | peak-RSS 0.02GiB | min-avail 17895MiB | peak-load 4.69"
+      ]
+    },
+    "c-build-explicit-output.log": {
+      "sha256": "4affc9d52414aac8af29205f55175cbbd3ea4acdd95607371c61e38e8c1748dd",
+      "resources": [
+        "run-heavy: done rc=0 4s | peak-RSS 0.12GiB | min-avail 25563MiB | peak-load 0.61"
+      ]
+    }
+  },
+  "limits": [
+    "SVT numeric exit statuses and diagnostic text are not reproduced",
+    "Strict numeric parsing and checked forced-decode recovery have documented intentional differences",
+    "Exact missing SDK sample-pack shell goldens remain outside this run",
+    "Full current-main CLI equivalence on every command/malformed stream is not claimed",
+    "Native Windows ARM64 execution is not included",
+    "Alternate-codec/container transcoding is deferred"
+  ],
+  "fixture_archive_sha256": "084e1bffb85d10fd3770519a2ebd75af7c8c3ea916b03b000041ed641b1accd6",
+  "case_manifest_sha256": "8a5bb424644df8fcbcae200462bee015317a228e5a9bbcf253f65d99623597a8"
+}
