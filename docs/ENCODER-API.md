@@ -185,18 +185,19 @@ changing the existing setters:
   not silently carry dependent-frame history across a configuration change.
 
 These are design extension points, not new API signatures or implemented modes.
-When adding a typed output-budget setting, keep one authoritative rate policy;
+When extending the typed output-budget setting, retain one authoritative rate policy;
 do not leave conflicting floating-point, rational and byte targets active.
 
 ## Relationship to zencodec
 
 The native API follows the Config → Job → Executor ownership and input-binding
 split in the inspected [zencodec design](https://github.com/imazen/zencodec/blob/1fb997bb88e7405e6a315bf1f0b22f71e99be272/docs/DESIGN.md).
-It does **not** implement the zencodec traits or canonical pixel/frame adapter.
-Metadata policies, resource-limit admission, Pulse and queue contracts remain
-separate implementation work. Native `ImageRef` deliberately borrows the codec's
-existing planar storage without introducing a conversion dependency. Do not
-advertise this refactor as completed generic zencodec-media integration.
+The optional `zencodec` feature now implements shared image jobs; `media` adds
+bounded complete-frame sessions over canonical planes. See the
+[shared integration guide](SHARED-CODEC-API.md) for implemented contracts and
+qualification. Native `ImageRef` still borrows codec planes without introducing
+these dependencies. Workspace accounting, full progress reporting and additional
+metadata/policy requirements remain explicitly unqualified or refused.
 
 ## Validation
 
@@ -222,5 +223,5 @@ The [checked-policy receipt](../benchmarks/checked_encoder_api_2026-11-10.json)
 records 59 native product tests on Linux and macOS ARM64, 14 no_std API tests,
 exact-byte and strict-declaration C controls, Rust 1.89 checks and a fresh
 zero-additional-allocation job-API control for both schedules at one/four workers.
-The remaining modes and shared integration are tracked in
+The remaining modes and broader shared integration goals are tracked in
 [future goals](https://github.com/imazen/zenjpegxs/issues/5).

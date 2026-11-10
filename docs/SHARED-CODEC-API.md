@@ -5,6 +5,11 @@ and provides `jpegxs::codec::DecoderConfig`. The `media` feature also provides b
 complete-frame video sessions. This initial integration pins zencodec main at
 `1fb997bb` and its paired zenpixels revision; it is part of the open API review.
 The native planar and packet APIs remain usable without these dependencies.
+Registration uses `image/jxsc` for raw codestreams, with preferred extension
+`.jxsc` and the existing `.jxs` spelling accepted as an alias. `image/jxs`
+describes a boxed file; it is a separate format. See the
+[IANA codestream registration](https://www.iana.org/assignments/media-types/image/jxsc)
+and [boxed-file registration](https://www.iana.org/assignments/media-types/image/jxs).
 
 ```rust,ignore
 use jpegxs::EncoderConfig;
@@ -24,7 +29,8 @@ let decoded = jpegxs::codec::DecoderConfig::default()
 The shared packed route accepts RGB8 and straight RGBA8, including padded rows.
 It returns unknown transfer/primaries by default: a raw codestream does not carry
 ICC, CICP, EXIF or XMP. `with_source_color` attaches externally established facts
-without converting samples. An untransformed three/four-component stream needs
+without converting samples. Limited-range RGB retains its range; incompatible
+ICC device classes or a YUV matrix on RGB samples refuse before decoding. An untransformed three/four-component stream needs
 `with_rgb_components`; transformed RGB is identified from its header.
 Other sampling and 9–14-bit component codes use the native or media route.
 
@@ -35,7 +41,8 @@ refused: native workspace accounting is not qualified. No memory-bound capabilit
 is advertised. Allocations controlled by the adapter are fallible.
 
 Best-effort metadata setters do not create absent carriers. Orientation is baked
-into samples. Checked retention accepts an empty filtered record and refuses
+into samples. Checked retention accepts an empty filtered record (after an explicitly authorized
+orientation bake) and refuses
 fields the codestream cannot carry; later conflicting setters fail before output.
 Explicit stored-orientation preservation refuses a nonidentity orientation.
 `plan_encode` reports complete-raster acquisition, output at finish, absent color
@@ -58,6 +65,23 @@ Errors retain their original native cause, and erased incremental sessions enfor
 terminal failure and stable completion. This is functional cancellation evidence,
 not a measured wall-clock responsiveness or streaming-latency claim.
 
+## Checked operations
+
+`DecodeRequest::start_controlled` works through a registered `CodecSet`.
+The decoder establishes geometry and the actual output descriptor, then suspends
+before native reconstruction or sink effects. Repeated steps retain that exact
+boundary; only a matching adoption reply resumes the operation. Unknown color
+remains unknown in these final facts. A required descriptor can refuse it before
+output. The ordinary step API refuses controlled execution instead of silently
+adopting interpretation.
+
+The supplied `StorageBudget` admits retained compressed header/frame copies,
+including simultaneous old/new allocations while growing. This allowance excludes
+native framing/reconstruction and transient packing scratch; it is not the
+unqualified `max_memory_bytes` cap. Tests check zero-budget refusal before sink
+work, release after drop, one-shot pixels, and rows before EOF on a multi-slice
+fixed-rate frame. Lossless still waits for the complete compressed frame.
+
 ## Video sessions
 
 `codec::media::VideoEncoder` and `VideoDecoder` implement zencodec-media send/receive.
@@ -71,18 +95,23 @@ Sessions retain native execution state, publish at most one queued result, and
 return `ReceivePending` without taking another input when output is waiting.
 Packets are independently decodable, with unchanged timestamps/durations and no
 lookahead. Retained frame owners remain valid across reset and decoder drop.
-Use the shared fused session wrappers for terminal-error policy. These are
+Session errors are terminal; decoder reset clears that state. These are
 complete-frame sessions: slice-packet publication remains the native API.
 No container I/O, audio codec or alternate-codec transcode is added here.
 
 ## Qualification
 
+The [dated receipt](../benchmarks/shared_contracts_2026-11-10.json) records
+59 product units plus 12 image and 3 media integration tests on Linux and native
+macOS ARM64, the same integration tests with product std disabled, strict Clippy,
+docs, WASM compilation and Rust 1.89 checks. These are separate execution counts.
+
 `just shared-contract-test` runs the current image and media testkits. Image
 checks cover pixel/cross-path equivalence, orientation, metadata privacy,
 capability/fidelity honesty, color context, typed errors, truncation, incremental
 chunking/cancellation and a sink-triggered timeout regression. A larger fixture
-admits the unchanged fidelity checks: the testkit's 40x24 RGBA image cannot always
-fit the codec's fixed 4-bpp default. Unsupported HDR/gain-map/animation capabilities
+admits the unchanged fidelity checks: the native encoder refuses the testkit's 40x24 RGBA image
+at its fixed 4-bpp default. Unsupported HDR/gain-map/animation capabilities
 remain false; successful applicability checks do not establish those features.
 
 The video matrix exercises 16 combinations: RGB, RGBA, YUV422 and YUV420 at

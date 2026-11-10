@@ -19,10 +19,10 @@ pub static FORMAT: ImageFormatDefinition = ImageFormatDefinition::new(
     "jpegxs",
     None,
     "JPEG XS",
-    "jxs",
-    &["jxs"],
-    "image/jxs",
-    &["image/jxs"],
+    "jxsc",
+    &["jxsc", "jxs"],
+    "image/jxsc",
+    &["image/jxsc"],
     true,
     false,
     true,
@@ -120,6 +120,7 @@ pub struct EncodeJob {
     metadata: Metadata,
     required_metadata: Option<Metadata>,
     orientation: zencodec::encode::EncodeOrientation,
+    orientation_explicit: bool,
 }
 /// One shared image encode, with limits and cancellation retained from its job.
 pub struct Encoder {
@@ -150,6 +151,7 @@ impl zencodec::encode::EncoderConfig for crate::EncoderConfig {
             metadata: Metadata::none(),
             required_metadata: None,
             orientation: zencodec::encode::EncodeOrientation::Bake,
+            orientation_explicit: false,
         }
     }
 }
@@ -180,6 +182,7 @@ impl zencodec::encode::EncodeJob for EncodeJob {
             _ => return Err(UnsupportedOperation::EncodeOrientation),
         }
         self.orientation = mode;
+        self.orientation_explicit = true;
         Ok(())
     }
     fn try_set_metadata_policy(
@@ -191,7 +194,13 @@ impl zencodec::encode::EncodeJob for EncodeJob {
         // The codestream carries no metadata. A checked retention request may
         // clear all metadata, but cannot promise an absent carrier. Baking an
         // orientation is authorized separately through the orientation mode.
-        if filtered != Metadata::none() {
+        let mut retained = filtered.clone();
+        if self.orientation_explicit
+            && matches!(self.orientation, zencodec::encode::EncodeOrientation::Bake)
+        {
+            retained.orientation = zencodec::Orientation::Identity;
+        }
+        if retained != Metadata::none() {
             return Err(Box::new(UnsupportedOperation::MetadataRetention));
         }
         self.metadata = filtered.clone();
@@ -203,8 +212,11 @@ impl zencodec::encode::EncodeJob for EncodeJob {
         declaration: &zencodec::encode::EncodeDeclaration<'_>,
     ) -> Result<zencodec::encode::EncodePlan, zencodec::decode::BoxedError> {
         self.validate()?;
-        self.control
-            .dimensions(declaration.width, declaration.height)?;
+        let (width, height) = self
+            .metadata
+            .orientation
+            .output_dimensions(declaration.width, declaration.height);
+        self.control.dimensions(width, height)?;
         let d = declaration.descriptor;
         if !d.layout_compatible(PixelDescriptor::RGB8)
             && !d.layout_compatible(PixelDescriptor::RGBA8)
@@ -413,6 +425,19 @@ impl DecodeJob {
         {
             return Err(unsupported(UnsupportedOperation::PixelFormat));
         }
+        let context = self.config.source.to_color_context();
+        if context.icc.as_ref().is_some_and(|icc| {
+            zenpixels::ColorModel::from_icc(icc) != Some(zenpixels::ColorModel::Rgb)
+        }) || context.icc.is_none()
+            && context
+                .cicp
+                .is_some_and(|c| !matches!(c.matrix_coefficients, 0 | 2))
+        {
+            return Err(CodecError::new(
+                Some("jpegxs"),
+                ErrorCategory::Request(RequestError::CmsRequired),
+            ));
+        }
         let d = if l.plane_count == 4 {
             PixelDescriptor::RGBA8
         } else {
@@ -425,20 +450,23 @@ impl DecodeJob {
             .with_source_color(self.config.source.clone());
         // The raw format has no default transfer/primaries. Only explicit source
         // facts authorize a color label; the legacy helper assumes sRGB otherwise.
-        let desc = if self.config.source.cicp.is_some() || self.config.source.icc_profile.is_some()
-        {
-            zencodec::helpers::descriptor_for_decoded_pixels_v2(
-                if l.plane_count == 4 {
-                    zenpixels::PixelFormat::Rgba8
-                } else {
-                    zenpixels::PixelFormat::Rgb8
-                },
-                &self.config.source,
-                None,
-            )
-        } else {
-            d
-        };
+        let mut desc =
+            if self.config.source.cicp.is_some() || self.config.source.icc_profile.is_some() {
+                zencodec::helpers::descriptor_for_decoded_pixels_v2(
+                    if l.plane_count == 4 {
+                        zenpixels::PixelFormat::Rgba8
+                    } else {
+                        zenpixels::PixelFormat::Rgb8
+                    },
+                    &self.config.source,
+                    None,
+                )
+            } else {
+                d
+            };
+        if context.icc.is_none() && context.cicp.is_some_and(|c| !c.full_range) {
+            desc = desc.with_signal_range(zenpixels::SignalRange::Narrow);
+        }
         info.source_color.bit_depth = Some(8);
         info.source_color.channel_count = Some(l.plane_count);
         Ok((info, desc))
@@ -526,6 +554,16 @@ impl<'a> zencodec::decode::DecodeJob<'a> for DecodeJob {
             pixels.descriptor(),
         ))
     }
+    fn dyn_controlled_decoder(
+        self,
+        _preferred: &[PixelDescriptor],
+        storage: zencodec::storage::StorageBudget,
+    ) -> Result<Box<zencodec::decode::DynControlledDecoder>, zencodec::decode::BoxedError> {
+        self.control.check()?;
+        Ok(zencodec::decode::erase_controlled(
+            incremental::Incremental::controlled(self, storage),
+        ))
+    }
     fn dyn_incremental_decoder(
         self,
         _preferred: &[PixelDescriptor],
@@ -552,6 +590,10 @@ impl<'a> zencodec::decode::DecodeJob<'a> for DecodeJob {
 }
 impl zencodec::decode::Decode for Decoder<'_> {
     type Error = CodecError;
+    fn prepare_output(&mut self) -> Result<Option<PixelDescriptor>, CodecError> {
+        self.job.control.check()?;
+        Ok(Some(self.desc))
+    }
     fn decode(self) -> Result<DecodeOutput, CodecError> {
         self.job.control.check()?;
         let mut config = self.job.config.native;

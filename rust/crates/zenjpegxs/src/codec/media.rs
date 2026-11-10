@@ -1,6 +1,6 @@
 //! One-frame queues, no temporal lookahead, exact packet timestamps. Sessions
 //! operate on complete frames/packets; slice-local progressive I/O remains the
-//! native packet API. Use the shared fused wrappers for terminal-error policy.
+//! native packet API. Errors are terminal; decoder reset starts a fresh operation.
 use crate::{ColourFormat, ImageLayout};
 use alloc::{sync::Arc, vec::Vec};
 use zencodec::time::TimeBase;
@@ -63,7 +63,8 @@ fn admit(i: &FrameInterpretation, l: ResourceLimits) -> Result<SampleEncoding> {
     .dimensions(g.coded_width, g.coded_height)
     .map_err(SessionError::Codec)?;
     let e = i.uniform_code_encoding().ok_or_else(unsupported)?;
-    if !(8..=14).contains(&e.code_bits())
+    if !matches!(e.storage(), ChannelType::U8 | ChannelType::U16)
+        || !(8..=14).contains(&e.code_bits())
         || (e.storage() == ChannelType::U8) != (e.code_bits() == 8)
     {
         return Err(unsupported());
@@ -111,6 +112,7 @@ pub struct VideoEncoder {
     ended: bool,
     ordinal: u64,
     lossless: bool,
+    failed: bool,
 }
 impl VideoEncoder {
     /// Prepare an epoch; the supplied interpretation is checked on every frame.
@@ -149,12 +151,12 @@ impl VideoEncoder {
             ended: false,
             ordinal: 0,
             lossless,
+            failed: false,
         })
     }
 }
-impl zencodec_media::session::VideoEncoder for VideoEncoder {
-    type Error = CodecError;
-    fn send(&mut self, frame: &Frame, pulse: Option<&dyn Pulse>) -> Result<SendStatus> {
+impl VideoEncoder {
+    fn send_inner(&mut self, frame: &Frame, pulse: Option<&dyn Pulse>) -> Result<SendStatus> {
         check(pulse)?;
         if self.ended {
             return Err(SessionError::Protocol(ProtocolViolation::SendAfterEnd));
@@ -258,7 +260,7 @@ impl zencodec_media::session::VideoEncoder for VideoEncoder {
         self.pending = Some(packet);
         Ok(SendStatus::Accepted)
     }
-    fn receive(&mut self, pulse: Option<&dyn Pulse>) -> Result<Receive<Packet>> {
+    fn receive_inner(&mut self, pulse: Option<&dyn Pulse>) -> Result<Receive<Packet>> {
         check(pulse)?;
         Ok(match self.pending.take() {
             Some(p) => Receive::Ready(p),
@@ -266,14 +268,14 @@ impl zencodec_media::session::VideoEncoder for VideoEncoder {
             None => Receive::NeedInput,
         })
     }
-    fn end_input(&mut self) -> Result<()> {
+    fn end_input_inner(&mut self) -> Result<()> {
         self.ended = true;
         Ok(())
     }
-    fn output_config(&self) -> Option<&CodecConfig> {
+    fn output_config_inner(&self) -> Option<&CodecConfig> {
         Some(&self.config)
     }
-    fn output_fidelity(&self) -> Option<zencodec::encode::Fidelity> {
+    fn output_fidelity_inner(&self) -> Option<zencodec::encode::Fidelity> {
         if self.lossless {
             Some(zencodec::encode::Fidelity::Lossless)
         } else {
@@ -294,6 +296,7 @@ pub struct VideoDecoder {
     limits: MediaLimits,
     pending: Option<Frame>,
     ended: bool,
+    failed: bool,
 }
 impl VideoDecoder {
     /// Set externally established interpretation and allocation/queue controls.
@@ -321,12 +324,12 @@ impl VideoDecoder {
             limits,
             pending: None,
             ended: false,
+            failed: false,
         })
     }
 }
-impl zencodec_media::session::VideoDecoder for VideoDecoder {
-    type Error = CodecError;
-    fn configure(&mut self, config: &CodecConfig, pulse: Option<&dyn Pulse>) -> Result<()> {
+impl VideoDecoder {
+    fn configure_inner(&mut self, config: &CodecConfig, pulse: Option<&dyn Pulse>) -> Result<()> {
         check(pulse)?;
         if !matches!(&config.codec,CodecId::Other(tag) if tag.as_str()=="jxsm" || tag.as_str()=="jpegxs")
         {
@@ -360,7 +363,7 @@ impl zencodec_media::session::VideoDecoder for VideoDecoder {
         self.config = Some(config.clone());
         Ok(())
     }
-    fn send(&mut self, packet: &mut Packet, pulse: Option<&dyn Pulse>) -> Result<SendStatus> {
+    fn send_inner(&mut self, packet: &mut Packet, pulse: Option<&dyn Pulse>) -> Result<SendStatus> {
         check(pulse)?;
         if self.ended {
             return Err(SessionError::Protocol(ProtocolViolation::SendAfterEnd));
@@ -486,7 +489,7 @@ impl zencodec_media::session::VideoDecoder for VideoDecoder {
         packet.take();
         Ok(SendStatus::Accepted)
     }
-    fn receive(&mut self, pulse: Option<&dyn Pulse>) -> Result<Receive<Frame>> {
+    fn receive_inner(&mut self, pulse: Option<&dyn Pulse>) -> Result<Receive<Frame>> {
         check(pulse)?;
         Ok(match self.pending.take() {
             Some(p) => Receive::Ready(p),
@@ -494,17 +497,79 @@ impl zencodec_media::session::VideoDecoder for VideoDecoder {
             None => Receive::NeedInput,
         })
     }
-    fn end_input(&mut self) -> Result<()> {
+    fn end_input_inner(&mut self) -> Result<()> {
         self.ended = true;
         Ok(())
     }
-    fn reset(&mut self) -> Result<()> {
+    fn reset_inner(&mut self) -> Result<()> {
         self.pending = None;
         self.decoder = None;
         self.ended = false;
         Ok(())
     }
-    fn stream_info(&self) -> Option<&VideoStreamInfo> {
+    fn stream_info_inner(&self) -> Option<&VideoStreamInfo> {
         self.stream.as_ref()
+    }
+}
+
+impl VideoEncoder {
+    fn guarded<T>(&mut self, run: impl FnOnce(&mut Self) -> Result<T>) -> Result<T> {
+        if self.failed {
+            return Err(SessionError::Finished);
+        }
+        let result = run(self);
+        self.failed = result.is_err();
+        result
+    }
+}
+impl zencodec_media::session::VideoEncoder for VideoEncoder {
+    type Error = CodecError;
+    fn send(&mut self, frame: &Frame, pulse: Option<&dyn Pulse>) -> Result<SendStatus> {
+        self.guarded(|s| s.send_inner(frame, pulse))
+    }
+    fn receive(&mut self, pulse: Option<&dyn Pulse>) -> Result<Receive<Packet>> {
+        self.guarded(|s| s.receive_inner(pulse))
+    }
+    fn end_input(&mut self) -> Result<()> {
+        self.guarded(Self::end_input_inner)
+    }
+    fn output_config(&self) -> Option<&CodecConfig> {
+        self.output_config_inner()
+    }
+    fn output_fidelity(&self) -> Option<zencodec::encode::Fidelity> {
+        self.output_fidelity_inner()
+    }
+}
+impl VideoDecoder {
+    fn guarded<T>(&mut self, run: impl FnOnce(&mut Self) -> Result<T>) -> Result<T> {
+        if self.failed {
+            return Err(SessionError::Finished);
+        }
+        let result = run(self);
+        self.failed = result.is_err();
+        result
+    }
+}
+impl zencodec_media::session::VideoDecoder for VideoDecoder {
+    type Error = CodecError;
+    fn configure(&mut self, config: &CodecConfig, pulse: Option<&dyn Pulse>) -> Result<()> {
+        self.guarded(|s| s.configure_inner(config, pulse))
+    }
+    fn send(&mut self, packet: &mut Packet, pulse: Option<&dyn Pulse>) -> Result<SendStatus> {
+        self.guarded(|s| s.send_inner(packet, pulse))
+    }
+    fn receive(&mut self, pulse: Option<&dyn Pulse>) -> Result<Receive<Frame>> {
+        self.guarded(|s| s.receive_inner(pulse))
+    }
+    fn end_input(&mut self) -> Result<()> {
+        self.guarded(Self::end_input_inner)
+    }
+    fn reset(&mut self) -> Result<()> {
+        let result = self.reset_inner();
+        self.failed = result.is_err();
+        result
+    }
+    fn stream_info(&self) -> Option<&VideoStreamInfo> {
+        self.stream_info_inner()
     }
 }

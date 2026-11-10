@@ -200,3 +200,113 @@ fn media_testkits_and_independent_pixels() {
         }
     }
 }
+
+#[test]
+fn media_pulse_testkit() {
+    use zencodec_media::session::SessionError;
+    let i = interpretation(
+        10,
+        6,
+        &[PlaneRole::Luma, PlaneRole::Cb, PlaneRole::Cr],
+        Sub::Yuv422,
+    );
+    let f = frame(i.clone(), 19);
+    let limit = zencodec_testkit::pulse::Limits {
+        checkpoints: 256,
+        trace_capacity: 4096,
+    };
+    zencodec_testkit::pulse::check_checkpoints(
+        limit,
+        |p| {
+            let mut e = enc(i.clone());
+            e.send(&f, Some(p))?;
+            e.receive(Some(p))?;
+            Ok(())
+        },
+        |e: &SessionError<zencodec::CodecError>| match e {
+            SessionError::Cancelled(r) => Some(*r),
+            _ => None,
+        },
+        |_, _| Ok(()),
+    )
+    .unwrap();
+    let mut e = enc(i.clone());
+    let config = e.output_config().unwrap().clone();
+    e.send(&f, None).unwrap();
+    let Receive::Ready(packet) = e.receive(None).unwrap() else {
+        panic!("missing packet")
+    };
+    zencodec_testkit::pulse::check_checkpoints(
+        limit,
+        |p| {
+            let mut d = dec(i.clone());
+            d.configure(&config, Some(p))?;
+            let mut packet = packet.clone();
+            d.send(&mut packet, Some(p))?;
+            d.receive(Some(p))?;
+            Ok(())
+        },
+        |e: &SessionError<zencodec::CodecError>| match e {
+            SessionError::Cancelled(r) => Some(*r),
+            _ => None,
+        },
+        |_, _| Ok(()),
+    )
+    .unwrap();
+}
+
+#[test]
+fn direct_session_errors_are_terminal_until_decoder_reset() {
+    use zencodec::{
+        NoPulse,
+        enough::{Stop, StopReason},
+        how_far::StopOnly,
+    };
+    use zencodec_media::session::{ProtocolViolation, SessionError};
+    struct Stopped;
+    impl Stop for Stopped {
+        fn check(&self) -> Result<(), StopReason> {
+            Err(StopReason::Cancelled)
+        }
+    }
+    let i = interpretation(
+        8,
+        0,
+        &[PlaneRole::Red, PlaneRole::Green, PlaneRole::Blue],
+        Sub::Yuv444,
+    );
+    let f = frame(i.clone(), 0);
+    let p = StopOnly::new(Stopped);
+    let mut e = enc(i.clone());
+    assert!(matches!(
+        e.send(&f, Some(&p)),
+        Err(SessionError::Cancelled(StopReason::Cancelled))
+    ));
+    assert!(matches!(
+        e.send(&f, Some(&NoPulse)),
+        Err(SessionError::Finished)
+    ));
+    assert!(matches!(e.receive(None), Err(SessionError::Finished)));
+    assert!(matches!(e.end_input(), Err(SessionError::Finished)));
+    let mut e = enc(i.clone());
+    let config = e.output_config().unwrap().clone();
+    e.send(&f, None).unwrap();
+    let Receive::Ready(mut packet) = e.receive(None).unwrap() else {
+        panic!("missing packet")
+    };
+    let mut d = dec(i);
+    d.configure(&config, None).unwrap();
+    let mut wrong = packet.clone().with_config_epoch(config.epoch + 1);
+    assert!(matches!(
+        d.send(&mut wrong, None),
+        Err(SessionError::Protocol(ProtocolViolation::EpochMismatch))
+    ));
+    assert!(!wrong.is_taken());
+    assert!(matches!(
+        d.send(&mut packet, None),
+        Err(SessionError::Finished)
+    ));
+    d.reset().unwrap();
+    assert_eq!(d.send(&mut packet, None).unwrap(), SendStatus::Accepted);
+    assert!(matches!(d.receive(None), Ok(Receive::Ready(_))));
+}

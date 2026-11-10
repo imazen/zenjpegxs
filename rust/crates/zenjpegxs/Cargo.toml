@@ -21,9 +21,9 @@ media = ["zencodec", "dep:zencodec-media"]
 avx512 = ["archmage/avx512", "magetypes/avx512"]
 
 [dependencies]
-zenmeta = { git = "https://github.com/imazen/zencodec", rev = "1fb997bb", optional = true, default-features = false }
-zencodec = { git = "https://github.com/imazen/zencodec", rev = "1fb997bb", optional = true, default-features = false }
-zencodec-media = { git = "https://github.com/imazen/zencodec", rev = "1fb997bb", optional = true, default-features = false }
+zenmeta = { version = "0.1.0", git = "https://github.com/imazen/zencodec", rev = "1fb997bb", optional = true, default-features = false }
+zencodec = { version = ">=0.2.0, <0.4.0", git = "https://github.com/imazen/zencodec", rev = "1fb997bb", optional = true, default-features = false }
+zencodec-media = { version = "0.1.0", git = "https://github.com/imazen/zencodec", rev = "1fb997bb", optional = true, default-features = false }
 zenpixels = { version = ">=0.3.1, <0.5.0", optional = true, default-features = false }
 archmage = { version = "=0.9.31", default-features = false, features = ["macros"] }
 magetypes = { version = "=0.9.31", default-features = false }
@@ -32,8 +32,9 @@ magetypes = { version = "=0.9.31", default-features = false }
 rayon-core = { version = "=1.13.0", optional = true }
 
 [dev-dependencies]
-zencodec-testkit = { git = "https://github.com/imazen/zencodec", rev = "1fb997bb" }
-zencodec-media-testkit = { git = "https://github.com/imazen/zencodec", rev = "1fb997bb" }
+zencodec-io = { version = "0.1.0", git = "https://github.com/imazen/zencodec", rev = "1fb997bb", features = ["std"] }
+zencodec-testkit = { version = ">=0.2.0, <0.4.0", git = "https://github.com/imazen/zencodec", rev = "1fb997bb" }
+zencodec-media-testkit = { version = "0.1.0", git = "https://github.com/imazen/zencodec", rev = "1fb997bb" }
 codec-corpus = "=1.1.0"
 archmage = { version = "=0.9.31", features = ["testable_dispatch"] }
 zenjpegxs-cref = { path = "../zenjpegxs-cref" }

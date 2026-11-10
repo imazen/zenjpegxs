@@ -567,3 +567,14 @@ encoder-api-test:
 # Shared contracts pinned to zencodec main; serializes with the upstream lane.
 shared-contract-test:
     flock "$HOME/tmp/jpegxs-20261110-heavy.lock" {{heavy_runner}} --mem 6G --jobs 4 -- cargo test --manifest-path rust/Cargo.toml -p jpegxs --features media --test shared_contracts --test media_contracts
+
+shared-contract-check:
+    flock "$HOME/tmp/jpegxs-20261110-heavy.lock" {{heavy_runner}} --mem 6G --jobs 4 -- cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets --features jpegxs/media,jpegxs/avx512 -- -D warnings
+    flock "$HOME/tmp/jpegxs-20261110-heavy.lock" {{heavy_runner}} --mem 6G --jobs 4 -- cargo test --manifest-path rust/Cargo.toml --workspace --all-targets --features jpegxs/media,jpegxs/avx512
+    flock "$HOME/tmp/jpegxs-20261110-heavy.lock" {{heavy_runner}} --mem 4G --jobs 4 -- cargo test --manifest-path rust/Cargo.toml --workspace --doc --features jpegxs/media
+    flock "$HOME/tmp/jpegxs-20261110-heavy.lock" {{heavy_runner}} --mem 4G --jobs 4 -- cargo check --manifest-path rust/Cargo.toml -p jpegxs --no-default-features --features media
+    flock "$HOME/tmp/jpegxs-20261110-heavy.lock" {{heavy_runner}} --mem 4G --jobs 4 -- cargo check --manifest-path rust/Cargo.toml -p jpegxs --no-default-features --features media --target wasm32-unknown-unknown
+    flock "$HOME/tmp/jpegxs-20261110-heavy.lock" {{heavy_runner}} --mem 4G --jobs 4 -- cargo +1.89.0 check --manifest-path rust/Cargo.toml -p jpegxs --no-default-features --features media
+
+shared-contract-no-std-test:
+    flock "$HOME/tmp/jpegxs-20261110-heavy.lock" {{heavy_runner}} --mem 6G --jobs 4 -- cargo test --manifest-path rust/Cargo.toml -p jpegxs --no-default-features --features media --test shared_contracts --test media_contracts

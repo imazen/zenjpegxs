@@ -25,9 +25,62 @@ fn check(c: &Control, p: Option<&dyn Pulse>) -> Result<()> {
     Ok(())
 }
 
+// Managed storage covers retained compressed copies. Native reconstruction,
+// framing and transient interleave scratch remain outside this allowance.
+struct Bytes {
+    budget: Option<zencodec::storage::StorageBudget>,
+    owned: Option<zencodec::storage::OwnedStorage<u8>>,
+    plain: Vec<u8>,
+    len: usize,
+}
+impl Bytes {
+    fn new(budget: Option<zencodec::storage::StorageBudget>) -> Self {
+        Self {
+            budget,
+            owned: None,
+            plain: Vec::new(),
+            len: 0,
+        }
+    }
+    fn append(&mut self, bytes: &[u8]) -> core::result::Result<(), CodecError> {
+        let wanted = self.len.checked_add(bytes.len()).ok_or_else(invalid)?;
+        if let Some(budget) = &self.budget {
+            if self.owned.as_ref().is_none_or(|b| b.len() < wanted) {
+                let mut next = budget.bytes(wanted).map_err(|e| {
+                    CodecError::from_parts(
+                        Some("jpegxs"),
+                        ErrorCategory::Resource(ResourceError::Limits(zencodec::LimitKind::Memory)),
+                        Box::new(e),
+                    )
+                })?;
+                next.as_mut_slice()[..self.len].copy_from_slice(self);
+                self.owned = Some(next);
+            }
+            self.owned.as_mut().unwrap().as_mut_slice()[self.len..wanted].copy_from_slice(bytes);
+        } else {
+            self.plain
+                .try_reserve_exact(bytes.len())
+                .map_err(|_| native_error(crate::Error::OutOfMemory))?;
+            self.plain.extend_from_slice(bytes);
+        }
+        self.len = wanted;
+        Ok(())
+    }
+}
+impl core::ops::Deref for Bytes {
+    type Target = [u8];
+    fn deref(&self) -> &[u8] {
+        if let Some(b) = &self.owned {
+            &b.as_slice()[..self.len]
+        } else {
+            &self.plain
+        }
+    }
+}
+
 pub(super) struct Incremental {
     job: super::DecodeJob,
-    header: Vec<u8>,
+    header: Bytes,
     target: usize,
     stage: u8,
     offset: u64,
@@ -37,7 +90,11 @@ pub(super) struct Incremental {
     decoder: Option<crate::PacketDecoder>,
     info: Option<ImageInfo>,
     desc: Option<PixelDescriptor>,
-    full: Option<Vec<u8>>,
+    full: Option<Bytes>,
+    storage: Option<zencodec::storage::StorageBudget>,
+    controlled: bool,
+    adopted: bool,
+    boundary: Option<zencodec::decode::DecodeBoundary>,
     complete: bool,
     details: Option<DecodeDetails>,
 }
@@ -45,7 +102,7 @@ impl Incremental {
     pub(super) fn new(job: super::DecodeJob) -> Self {
         Self {
             job,
-            header: Vec::new(),
+            header: Bytes::new(None),
             target: 2,
             stage: 0,
             offset: 0,
@@ -56,9 +113,23 @@ impl Incremental {
             info: None,
             desc: None,
             full: None,
+            storage: None,
+            controlled: false,
+            adopted: false,
+            boundary: None,
             complete: false,
             details: None,
         }
+    }
+    pub(super) fn controlled(
+        job: super::DecodeJob,
+        storage: zencodec::storage::StorageBudget,
+    ) -> Self {
+        let mut decoder = Self::new(job);
+        decoder.header = Bytes::new(Some(storage.clone()));
+        decoder.storage = Some(storage);
+        decoder.controlled = true;
+        decoder
     }
     fn need(&mut self, used: usize, input: Input<'_>) -> Result<Progress> {
         if input.total_len.is_some_and(|n| n <= self.offset) {
@@ -90,17 +161,14 @@ impl Incremental {
         p: Option<&dyn Pulse>,
     ) -> Result<Progress> {
         let mut used = 0;
-        while used < input.bytes.len() {
+        while used < input.bytes.len() || self.header.len() == self.target {
             check(&self.job.control, p)?;
             if self.target > MAX_PACKET {
                 return Err(StepError::Codec(invalid()));
             }
             let n = (self.target - self.header.len()).min(input.bytes.len() - used);
             self.charge(n)?;
-            self.header
-                .try_reserve(n)
-                .map_err(|_| StepError::Codec(native_error(crate::Error::OutOfMemory)))?;
-            self.header.extend_from_slice(&input.bytes[used..used + n]);
+            codec(self.header.append(&input.bytes[used..used + n]))?;
             used += n;
             self.offset += n as u64;
             if self.header.len() != self.target {
@@ -108,7 +176,7 @@ impl Incremental {
             }
             match self.stage {
                 0 => {
-                    if self.header != [0xff, 0x10] {
+                    if *self.header != [0xff, 0x10] {
                         return Err(StepError::Codec(native_error(
                             crate::Error::InvalidBitstream,
                         )));
@@ -141,6 +209,26 @@ impl Incremental {
                 4 => {
                     // Geometry/limit admission precedes the framer's native allocation.
                     let (info, desc) = codec(self.job.admission(&self.header))?;
+                    if self.controlled && !self.adopted {
+                        use zencodec::decode::{
+                            DecodeBoundary, InterpretationFacts, InterpretationState,
+                        };
+                        self.boundary = Some(
+                            DecodeBoundary::new(InterpretationFacts::new(
+                                info.width,
+                                info.height,
+                                Some(desc),
+                                InterpretationState::Final,
+                            ))
+                            .map_err(StepError::Control)?,
+                        );
+                        self.info = Some(info);
+                        self.desc = Some(desc);
+                        return Ok(Progress::new(
+                            used,
+                            Event::Metadata(MetadataUpdate::HeaderReady),
+                        ));
+                    }
                     let mut h = crate::header::HeaderConst::default();
                     let mut d = crate::header::HeaderDynamic::default();
                     native(crate::header::get_header(
@@ -152,11 +240,8 @@ impl Incremental {
                     let taken = native(f.feed(&self.header))?;
                     let (_, header) = f.packet().ok_or_else(|| StepError::Codec(invalid()))?;
                     if d.fq == 0 {
-                        let mut bytes = Vec::new();
-                        bytes.try_reserve(header.len()).map_err(|_| {
-                            StepError::Codec(native_error(crate::Error::OutOfMemory))
-                        })?;
-                        bytes.extend_from_slice(header);
+                        let mut bytes = Bytes::new(self.storage.clone());
+                        codec(bytes.append(header))?;
                         self.full = Some(bytes);
                     } else {
                         let mut config = self.job.config.native;
@@ -168,7 +253,7 @@ impl Incremental {
                     native(f.advance())?;
                     native(f.feed(&self.header[taken..]))?;
                     self.framer = Some(f);
-                    self.header = Vec::new();
+                    self.header = Bytes::new(self.storage.clone());
                     sink.begin(info.width, info.height, desc)
                         .map_err(StepError::Sink)?;
                     check(&self.job.control, p)?;
@@ -217,9 +302,8 @@ impl Incremental {
         check(&self.job.control, p)
     }
 }
-impl IncrementalDecode for Incremental {
-    type Error = CodecError;
-    fn step(
+impl Incremental {
+    fn step_inner(
         &mut self,
         input: Input<'_>,
         sink: &mut dyn DecodeRowSink,
@@ -266,10 +350,7 @@ impl IncrementalDecode for Incremental {
             return self.need(used, input);
         };
         let (first, pixels) = if let Some(bytes) = &mut self.full {
-            bytes
-                .try_reserve(packet.len())
-                .map_err(|_| StepError::Codec(native_error(crate::Error::OutOfMemory)))?;
-            bytes.extend_from_slice(packet);
+            codec(bytes.append(packet))?;
             native(f.advance())?;
             if !last {
                 return self.need(used, input);
@@ -339,6 +420,23 @@ impl IncrementalDecode for Incremental {
             },
         ))
     }
+}
+impl IncrementalDecode for Incremental {
+    type Error = CodecError;
+    fn step(
+        &mut self,
+        input: Input<'_>,
+        sink: &mut dyn DecodeRowSink,
+        p: Option<&dyn Pulse>,
+    ) -> Result<Progress> {
+        if self.controlled {
+            check(&self.job.control, p)?;
+            return Err(StepError::Control(
+                zencodec::decode::ControlError::UnhandledBoundary,
+            ));
+        }
+        self.step_inner(input, sink, p)
+    }
     fn requested(&self) -> &[InputRequest] {
         if self.need { &self.requests } else { &[] }
     }
@@ -350,5 +448,55 @@ impl IncrementalDecode for Incremental {
     }
     fn take_details(&mut self) -> Option<DecodeDetails> {
         self.details.take()
+    }
+}
+
+impl zencodec::decode::ControlledIncrementalDecode for Incremental {
+    fn step_controlled(
+        &mut self,
+        input: Input<'_>,
+        sink: &mut dyn DecodeRowSink,
+        p: Option<&dyn Pulse>,
+    ) -> Result<zencodec::decode::ControlledProgress> {
+        check(&self.job.control, p)?;
+        if !self.controlled {
+            return Err(StepError::Control(
+                zencodec::decode::ControlError::NotControlled,
+            ));
+        }
+        if let Some(boundary) = self.boundary {
+            return Ok(zencodec::decode::ControlledProgress::Suspended {
+                consumed: 0,
+                boundary,
+            });
+        }
+        let progress = self.step_inner(input, sink, p)?;
+        Ok(if let Some(boundary) = self.boundary {
+            zencodec::decode::ControlledProgress::Suspended {
+                consumed: progress.consumed,
+                boundary,
+            }
+        } else {
+            progress.into()
+        })
+    }
+    fn resume(
+        &mut self,
+        id: zencodec::decode::BoundaryId,
+        action: zencodec::decode::BoundaryAction,
+        p: Option<&dyn Pulse>,
+    ) -> Result<()> {
+        check(&self.job.control, p)?;
+        let boundary = self.boundary.ok_or(StepError::Control(
+            zencodec::decode::ControlError::InvalidReply,
+        ))?;
+        if boundary.id() != id || !action.permits(boundary.facts()) {
+            return Err(StepError::Control(
+                zencodec::decode::ControlError::InvalidReply,
+            ));
+        }
+        self.adopted = true;
+        self.boundary = None;
+        Ok(())
     }
 }

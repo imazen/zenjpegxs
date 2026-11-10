@@ -332,6 +332,7 @@ dependencies = [
  "magetypes",
  "rayon-core",
  "zencodec",
+ "zencodec-io",
  "zencodec-media",
  "zencodec-media-testkit",
  "zencodec-testkit",

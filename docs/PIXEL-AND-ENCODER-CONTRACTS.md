@@ -7,11 +7,16 @@ fixed-shape route is explicitly named `EncoderSession` / `EncoderSessionConfig`.
 See the [API guide and migration](ENCODER-API.md).
 
 This resolves the native constructor naming and input-binding issue identified
-in the initial review. It does not implement the generic zencodec traits or a
-canonical zenpixels/frame adapter. The product retains its no_std borrowed-plane
-path without adding pixel/conversion dependencies.
+in the initial review. The subsequent optional
+[shared adapter](SHARED-CODEC-API.md) implements generic image traits and canonical
+video planes, with their own qualification. The default native path retains its
+no_std borrowed planes without pixel/conversion dependencies.
 
 ## Dependency state
+
+Earlier native/media-gate snapshot (the standalone media tool retains these
+pins). The optional product adapter now follows zencodec main `1fb997bb` and its
+paired zenpixels `fde59b96`; see the shared integration inventory.
 
 Observed committed revisions:
 
@@ -67,7 +72,7 @@ declarations are admitted through a replacement session before replacing the
 previous one. Errors clear reusable output lengths. Failed admission preserves
 the previous session.
 
-The future trait adapter must retain metadata/policy, resource limits and Pulse,
+The shared trait adapter must retain metadata/policy requirements, resource limits and Pulse,
 with limits before native admission and controlled terminal behavior. It must
 use canonical planar interpretation/sample contracts, not flatten subsampled
 YUV into an invented RGB `PixelSlice`. Generic planning must truthfully report

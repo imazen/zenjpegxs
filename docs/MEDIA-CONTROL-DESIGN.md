@@ -4,14 +4,17 @@ Read the [budget/job/session proposal](ENCODER-API-DESIGN.md) for the updated
 public boundary. This document supplies the detailed control and streaming
 requirements for its media/native adapters.
 
-This is an implementation proposal, not a claim that the adapters or control
-hooks have shipped. It follows the current zencodec-media session and Pulse
+This document records the broader design. The
+[shared integration guide](SHARED-CODEC-API.md) identifies the optional image jobs,
+complete-frame sessions and controlled decode hooks implemented in the API review;
+remaining names and mechanisms below are prospective. It follows the current zencodec-media session and Pulse
 contracts inspected at zencodec commit 1fb997bb88e7405e6a315bf1f0b22f71e99be272.
 The earlier packet API review has merged. New public adapter/control signatures
 need their own API review. The [pixel and encoder contract review](PIXEL-AND-ENCODER-CONTRACTS.md)
 records the paired dependency update, the incompatible pixel-only update, and
 the native geometry-free config/job/input-binding refactor. The latter follows
-the ownership split but does not implement these generic trait/control adapters.
+the ownership split. The subsequent optional shared adapter adds tested generic
+traits and control boundaries without changing native borrowed execution.
 
 ## Packet, callback and queue responsibilities
 

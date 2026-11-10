@@ -5,8 +5,11 @@ its migration are described in [ENCODER-API.md](ENCODER-API.md). This proposal
 keeps geometry out of reusable settings, preserves the numeric BPP names, and
 replaces parallel execution/control contracts with the shared codec contracts.
 The checked native budget/profile/level implementation is in the API-review
-branch. Generic image/media trait adapters, metadata/limits/Pulse contracts and
-additional coding modes remain unimplemented.
+branch. Optional image/media trait adapters, controlled decode boundaries,
+ordinary limits and cancellation are now implemented there; see the
+[shared integration inventory](SHARED-CODEC-API.md). Native workspace accounting,
+full progress reporting, broader metadata/policy contracts and additional coding
+modes remain open. Prospective groups below are not an implementation inventory.
 
 ## Ownership and execution
 

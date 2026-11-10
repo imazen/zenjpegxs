@@ -2,13 +2,6 @@
 
 ## [Unreleased]
 
-### Added
-
-- Optional zencodec image jobs and zencodec-media frame sessions, with explicit
-  source interpretation, checked controls, native incremental slice decoding
-  and shared testkit/C-decoder qualification (API review pending).
-
-
 ### QUEUED BREAKING CHANGES
 
 - Checked encoder settings are private, output budget has one typed policy, and `job().encoder()` returns `Result`. Explicit lossless/fixed-budget conflicts refuse; profile/level declarations are checked and unknown frame rate no longer claims a named rate level.
@@ -17,6 +10,10 @@
 
 ### Added
 
+- Optional zencodec image jobs and zencodec-media frame sessions, including
+  mandatory interpretation boundaries, checked controls, bounded queues,
+  native incremental reconstruction and shared testkit/C-decoder qualification
+  (API review pending).
 - Exact frame-byte targets, rational rate/clock types, explicit profile/level/transform selection, and an explicit native namespace. Unsupported future coding modes are not exposed as working setters.
 - Wide V0 packet-length protection with an independent C-decoder lossless regression (b7c9217e).
 

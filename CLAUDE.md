@@ -13,6 +13,16 @@ Do not weaken an existing gate to make the port pass. Enumerate missing coverage
 
 ## Known Bugs / incomplete translation
 
+Resolved on the API-review branch, 2026-11-10: the new shared adapter could
+continue requesting rows after cancellation inside sink begin, label externally
+specified narrow RGB as full range, and attach a grayscale ICC to RGB samples.
+Failing-first controls now preserve the original timeout, retain signal range
+and refuse incompatible source color before native decoding. Controlled decode
+suspends before reconstruction/sink effects and accounts retained compressed
+copies; native workspace accounting and full progress reporting remain open.
+See docs/SHARED-CODEC-API.md and benchmarks/shared_contracts_2026-11-10.json.
+
+
 Resolved on the API-review branch, 2026-11-10: wide V0 sign-coded packets could
 truncate short length fields, producing an undecodable frame. Encoder admission
 now selects long fields before rate allocation; packing rejects unrepresentable

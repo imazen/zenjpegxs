@@ -17,7 +17,7 @@ fn decoder() -> codec::DecoderConfig {
 #[test]
 fn shared_image_testkit() {
     // The codec has a fixed 4 bpp lossy default. The testkit's 40x24 RGBA
-    // fixture cannot meet that budget; use a raster that admits all fidelity
+    // fixture is refused by the native encoder; use one admitting all fidelity
     // requests, retaining the same independent testkit assertions.
     let img = zencodec_testkit::TestImage::rgba8_gradient(256, 128);
     let e = encoder();
@@ -69,16 +69,23 @@ fn shared_error_and_prefix_testkits() {
 
 #[test]
 fn incremental_testkit_fixed_rate_and_lossless() {
-    let image = zencodec_testkit::TestImage::rgb8_gradient(128, 64);
-    for lossless in [false, true] {
-        let bytes = encoder()
-            .with_slice_height(16)
-            .with_lossless(lossless)
-            .shared_job()
-            .encode(image.as_slice())
-            .unwrap();
-        zencodec_testkit::check_incremental_capability_honesty(decoder(), bytes.data()).unwrap();
-        zencodec_testkit::check_incremental_contract(decoder(), bytes.data()).unwrap();
+    for (image, transform) in [
+        (zencodec_testkit::TestImage::rgb8_gradient(256, 128), false),
+        (zencodec_testkit::TestImage::rgb8_gradient(256, 128), true),
+        (zencodec_testkit::TestImage::rgba8_gradient(256, 128), false),
+    ] {
+        for lossless in [false, true] {
+            let bytes = encoder()
+                .with_color_transform(transform)
+                .with_slice_height(16)
+                .with_lossless(lossless)
+                .shared_job()
+                .encode(image.as_slice())
+                .unwrap();
+            zencodec_testkit::check_incremental_capability_honesty(decoder(), bytes.data())
+                .unwrap();
+            zencodec_testkit::check_incremental_contract(decoder(), bytes.data()).unwrap();
+        }
     }
 }
 
@@ -152,4 +159,336 @@ fn cancellation_from_sink_begin_stops_before_rows() {
         Some(zencodec::ErrorCategory::Stopped(StopReason::TimedOut))
     );
     assert_eq!((sink.rows, sink.finish), (0, 0));
+}
+
+#[test]
+fn checked_operation_boundary_and_storage() {
+    use zencodec::decode::{BoundaryAction, ControlledProgress, DecodeJob, Event, StepError};
+    use zencodec::operation::DecodeRequest;
+    use zencodec::storage::StorageBudget;
+    let image = zencodec_testkit::TestImage::rgb8_gradient(128, 64);
+    for lossless in [false, true] {
+        let bytes = encoder()
+            .with_slice_height(16)
+            .with_lossless(lossless)
+            .shared_job()
+            .encode(image.as_slice())
+            .unwrap();
+        let codecs = zencodec::CodecSet::new().with_decoder(decoder());
+        let request = DecodeRequest::new().with_output(zenpixels::PixelDescriptor::RGB8_SRGB);
+        let budget = StorageBudget::new(1 << 20, 256);
+        let mut dec = request.start_controlled(&codecs, budget.clone()).unwrap();
+        let mut sink = zencodec_io::CollectSink::new();
+        let input = |at| {
+            zencodec::decode::Input::new(at as u64, &bytes.data()[at..])
+                .with_total_len(bytes.len() as u64)
+        };
+        let ControlledProgress::Suspended { consumed, boundary } =
+            dec.step_controlled(input(0), &mut sink, None).unwrap()
+        else {
+            panic!("missing interpretation boundary")
+        };
+        assert_eq!(sink.rows_written(), 0);
+        assert_eq!(sink.width(), 0);
+        assert_eq!(
+            boundary.facts().descriptor,
+            Some(zenpixels::PixelDescriptor::RGB8_SRGB)
+        );
+        assert!(budget.reserved_bytes() > 0);
+        let ControlledProgress::Suspended {
+            consumed: again,
+            boundary: held,
+        } = dec
+            .step_controlled(input(consumed), &mut sink, None)
+            .unwrap()
+        else {
+            panic!("suspension not retained")
+        };
+        assert_eq!(again, 0);
+        assert_eq!(held.id(), boundary.id());
+        assert_eq!(sink.width(), 0);
+        dec.resume(boundary.id(), BoundaryAction::AdoptInterpretation, None)
+            .unwrap();
+        let mut at = consumed;
+        let mut first_rows = None;
+        let mut done = false;
+        for _ in 0..bytes.len() * 4 + 1000 {
+            match dec.step_controlled(input(at), &mut sink, None).unwrap() {
+                ControlledProgress::Decode(progress) => {
+                    at += progress.consumed;
+                    match progress.event {
+                        Event::Rows { .. } => {
+                            first_rows.get_or_insert(at);
+                        }
+                        Event::Done(_) => {
+                            done = true;
+                            break;
+                        }
+                        _ => {}
+                    }
+                }
+                _ => panic!("unexpected second interpretation boundary"),
+            }
+        }
+        assert!(done);
+        assert!(sink.finished());
+        assert_eq!(sink.rows_written(), 64);
+        assert_eq!(first_rows.unwrap() < bytes.len(), !lossless);
+        let output = decoder().decode(bytes.data()).unwrap();
+        assert_eq!(sink.bytes(), output.pixels().as_contiguous_bytes().unwrap());
+        assert!(dec.take_details().is_some());
+        assert!(dec.take_details().is_none());
+        drop(dec);
+        assert_eq!(budget.reserved_bytes(), 0);
+        assert_eq!(budget.reserved_objects(), 0);
+        let zero = StorageBudget::new(0, 0);
+        let mut refused = decoder()
+            .job()
+            .dyn_controlled_decoder(&[], zero.clone())
+            .unwrap();
+        let mut empty = zencodec_io::CollectSink::new();
+        assert!(matches!(
+            refused.step_controlled(input(0), &mut empty, None),
+            Err(StepError::Codec(_))
+        ));
+        assert_eq!(empty.width(), 0);
+        assert!(matches!(
+            refused.step_controlled(input(0), &mut empty, None),
+            Err(StepError::Finished)
+        ));
+        drop(refused);
+        assert_eq!(zero.reserved_bytes(), 0);
+    }
+}
+
+#[test]
+#[allow(deprecated)] // Verify legacy setters cannot erase checked obligations.
+fn checked_metadata_limits_and_spatial_planning() {
+    use zencodec::encode::{
+        EncodeDeclaration, EncodeOrientation, InputRequirement, OrientationPlan,
+    };
+    use zencodec::{CodecErrorExt, Metadata, MetadataPolicy, UnsupportedOperation};
+    let mut job = encoder().shared_job();
+    job.try_set_metadata_policy(Metadata::none(), MetadataPolicy::PreserveExact)
+        .unwrap();
+    let refused = job
+        .try_set_metadata_policy(
+            Metadata::none().with_xmp([1, 2, 3]),
+            MetadataPolicy::PreserveExact,
+        )
+        .unwrap_err();
+    assert_eq!(
+        refused.unsupported_operation(),
+        Some(&UnsupportedOperation::MetadataRetention)
+    );
+    let plan = job
+        .plan_encode(&EncodeDeclaration::new(
+            64,
+            32,
+            zenpixels::PixelDescriptor::RGB8,
+        ))
+        .unwrap();
+    assert_eq!(plan.input, InputRequirement::WholeRaster);
+    assert_eq!(
+        plan.carriers,
+        Some(zencodec::encode::ColorCarriers::default())
+    );
+    assert_eq!(
+        plan.orientation,
+        Some(OrientationPlan::baked(zencodec::Orientation::Identity))
+    );
+    let error = job
+        .with_metadata(Metadata::none().with_xmp([4]))
+        .encoder()
+        .err()
+        .unwrap();
+    assert_eq!(
+        error.unsupported_operation(),
+        Some(&UnsupportedOperation::MetadataRetention)
+    );
+    let mut job = encoder().shared_job();
+    job.try_set_orientation_mode(EncodeOrientation::PreserveStored)
+        .unwrap();
+    let error = job
+        .with_metadata(Metadata::none().with_orientation(zencodec::Orientation::Rotate90))
+        .encoder()
+        .err()
+        .unwrap();
+    assert_eq!(
+        error.unsupported_operation(),
+        Some(&UnsupportedOperation::EncodeOrientation)
+    );
+    let img = zencodec_testkit::TestImage::rgb8_gradient(64, 32);
+    let error = encoder()
+        .shared_job()
+        .with_limits(zencodec::ResourceLimits::none().with_max_width(63))
+        .encode(img.as_slice())
+        .unwrap_err();
+    assert_eq!(
+        error.limit_exceeded().unwrap().kind(),
+        zencodec::LimitKind::Width
+    );
+    let bytes = encoder().shared_job().encode(img.as_slice()).unwrap();
+    use zencodec::decode::DecodeJob;
+    let error = decoder()
+        .job()
+        .with_limits(zencodec::ResourceLimits::none().with_max_input_bytes(bytes.len() as u64 - 1))
+        .decoder(std::borrow::Cow::Borrowed(bytes.data()), &[])
+        .err()
+        .unwrap();
+    assert_eq!(
+        error.limit_exceeded().unwrap().kind(),
+        zencodec::LimitKind::InputSize
+    );
+}
+
+#[test]
+fn strided_packed_pixels_match_independent_decoder() {
+    use zencodec::encode::Encoder;
+    let (w, h) = (256usize, 128usize);
+    for alpha in [false, true] {
+        for lossless in [false, true] {
+            let channels = if alpha { 4 } else { 3 };
+            let stride = (w + 17) * channels;
+            let bytes: Vec<u8> = (0..stride * h)
+                .map(|i| ((i * 13 + (i / stride) * 17) ^ 0xa5) as u8)
+                .collect();
+            let descriptor = if alpha {
+                zenpixels::PixelDescriptor::RGBA8
+            } else {
+                zenpixels::PixelDescriptor::RGB8
+            };
+            let pixels =
+                zenpixels::PixelSlice::new(&bytes, w as u32, h as u32, stride, descriptor).unwrap();
+            let output = encoder()
+                .with_lossless(lossless)
+                .shared_job()
+                .encoder()
+                .unwrap()
+                .encode(pixels)
+                .unwrap();
+            let c = zenjpegxs_cref::decode(output.data(), 1, false, 0, false, 0).unwrap();
+            assert_eq!(c.count, channels);
+            let decoded = codec::DecoderConfig::default()
+                .with_rgb_components()
+                .decode(output.data())
+                .unwrap();
+            for y in 0..h {
+                for x in 0..w {
+                    for (ch, plane) in c.planes.iter().enumerate().take(channels) {
+                        let actual = plane[y * w + x];
+                        assert_eq!(actual, decoded.pixels().row(y as u32)[x * channels + ch]);
+                        if lossless {
+                            assert_eq!(actual, bytes[y * stride + x * channels + ch]);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn external_narrow_rgb_range_is_preserved() {
+    let image = zencodec_testkit::TestImage::rgb8_gradient(64, 32);
+    let bytes = encoder().shared_job().encode(image.as_slice()).unwrap();
+    let source = zencodec::decode::SourceColor::default().with_cicp(Cicp::new(1, 13, 0, false));
+    let output = codec::DecoderConfig::default()
+        .with_rgb_components()
+        .with_source_color(source)
+        .decode(bytes.data())
+        .unwrap();
+    assert_eq!(
+        output.descriptor().signal_range,
+        zenpixels::SignalRange::Narrow
+    );
+    for y in 0..32 {
+        assert_eq!(output.pixels().row(y), image.as_slice().row(y));
+    }
+}
+#[test]
+fn external_gray_icc_is_refused_for_rgb_pixels() {
+    use zencodec::CodecErrorExt;
+    let image = zencodec_testkit::TestImage::rgb8_gradient(64, 32);
+    let bytes = encoder().shared_job().encode(image.as_slice()).unwrap();
+    let source = zencodec::decode::SourceColor::default().with_icc_profile({
+        let mut icc = vec![0u8; 132];
+        icc[..4].copy_from_slice(&132u32.to_be_bytes());
+        icc[16..20].copy_from_slice(b"GRAY");
+        icc[36..40].copy_from_slice(b"acsp");
+        icc
+    });
+    let error = codec::DecoderConfig::default()
+        .with_rgb_components()
+        .with_source_color(source)
+        .decode(bytes.data())
+        .unwrap_err();
+    assert_eq!(
+        error.error_category(),
+        Some(zencodec::ErrorCategory::Request(
+            zencodec::RequestError::CmsRequired
+        ))
+    );
+}
+
+#[test]
+fn checked_orientation_bake_reports_effective_geometry() {
+    use zencodec::encode::{EncodeDeclaration, EncodeOrientation, OrientationPlan};
+    use zencodec::{Metadata, MetadataPolicy, Orientation};
+    let meta = Metadata::none().with_orientation(Orientation::Rotate90);
+    assert!(
+        encoder()
+            .shared_job()
+            .try_with_metadata_policy(meta.clone(), MetadataPolicy::PreserveExact)
+            .is_err()
+    );
+    let job = encoder()
+        .shared_job()
+        .try_with_orientation_mode(EncodeOrientation::Bake)
+        .unwrap()
+        .try_with_metadata_policy(meta, MetadataPolicy::PreserveExact)
+        .unwrap();
+    let plan = job
+        .plan_encode(&EncodeDeclaration::new(
+            64,
+            32,
+            zenpixels::PixelDescriptor::RGB8_SRGB,
+        ))
+        .unwrap();
+    assert_eq!(
+        plan.orientation,
+        Some(OrientationPlan::baked(Orientation::Rotate90))
+    );
+    assert!(
+        job.plan_encode(&EncodeDeclaration::new(
+            64,
+            1,
+            zenpixels::PixelDescriptor::RGB8_SRGB
+        ))
+        .is_err()
+    );
+    let image = zencodec_testkit::TestImage::rgb8_gradient(64, 32);
+    let bytes = job.encode(image.as_slice()).unwrap();
+    let output = decoder().decode(bytes.data()).unwrap();
+    assert_eq!((output.width(), output.height()), (32, 64));
+    for y in 0..32 {
+        for x in 0..64 {
+            let (dx, dy) = Orientation::Rotate90.forward_map(x, y, 64, 32);
+            assert_eq!(
+                &output.pixels().row(dy)[dx as usize * 3..dx as usize * 3 + 3],
+                &image.as_slice().row(y)[x as usize * 3..x as usize * 3 + 3]
+            );
+        }
+    }
+}
+
+#[test]
+fn format_registration_describes_raw_codestreams() {
+    // IANA image/jxsc describes SOC-based codestreams; image/jxs is boxed.
+    assert_eq!(codec::FORMAT.preferred_mime_type, "image/jxsc");
+    assert_eq!(codec::FORMAT.preferred_extension, "jxsc");
+    assert!((codec::FORMAT.detect)(&[0xff, 0x10, 0xff, 0x50]));
+    assert!(!(codec::FORMAT.detect)(&[
+        0, 0, 0, 12, b'J', b'X', b'S', b' ', 13, 10, 135, 10
+    ]));
 }
