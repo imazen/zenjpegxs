@@ -1,0 +1,282 @@
+{
+  "stage": "complete",
+  "pid": 1862109,
+  "started_utc": "2026-11-09T06:36:26.572442+00:00",
+  "sources": {
+    "oxide": "ce730b749eed0dd41cb78b39cd44b25e520f48d8733d9e7665a698d78833e5a1",
+    "svt": "c5bca9dabfafce974e730f15090282c3645ccc2229422d72bf51b6610a21ed13"
+  },
+  "iso_url": "https://standards.iso.org/iso-iec/21122/-5/ed-3/en/ISO_IEC_21122-5_ED-3.zip",
+  "iso_sha256": "36efc26b92a09b7447bc6e580c902d5c19ee9e919b324609768e390d38621835",
+  "commands": [
+    {
+      "name": "reference-dwt-build",
+      "argv": [
+        "cc",
+        "-O2",
+        "-fsanitize=undefined",
+        "-fno-sanitize-recover=all",
+        "-I",
+        "/mnt/v/output/zenjpegxs/streaming-20261108/upstream-prep-20261109/coordinator-review-01/run/iso/libjxs/src",
+        "-I",
+        "/mnt/v/output/zenjpegxs/streaming-20261108/upstream-prep-20261109/coordinator-review-01/run/iso/libjxs/public",
+        "/mnt/v/output/zenjpegxs/streaming-20261108/upstream-prep-20261109/coordinator-review-01/tools/reference-dwt.c",
+        "/mnt/v/output/zenjpegxs/streaming-20261108/upstream-prep-20261109/coordinator-review-01/run/iso/libjxs/src/dwt.c",
+        "-o",
+        "/mnt/v/output/zenjpegxs/streaming-20261108/upstream-prep-20261109/coordinator-review-01/run/reference-dwt"
+      ],
+      "expected_rc": 0
+    },
+    {
+      "name": "reference-dwt",
+      "argv": [
+        "/mnt/v/output/zenjpegxs/streaming-20261108/upstream-prep-20261109/coordinator-review-01/run/reference-dwt"
+      ],
+      "expected_rc": 0
+    },
+    {
+      "name": "oxide-before",
+      "argv": [
+        "/mnt/v/output/zenjpegxs/streaming-20261108/upstream-prep-20261109/binaries/oxide-before-final-regressions",
+        "reference_order_tests",
+        "--nocapture"
+      ],
+      "expected_rc": 101
+    },
+    {
+      "name": "oxide-after",
+      "argv": [
+        "cargo",
+        "test",
+        "--locked",
+        "--manifest-path",
+        "/mnt/v/output/zenjpegxs/streaming-20261108/upstream-prep-20261109/coordinator-review-01/run/oxide/Cargo.toml",
+        "--target-dir",
+        "/mnt/v/output/zenjpegxs/streaming-20261108/upstream-prep-20261109/oxide-after/target",
+        "--lib"
+      ],
+      "expected_rc": 0
+    },
+    {
+      "name": "oxide-encoder-pins",
+      "argv": [
+        "cargo",
+        "test",
+        "--locked",
+        "--manifest-path",
+        "/mnt/v/output/zenjpegxs/streaming-20261108/upstream-prep-20261109/coordinator-review-01/run/oxide/Cargo.toml",
+        "--target-dir",
+        "/mnt/v/output/zenjpegxs/streaming-20261108/upstream-prep-20261109/oxide-after/target",
+        "--test",
+        "encoder_conformance"
+      ],
+      "expected_rc": 0
+    },
+    {
+      "name": "svt-before",
+      "argv": [
+        "/mnt/v/output/zenjpegxs/streaming-20261108/upstream-prep-20261109/binaries/svt-before-final-regressions",
+        "--gtest_filter=AutomaticProfileConstraints.*:StreamProfile*:StreamLevel*:ProfileLevel*",
+        "--gtest_output=xml:/mnt/v/output/zenjpegxs/streaming-20261108/upstream-prep-20261109/coordinator-review-01/run/svt-before.xml"
+      ],
+      "expected_rc": 1
+    },
+    {
+      "name": "svt-configure",
+      "argv": [
+        "cmake",
+        "-S",
+        "/mnt/v/output/zenjpegxs/streaming-20261108/upstream-prep-20261109/coordinator-review-01/run/svt",
+        "-B",
+        "/mnt/v/output/zenjpegxs/streaming-20261108/upstream-prep-20261109/coordinator-review-01/run/svt-build",
+        "-G",
+        "Ninja",
+        "-DCMAKE_BUILD_TYPE=Release",
+        "-DBUILD_TESTING=ON",
+        "-DBUILD_APPS=OFF"
+      ],
+      "expected_rc": 0
+    },
+    {
+      "name": "svt-build",
+      "argv": [
+        "cmake",
+        "--build",
+        "/mnt/v/output/zenjpegxs/streaming-20261108/upstream-prep-20261109/coordinator-review-01/run/svt-build",
+        "-j4"
+      ],
+      "expected_rc": 0
+    },
+    {
+      "name": "svt-after",
+      "argv": [
+        "/mnt/v/output/zenjpegxs/streaming-20261108/upstream-prep-20261109/coordinator-review-01/run/svt/Bin/Release/SvtJpegxsUnitTests",
+        "--gtest_filter=AutomaticProfileConstraints.*:StreamProfile*:StreamLevel*:ProfileLevel*",
+        "--gtest_output=xml:/mnt/v/output/zenjpegxs/streaming-20261108/upstream-prep-20261109/coordinator-review-01/run/svt-after.xml"
+      ],
+      "expected_rc": 0
+    },
+    {
+      "name": "iso-configure",
+      "argv": [
+        "cmake",
+        "-S",
+        "/mnt/v/output/zenjpegxs/streaming-20261108/upstream-prep-20261109/coordinator-review-01/run/iso",
+        "-B",
+        "/mnt/v/output/zenjpegxs/streaming-20261108/upstream-prep-20261109/coordinator-review-01/run/iso-build",
+        "-G",
+        "Ninja",
+        "-DCMAKE_BUILD_TYPE=Release"
+      ],
+      "expected_rc": 0
+    },
+    {
+      "name": "iso-build",
+      "argv": [
+        "cmake",
+        "--build",
+        "/mnt/v/output/zenjpegxs/streaming-20261108/upstream-prep-20261109/coordinator-review-01/run/iso-build",
+        "--target",
+        "jxs",
+        "-j4"
+      ],
+      "expected_rc": 0
+    },
+    {
+      "name": "iso-driver-build",
+      "argv": [
+        "cc",
+        "-O2",
+        "-I",
+        "/mnt/v/output/zenjpegxs/streaming-20261108/upstream-prep-20261109/coordinator-review-01/run/iso/libjxs/public",
+        "/mnt/v/output/zenjpegxs/streaming-20261108/upstream-prep-20261109/coordinator-review-01/tools/reference-decode.c",
+        "/mnt/v/output/zenjpegxs/streaming-20261108/upstream-prep-20261109/coordinator-review-01/run/iso-build/bin/libjxs.a",
+        "-lm",
+        "-o",
+        "/mnt/v/output/zenjpegxs/streaming-20261108/upstream-prep-20261109/coordinator-review-01/run/reference-decode"
+      ],
+      "expected_rc": 0
+    },
+    {
+      "name": "iso-samples",
+      "argv": [
+        "python3",
+        "/mnt/v/output/zenjpegxs/streaming-20261108/upstream-prep-20261109/coordinator-review-01/tools/check-reference-decode.py",
+        "/mnt/v/output/zenjpegxs/streaming-20261108/upstream-prep-20261109/coordinator-review-01/run/reference-decode",
+        "/mnt/v/output/zenjpegxs/streaming-20261108/upstream-prep-20261109/coordinator-review-01/run/svt-streams",
+        "/mnt/v/output/zenjpegxs/streaming-20261108/upstream-prep-20261109/coordinator-review-01/run/iso-samples",
+        "--expected",
+        "476"
+      ],
+      "expected_rc": 0
+    }
+  ],
+  "completed": [
+    {
+      "name": "reference-dwt-build",
+      "rc": 0,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "reference-dwt",
+      "rc": 0,
+      "log_sha256": "80aa499ff13b5f5c283023433c37fbd48ee7027a4f05bf54cfe203bcf8d4bcb4"
+    },
+    {
+      "name": "oxide-before",
+      "rc": 101,
+      "log_sha256": "332ec983c32a6d0d06e8c04e34a9de388a7fcb03b81ef1d293f13d6b170302f4"
+    },
+    {
+      "name": "oxide-after",
+      "rc": 0,
+      "log_sha256": "9fa89ec9747e9d41e24c21d3ca83311ddadbd36a522f8a97f1e92c5f32f66f82"
+    },
+    {
+      "name": "oxide-encoder-pins",
+      "rc": 0,
+      "log_sha256": "5cabc799b93440d40594d47c4352d9eb2b911574749989d98216cf7a0afb2fa5"
+    },
+    {
+      "name": "svt-before",
+      "rc": 1,
+      "log_sha256": "2ac421bfa169573279bb16173deb577901b2029f11aa690af9d91f0692406b5e"
+    },
+    {
+      "name": "svt-configure",
+      "rc": 0,
+      "log_sha256": "45cf13e836edb3b29d1e04b2d980bdb9445e790831e210d32bb7bf673a08d1cd"
+    },
+    {
+      "name": "svt-build",
+      "rc": 0,
+      "log_sha256": "12a59efc902a6d689237f7208c1bc7f1570c7b0890116fc41aa21e2535bf113e"
+    },
+    {
+      "name": "svt-after",
+      "rc": 0,
+      "log_sha256": "04b788cd76f2936166496d7a63845ef9b8ef29d87067462a9fcce5e29a8796ee"
+    },
+    {
+      "name": "iso-configure",
+      "rc": 0,
+      "log_sha256": "7c70eb9efdffcb2fe3bacd1ac8f802611d859dc50ad71b572f43d4f3eb415c5f"
+    },
+    {
+      "name": "iso-build",
+      "rc": 0,
+      "log_sha256": "014285577deb94dc17f14f974fec733fa245ef2330631e2bfa920e00e4234518"
+    },
+    {
+      "name": "iso-driver-build",
+      "rc": 0,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "iso-samples",
+      "rc": 0,
+      "log_sha256": "912251117345243171d40ea0c4393693d10b5365812e9d5d636c8e60ebcdd4c1"
+    }
+  ],
+  "oxide_lock_sha256": "e03683384bca947a42d94f338115868e405971ca0cb05b986a0291638e41ec9f",
+  "iso_dwt_sha256": "8054b61afb139a4a889aed8b6830bcaf03e81e4115c0bfa00ae34bc636f7ccaf",
+  "command": [
+    "python3",
+    "/mnt/v/output/zenjpegxs/streaming-20261108/upstream-prep-20261109/coordinator-review-01/tools/check-reference-decode.py",
+    "/mnt/v/output/zenjpegxs/streaming-20261108/upstream-prep-20261109/coordinator-review-01/run/reference-decode",
+    "/mnt/v/output/zenjpegxs/streaming-20261108/upstream-prep-20261109/coordinator-review-01/run/svt-streams",
+    "/mnt/v/output/zenjpegxs/streaming-20261108/upstream-prep-20261109/coordinator-review-01/run/iso-samples",
+    "--expected",
+    "476"
+  ],
+  "last_check_utc": "2026-11-09T06:37:25.936407+00:00",
+  "child_pid": 1874890,
+  "regenerated_coefficient_cases": 798,
+  "observed": {
+    "oxide_before_failed": 4,
+    "oxide_after_units_passed": 696,
+    "svt_before_failed": 7,
+    "svt_after_passed": 42,
+    "independent_iso_sample_matches": 476
+  },
+  "reference_decode_sha256": "fd53e1e6843f7bf37920fd2a925afb19c81bbac20bf1f98094a15875c7de57af",
+  "fork_heads": {
+    "oxide": "a7185d1edd04b34e6e531bc37030ff209c7bc509",
+    "svt": "e15eb08ea5cf59608f380ea2c67d4832052073f9"
+  },
+  "runner_sha256": "ce6419b74f3b963b5ec8b34e575c9e595672fd77394af11ca7a148b777563bf7",
+  "artifact_host": "r5900xt",
+  "artifact_root": "/mnt/v/output/zenjpegxs/streaming-20261108/upstream-prep-20261109/coordinator-review-01",
+  "resource_result": "run-heavy: done rc=0 59s | peak-RSS 0.57GiB | min-avail 46917MiB | peak-load 1.91",
+  "original_evidence_verified": {
+    "log_hashes": 16,
+    "binary_hashes": 9,
+    "iso_streams_passed_from_hashed_log": 65,
+    "full_iso_run_repeated": false
+  },
+  "limits": [
+    "SVT focused selection only; no full unit inventory or Windows/ARM replay",
+    "Br policy and normative raw-fallback D validity remain unresolved",
+    "External upstream submissions remain unposted"
+  ]
+}

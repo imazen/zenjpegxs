@@ -16,6 +16,7 @@ uint64_t xs_rust_calls(void);
 /* Counts actual encode_into/decode invocations, excluding probes and metadata. */
 uint64_t xs_rust_frame_calls(uint32_t);
 uint64_t xs_rust_packet_calls(void);
+uint64_t xs_rust_packet_slices(void);
 uint8_t xs_rust_encoder_packet(const void*,size_t,size_t*,size_t*);
 /* xs_rust_unpack permits uninitialized writable destination elements. Other
  * in-place operations, including xs_rust_sign, require initialized elements. */

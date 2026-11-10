@@ -1,6 +1,6 @@
 //! Standalone runtime differential gate using externally generated real-C fixtures.
+use jpegxs::*;
 use std::{fs, path::Path};
-use zenjpegxs::*;
 fn numbers(path: &Path) -> Vec<u32> {
     fs::read_to_string(path)
         .unwrap()
@@ -8,7 +8,7 @@ fn numbers(path: &Path) -> Vec<u32> {
         .map(|x| x.parse().unwrap())
         .collect()
 }
-fn config(v: &[u32]) -> EncoderConfig {
+fn config(v: &[u32], threads: usize) -> EncoderConfig {
     EncoderConfig {
         width: v[0],
         height: v[1],
@@ -61,22 +61,24 @@ fn config(v: &[u32]) -> EncoderConfig {
         } else {
             CpuProfile::LowCpu
         },
-        threads: 1,
+        threads,
         slice_packetization: v[21] != 0,
         profile_override: v[22] as u16,
         level_override: v[23] as u16,
     }
 }
-fn run(dir: &Path) -> Result<(), String> {
+fn run(dir: &Path, threads: usize) -> Result<(), String> {
     let v = numbers(&dir.join("config.txt"));
-    let cfg = config(&v);
+    let cfg = config(&v, threads);
     let strides = numbers(&dir.join("strides.txt"));
     let raw: [Vec<u8>; 4] =
         core::array::from_fn(|c| fs::read(dir.join(format!("input{c}.raw"))).unwrap());
     let words: [Vec<u16>; 4] = core::array::from_fn(|c| {
         raw[c]
-            .chunks_exact(2)
-            .map(|b| u16::from_le_bytes([b[0], b[1]]))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|b| u16::from_le_bytes(*b))
             .collect()
     });
     let expected = fs::read(dir.join("stream.jxs")).unwrap();
@@ -108,7 +110,7 @@ fn run(dir: &Path) -> Result<(), String> {
                 DecoderConfig {
                     proxy,
                     msb_aligned: msb,
-                    threads: 1,
+                    threads,
                 },
             )
             .map_err(|e| e.to_string())?;
@@ -137,10 +139,11 @@ fn run(dir: &Path) -> Result<(), String> {
                     .map_err(|e| e.to_string())?;
                 p.map(|p| p.iter().flat_map(|v| v.to_le_bytes()).collect())
             };
-            for c in 0..l.plane_count as usize {
+            assert!(l.plane_count as usize <= actual.len());
+            for (c, actual_plane) in actual.iter().enumerate().take(l.plane_count as usize) {
                 let pixels =
                     fs::read(dir.join(format!("pixels-{id}-{}-{c}.raw", msb as u8))).unwrap();
-                if actual[c] != pixels {
+                if actual_plane != &pixels {
                     return Err(format!("decoder pixels proxy={id} msb={msb} plane={c}"));
                 }
             }
@@ -150,6 +153,10 @@ fn run(dir: &Path) -> Result<(), String> {
 }
 fn main() {
     let root = std::env::args().nth(1).expect("fixture directory");
+    let threads = std::env::args()
+        .nth(2)
+        .map_or(1, |n| n.parse::<usize>().expect("worker count"));
+    assert!(threads > 0);
     let mut dirs: Vec<_> = fs::read_dir(root)
         .unwrap()
         .map(|e| e.unwrap().path())
@@ -159,7 +166,7 @@ fn main() {
     let total = dirs.len();
     let mut passed = 0;
     for dir in dirs {
-        match run(&dir) {
+        match run(&dir, threads) {
             Ok(()) => {
                 passed += 1;
                 println!("PASS {}", dir.file_name().unwrap().to_string_lossy());
@@ -167,7 +174,7 @@ fn main() {
             Err(e) => println!("FAIL {}: {e}", dir.display()),
         }
     }
-    println!("Frame identity {passed}/{total}");
+    println!("Frame identity {passed}/{total}, threads={threads}");
     if passed != total {
         std::process::exit(1);
     }

@@ -1,0 +1,265 @@
+{
+  "label": "private-br4-nopred-diagnostic",
+  "binary_sha256": "d183b5315c40f2e45455a0b677a0db667c2199415f6d7ac2c08fbf9ddf9177a1",
+  "versions": {
+    "oxideav-jpegxs": "0.0.9",
+    "ticoraw": "0.2.0"
+  },
+  "started_utc": "2026-11-09T04:31:00.167535+00:00",
+  "last_check_utc": "2026-11-09T04:31:10.641312+00:00",
+  "matrix": {
+    "cells": 349,
+    "encoded": 340,
+    "producer_counts": {
+      "zenjpegxs+SVT-byte-control": 133,
+      "oxideav-jpegxs": 213,
+      "zenjpegxs": 3
+    },
+    "zen_oxideav": {
+      "right_reject": 133,
+      "exact": 108,
+      "different": 96,
+      "encode_rejection": 9,
+      "left_reject": 3
+    },
+    "cases_sha256": "ff14f0bda324ab5bceca18b5584bb7dd15b2f20c41d6b3bdac9407e293562918"
+  },
+  "source_files_sha256": {
+    "rust/crates/zenjpegxs/src/binary_search.rs": "6df68c136af7db69ff15e2ea827863feb3f2dd1ee5d6d04a7acfac4477efff80",
+    "rust/crates/zenjpegxs/src/decoder/framer.rs": "26628bcea88a2c9db8b28ebd49451726feea27198c3f8aa1e0670c2947710e15",
+    "rust/crates/zenjpegxs/src/decoder/packet.rs": "efbd7aa2ab9e669ef859bfd021a0eca430a310b38a25be0ea49b6d78987d96d5",
+    "rust/crates/zenjpegxs/src/decoder/reuse_tests.rs": "81b4a0fdfa0cc330cebcde26ff82646cbf57b6e1c8339b4662e2e7c9478449f0",
+    "rust/crates/zenjpegxs/src/decoder/stream_tests.rs": "6bb0ea9f2cbdb5aa09ee0d805c20488cd223bb7ca79a234878ca730867ee2ed3",
+    "rust/crates/zenjpegxs/src/decoder/test_access.rs": "19ecc45df5e4871d0790698d77bf73971fb12521c9e18e61fa4a61a0c8134f05",
+    "rust/crates/zenjpegxs/src/decoder.rs": "7f629506fce26431d68f0dacba3928dd27d816246808e5e90879a6ce8f749e4a",
+    "rust/crates/zenjpegxs/src/dwt.rs": "93795e29fd61c2afef5f8aaae5823dfecb4dcc60c5a94b44c933f55a5a9b8df2",
+    "rust/crates/zenjpegxs/src/encoder/packet.rs": "bb3dbf26444d23a7f4115f257086b2d6ae3820c47f93db584ba8c89c5d87d6b0",
+    "rust/crates/zenjpegxs/src/encoder/reuse_tests.rs": "64b3e93507f02522f2fd7ae35b3a1f30ddb2ef1e97a99ceef3a2e223606c88a7",
+    "rust/crates/zenjpegxs/src/encoder/stream_tests.rs": "00c3f9bad0a95c2ddc9a7998901e5eddf17e6935f5a6cc0298105d613a538117",
+    "rust/crates/zenjpegxs/src/encoder.rs": "c2d26ef678a701800f8dcd7506f7ac9b76575296ab4e210ae18b8b4c828f32df",
+    "rust/crates/zenjpegxs/src/error.rs": "467ba78e152bd33fd256155dd53a63740b2da51d1538677b5d6c49aa18f4ee27",
+    "rust/crates/zenjpegxs/src/execution.rs": "9498e53d226b391cd7b79c5a01c83d767009ff0ed668987293d1ab50bf140690",
+    "rust/crates/zenjpegxs/src/header.rs": "06ac651c57065e95783957f9bf4f5405a210fffc0b3c48e2e2429198e8ca9c5d",
+    "rust/crates/zenjpegxs/src/idwt.rs": "d4967e9c978cc1624145f2cbfd6285cf89d0697e61663a0d994b1cf5111a4c3f",
+    "rust/crates/zenjpegxs/src/kernels.rs": "5b0a237be10b8a0d49372ccd41381007cc29a0639679794f2c9ef79cf864e37c",
+    "rust/crates/zenjpegxs/src/lib.rs": "e2f01490bfca8493cada82b3df36eb95c906091a0df3b7f71a493084785fcdd6",
+    "rust/crates/zenjpegxs/src/mct.rs": "bd38dfa31ccb8101f32e3e1a668f977adbed111f704c49158e84f9308ffff0ed",
+    "rust/crates/zenjpegxs/src/nlt.rs": "34e75c61b55b04e16a18e553cb1ed3a7bd2502e024d7a348de4c03c7d06ea8db",
+    "rust/crates/zenjpegxs/src/oracle_config.rs": "440aa86c3d9cad7a7711ada0bc818218f12377608b4fdacff3d75753166cbc18",
+    "rust/crates/zenjpegxs/src/pack.rs": "d8fe66e611cf4d67d80e0c0efa4eeabb3cd97bfa316db4638cc6d6f56208cb20",
+    "rust/crates/zenjpegxs/src/pi.rs": "7fbde36f395db46cf9b2833e53f89bce30a9e6ce2b25ce5a5a17767cf6895742",
+    "rust/crates/zenjpegxs/src/pi_enc.rs": "c1e63a71de479582037940cae0ec311d4657de09a62aacce54cc7835e9ac294d",
+    "rust/crates/zenjpegxs/src/profile.rs": "a00c72c28484bee7a2af12c260ae012563e7e0036e8a2638efab23b9b0d8153b",
+    "rust/crates/zenjpegxs/src/quant.rs": "17e8c0f4d270df3bf9b2b77f95e365d83fd4c999ea5af343366820cf55990eeb",
+    "rust/crates/zenjpegxs/src/rc.rs": "5a3ca584ca875b5fde7f5ad831980ef9ff02655dc66985547b9f60c32548e9fa",
+    "rust/crates/zenjpegxs/src/reader.rs": "92f7f947df74100fbe9707f8ea830ce2f5317ae5e9ae0ebabac8caac71824be2",
+    "rust/crates/zenjpegxs/src/test_input.rs": "cdfd8c30d128422292ac8259d2a2f43bf7aab18d1dcd70ecc5e72b99e4f51123",
+    "rust/crates/zenjpegxs/src/types.rs": "fb2a4b22102fb27c2fdd3dd2a6bb6eb0c764ff691a985fb91521d48aead38256",
+    "rust/crates/zenjpegxs/src/unpack.rs": "5e5aeadd945ac189d54a7db30f8bd4486ab5e5a7cd09bc2a6327b8578ee082c1",
+    "rust/crates/zenjpegxs/src/weight_tables.rs": "12ac534604d4d6c72af7d1693d652ead61180486124d97ac1a80aaea905dc3a1",
+    "rust/crates/zenjpegxs/src/weights.rs": "529f357863e55386b52d379404a048ba4a647e7538423087c8306f84665e67d8",
+    "rust/crates/zenjpegxs/src/writer.rs": "7d1a32e9604830570d356a2ec8c58d2bde68291b3a57ca811e5ebe27cbccb3a5",
+    "tools/fetch-interop-camera.py": "5a1206483ddcae8b84cb4dad7643c427dc6d0c9a14159a47e42d510e4eeba94b",
+    "tools/interop-gate/Cargo.lock": "4ffa6ce456cef68119628822308207f3b72221882e0d8d102ecc86a01e0cf651",
+    "tools/interop-gate/Cargo.toml": "468ce7aad00193957c6fa2abf70f1dbdb8effa66fd00500dc02cdaaf3e7a0b39",
+    "tools/interop-gate/src/main.rs": "a0d91f6c1c80e7ab6fdfdef0c60cd9d5567f2f6c8db6e0ea3b229f53d9357a15",
+    "tools/run-interop.py": "f6870b229b5e40cc494a2f12c04fc10b9c26ee328d59d34709aeedc54512d506"
+  },
+  "scope": "Independent-codec compatibility assessment, not a conformance or performance claim.",
+  "host_cpu": "AMD Ryzen 9 5900XT",
+  "resources": "run-heavy: done rc=0 15s | peak-RSS 0.29GiB | min-avail 47329MiB | peak-load 1.28",
+  "full_progress_sha256": "88ea583c9299c96febcddf80180e6f4f802416378dbde734018c337aa557d9f5",
+  "source_snapshot_sha256": "fa14080aa74c966898456625f2498e7517997c92a145bccf61376a6eee4691cb",
+  "raw_log_sha256": "f69c2ba8d70b96fe0c8d42ff704c8ff0f151bcdad2ed4a44d931d8616fca1ae6",
+  "artifact_root": "/mnt/v/output/zenjpegxs/streaming-20261108/interop-br4-nopred-assessment-02",
+  "private_diagnostic_build": {
+    "stage": "complete",
+    "started_utc": "2026-11-09T04:30:55.330309+00:00",
+    "label": "private Br=4 diagnostic, not published oxideav-jpegxs interoperability",
+    "source_encoder_sha256": "848d6eb3e8eec9737cd3bc0bc3d0cf8a997789e5c7582c8237c74aa6f237a2fd",
+    "published_binary_sha256": "342772509ae9fc027370ce995105ad77c5d69ae164ec6389fafe89c857244380",
+    "additional_diagnostic_change": "Exclude vertical-prediction candidates; raw/no-prediction/significance remain available.",
+    "patched_encoder_sha256": "77ff8fe84c867c14c0a2948ddd8317d25a03be54321c1eaee12b8a16735a83e7",
+    "patch": {
+      "before": "        ss: 8,\n        br: 8,\n        nlx,",
+      "after": "        ss: 8,\n        br: 4,\n        nlx,"
+    },
+    "command": [
+      "cargo",
+      "build",
+      "--release",
+      "--manifest-path",
+      "/mnt/v/output/zenjpegxs/streaming-20261108/interop-br4-nopred-build-02/harness/Cargo.toml",
+      "--target-dir",
+      "rust/target"
+    ],
+    "binary_sha256": "d183b5315c40f2e45455a0b677a0db667c2199415f6d7ac2c08fbf9ddf9177a1",
+    "manifest_sha256": "b1972539c96f20e783f3e4bd8cb49b02080fa7194d8c68bc57d646f12d284e2f",
+    "lock_sha256": "611d310fdabaa11062389bf480f9276fed9aace71d7830e80ca3ff066c01f283"
+  },
+  "comparisons": {
+    "oxideav-jpegxs": {
+      "zen_svt": {
+        "exact": 204,
+        "encode_rejection": 6,
+        "both_reject": 3
+      },
+      "zen_oxideav": {
+        "exact": 108,
+        "different": 96,
+        "encode_rejection": 6,
+        "left_reject": 3
+      },
+      "svt_oxideav": {
+        "exact": 108,
+        "different": 96,
+        "encode_rejection": 6,
+        "left_reject": 3
+      },
+      "zen_threads": {
+        "exact": 204,
+        "encode_rejection": 6,
+        "both_reject": 3
+      }
+    },
+    "zenjpegxs": {
+      "zen_svt": {
+        "encode_rejection": 3
+      },
+      "zen_oxideav": {
+        "encode_rejection": 3
+      },
+      "svt_oxideav": {
+        "encode_rejection": 3
+      },
+      "zen_threads": {
+        "encode_rejection": 3
+      }
+    },
+    "zenjpegxs+SVT-byte-control": {
+      "zen_svt": {
+        "exact": 133
+      },
+      "zen_oxideav": {
+        "right_reject": 133
+      },
+      "svt_oxideav": {
+        "right_reject": 133
+      },
+      "zen_threads": {
+        "exact": 133
+      }
+    }
+  },
+  "declaration_only_diagnostic": {
+    "change": "Clear Ppih/Plev in separate copies; payload unchanged. Never counted as original-stream interoperability.",
+    "outcomes": {
+      "exact": 87,
+      "different": 46
+    },
+    "changed_original_zen_pixels": 0,
+    "disagreement_ids": [
+      "zen-444-d8-v1-lossless",
+      "zen-444-d8-v2-lossless",
+      "zen-444-d10-v1-lossless",
+      "zen-444-d10-v2-lossless",
+      "zen-444-d12-v1-lossless",
+      "zen-444-d12-v2-lossless",
+      "zen-444-d14-v1-lossless",
+      "zen-444-d14-v2-lossless",
+      "zen-422-d8-v1-lossless",
+      "zen-422-d8-v2-lossless",
+      "zen-422-d10-v1-lossless",
+      "zen-422-d10-v2-lossless",
+      "zen-422-d12-v1-lossless",
+      "zen-422-d12-v2-lossless",
+      "zen-422-d14-v1-lossless",
+      "zen-422-d14-v2-lossless",
+      "zen-420-d8-v1-lossless",
+      "zen-420-d8-v2-lossless",
+      "zen-420-d10-v1-lossless",
+      "zen-420-d10-v2-lossless",
+      "zen-420-d12-v1-lossless",
+      "zen-420-d12-v2-lossless",
+      "zen-420-d14-v1-lossless",
+      "zen-420-d14-v2-lossless",
+      "zen-rgb-rct-d8-v1-lossless",
+      "zen-rgb-rct-d8-v2-lossless",
+      "zen-rgb-rct-d10-v1-lossless",
+      "zen-rgb-rct-d10-v2-lossless",
+      "zen-rgb-rct-d12-v1-lossless",
+      "zen-rgb-rct-d12-v2-lossless",
+      "zen-four-d8-v1-lossless",
+      "zen-four-d8-v2-lossless",
+      "zen-four-d10-v1-lossless",
+      "zen-four-d10-v2-lossless",
+      "zen-four-d12-v1-lossless",
+      "zen-four-d12-v2-lossless",
+      "zen-four-d14-v1-lossless",
+      "zen-four-d14-v2-lossless",
+      "zen-422a-d8-v1-lossless",
+      "zen-422a-d8-v2-lossless",
+      "zen-422a-d10-v1-lossless",
+      "zen-422a-d10-v2-lossless",
+      "zen-422a-d12-v1-lossless",
+      "zen-422a-d12-v2-lossless",
+      "zen-422a-d14-v1-lossless",
+      "zen-422a-d14-v2-lossless"
+    ]
+  },
+  "encoder_rejections": [
+    {
+      "id": "zen-rgb-rct-d14-v0-lossless",
+      "producer": "zenjpegxs",
+      "encode_error": "bad parameter"
+    },
+    {
+      "id": "zen-rgb-rct-d14-v1-lossless",
+      "producer": "zenjpegxs",
+      "encode_error": "bad parameter"
+    },
+    {
+      "id": "oxide-rgb-rct-d14-v1-lossless",
+      "producer": "oxideav-jpegxs",
+      "encode_error": "Ok(Err(InvalidData(\"jpegxs encoder: code group 15 bitplane count 16 exceeds Br = 4 (cap 15). Use a higher Br or quantize the input.\")))"
+    },
+    {
+      "id": "oxide-rgb-rct-d14-v1-lossy",
+      "producer": "oxideav-jpegxs",
+      "encode_error": "Ok(Err(InvalidData(\"jpegxs encoder: code group 15 bitplane count 16 exceeds Br = 4 (cap 15). Use a higher Br or quantize the input.\")))"
+    },
+    {
+      "id": "zen-rgb-rct-d14-v2-lossless",
+      "producer": "zenjpegxs",
+      "encode_error": "bad parameter"
+    },
+    {
+      "id": "oxide-rgb-rct-d14-v2-lossless",
+      "producer": "oxideav-jpegxs",
+      "encode_error": "Ok(Err(InvalidData(\"jpegxs encoder: code group 15 bitplane count 16 exceeds Br = 4 (cap 15). Use a higher Br or quantize the input.\")))"
+    },
+    {
+      "id": "oxide-rgb-rct-d14-v2-lossy",
+      "producer": "oxideav-jpegxs",
+      "encode_error": "Ok(Err(InvalidData(\"jpegxs encoder: code group 15 bitplane count 16 exceeds Br = 4 (cap 15). Use a higher Br or quantize the input.\")))"
+    },
+    {
+      "id": "oxide-scope-gray16",
+      "producer": "oxideav-jpegxs",
+      "encode_error": "Ok(Err(InvalidData(\"jpegxs encoder: code group 1 bitplane count 16 exceeds Br = 4 (cap 15). Use a higher Br or quantize the input.\")))"
+    },
+    {
+      "id": "oxide-scope-four16",
+      "producer": "oxideav-jpegxs",
+      "encode_error": "Ok(Err(InvalidData(\"jpegxs encoder: code group 0 bitplane count 16 exceeds Br = 4 (cap 15). Use a higher Br or quantize the input.\")))"
+    }
+  ],
+  "cameras": {
+    "samples": 0,
+    "ticoraw_frozen_cfa_hashes_passed": 0,
+    "zen": {},
+    "svt": {},
+    "oxideav": {},
+    "controls": []
+  }
+}

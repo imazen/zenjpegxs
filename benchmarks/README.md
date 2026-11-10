@@ -1,19 +1,20 @@
 # C / Rust frame-call comparison
 
-The latest complete [timing report](current_vs_c_2026-11-07.md) passes all 468
-configuration cells and byte/pixel audits on Ryzen 9 5900XT. Rust/C geometric-mean
-time ratios are 0.870 encode / 1.078 decode overall; on four physical cores they
-are 0.703 / 1.124. Below one means Rust takes less time. Four-core rates for the
-largest preparation bucket are 311.8 MP/s encode / 383.9 MP/s decode. This bucket
-keeps original dimensions up to a 4096-pixel long edge; it is not a fixed video
-resolution. These measurements precede the later correctness/allocation-error
-fixes and do not cover subsampled or high-bit-depth video.
+The [i270 RGB8 frame-call report](i270_frame_calls_2026-11-09.md) checks all 468
+frozen configurations and reports only stages with 30/30 quiet rounds. Four-P-core
+rates on the largest prepared geometries are 604.1 MP/s encode and 790.1 MP/s
+decode, with 68/72 and 70/72 qualifying stages. Its C control is corrected 0.10;
+the timing binary precedes the public package rename. The [earlier Ryzen report](current_vs_c_2026-11-07.md)
+retains its original hardware/source scope. These comparisons cover RGB8 frame
+calls, not subsampled/high-bit-depth video or sustained streaming deadlines.
 
 The [streaming assessment](../docs/VIDEO-STREAMING.md) extracts the exact 1080p
 frame-call timings, with [raw-result hashes and statistics](frame_latency_1080p_2026-11-08.json).
-The product takes complete frames; packet boundaries in a completed output do
-not establish first-packet or first-row latency. No sustained-video or transport
-latency measurement has been made. The [upstream test results](../docs/UPSTREAM-COVERAGE-PARITY.md)
+The frame-call runs time complete-frame calls. Separate packet/sequence controls
+measure incremental output and changing-video deadlines; see the streaming
+assessment for their dated scope. Open-pipe container tests check publication
+boundaries; they are not numeric network/display latency measurements.
+The [upstream test results](../docs/UPSTREAM-COVERAGE-PARITY.md)
 are correctness evidence and must not be interpreted as latency measurements.
 
 ## Frozen protocol
@@ -127,3 +128,8 @@ both still requires all 468 configurations. Metadata requires a full source SHA.
 `just optimization-archive` hashes the completed raw archive and refuses changed
 files or incomplete required progress gates. Its progress/index files explicitly
 list the metadata excluded from the self-referential checksum manifest.
+
+The public package is now named `jpegxs`. Historical reports preserve their
+original package names, source revisions and commands. Current commands use
+`cargo ... -p jpegxs`; repository paths and private C test adapters retain their
+existing names.

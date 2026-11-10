@@ -34,10 +34,15 @@ precinct prediction metadata retains separate reusable storage. Reconstruction d
 accounting for the IDWT delay of one row at V1 and three at V2. RCT components stay coupled within each
 job; independent components reconstruct in separate jobs.
 Whole-frame colour transforms retain their serial path. WASI and no_std use one worker.
-The public API still requires complete input/output frames. Its internal slice
-workers do not expose incremental row delivery. See the [video streaming
-assessment](docs/VIDEO-STREAMING.md) for current barriers and measured frame-call times.
-The oracle is CMake Release/NDEBUG with JPEGXS_LTO=OFF. All 686 reference blobs match the pinned Git tree.
+The draft packet API releases compressed slices and reconstructs caller-owned
+strided row strips before frame completion. Encoder input still requires complete
+borrowed frame planes. Whole-frame colour-transform paths release their rows on
+the final packet. See the [video streaming assessment](docs/VIDEO-STREAMING.md)
+for the measured pipeline gap and remaining capture/framework qualification.
+The oracle is CMake Release/NDEBUG with JPEGXS_LTO=OFF and `-fwrapv` for
+the existing signed-wrapping edge contract. The latter was made explicit on
+2026-11-10 after Apple Clang exposed signed-overflow optimization differences;
+see [platform validation](docs/PLATFORM-VALIDATION-2026-11-10.md). All 686 reference blobs match the pinned Git tree.
 No threshold or established expectation may be loosened.
 
 Every source file is listed in [the reference inventory](docs/REFERENCE-SOURCES.md).
@@ -130,9 +135,11 @@ preserves the earlier 45-case native x86/ARM and Memcheck result.
 Historical full C/C++ native and Memcheck runs exercise C only. The separate
 `zenjpegxs-cref` oracle still builds with `BUILD_TESTING=OFF`; its Rust kernel
 and frame differential gates remain distinct evidence. Upstream CLI conformance
-scripts still have incomplete external video-fixture coverage. Private packet
-input reassembles complete frames before invoking the actual Rust decoder; it
-does not implement product incremental reconstruction.
+scripts still have incomplete external video-fixture coverage. The packet adapter now
+invokes product incremental slice reconstruction; all 35 selected original
+packet/decoder controls pass, including under Valgrind. Their separate receipt
+is [streaming_packet_assertions_2026-11-08.json](benchmarks/streaming_packet_assertions_2026-11-08.json).
+This focused run does not refresh the preceding full native ledger.
 
 ## Original identity suites (2026-11-06, pristine oracle)
 

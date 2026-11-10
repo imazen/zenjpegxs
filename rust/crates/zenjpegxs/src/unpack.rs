@@ -197,52 +197,10 @@ impl<'a> VlcReader<'a> {
     fn at(&self, delta: usize) -> u8 {
         self.mem.get(self.pos + delta).copied().unwrap_or(0)
     }
+    #[inline(always)]
     fn next(&mut self) -> Result<u8> {
         if self.reg >> 32 == 0 {
-            if self.count <= 32 {
-                if self.limit >= self.used + self.count + 64 {
-                    let word = !u64::from_be_bytes(core::array::from_fn(|i| self.at(i)));
-                    let add = (64 - self.count) & !7;
-                    let keep = if add == 64 {
-                        word
-                    } else {
-                        (word >> (64 - add)) << (64 - add)
-                    };
-                    self.reg |= keep >> self.count;
-                    self.pos += (add / 8) as usize;
-                    self.count += add;
-                } else if self.limit >= self.used + 64 {
-                    let word = !u32::from_be_bytes(core::array::from_fn(|i| self.at(i)));
-                    self.reg |= (word as u64) << (32 - self.count);
-                    self.pos += 4;
-                    self.count += 32;
-                    while self.count <= 48 {
-                        let word = !u16::from_be_bytes([self.at(0), self.at(1)]);
-                        self.reg |= (word as u64) << (48 - self.count);
-                        self.pos += 2;
-                        self.count += 16;
-                    }
-                } else if self.limit > self.used + self.count {
-                    let mut left = self.limit - self.used - self.count;
-                    for _ in 0..4 {
-                        if left >= 8 {
-                            self.reg |= (!self.at(0) as u64) << (56 - self.count);
-                            self.pos += 1;
-                            left -= 8;
-                        } else if left != 0 {
-                            self.reg |=
-                                ((!self.at(0) >> (8 - left)) as u64) << (64 - self.count - left);
-                            left = 0;
-                        }
-                        self.count += 8;
-                    }
-                } else {
-                    self.count = 64;
-                }
-            }
-            if self.reg >> 32 == 0 {
-                return Err(Error::InvalidBitstream);
-            }
+            self.refill()?;
         }
         let n = (self.reg >> 32) as u32;
         let consumed = n.leading_zeros() + 1;
@@ -250,6 +208,63 @@ impl<'a> VlcReader<'a> {
         self.used += consumed;
         self.reg <<= consumed;
         Ok((consumed - 1) as u8)
+    }
+    // Keep the common unary-code step small enough to stay in the GCLI loop.
+    #[inline(never)]
+    fn refill(&mut self) -> Result<()> {
+        if self.count <= 32 {
+            if self.limit >= self.used + self.count + 64 {
+                let word = !u64::from_be_bytes(self.word::<8>());
+                let add = (64 - self.count) & !7;
+                let keep = if add == 64 {
+                    word
+                } else {
+                    (word >> (64 - add)) << (64 - add)
+                };
+                self.reg |= keep >> self.count;
+                self.pos += (add / 8) as usize;
+                self.count += add;
+            } else if self.limit >= self.used + 64 {
+                let word = !u32::from_be_bytes(self.word::<4>());
+                self.reg |= (word as u64) << (32 - self.count);
+                self.pos += 4;
+                self.count += 32;
+                while self.count <= 48 {
+                    let word = !u16::from_be_bytes(self.word::<2>());
+                    self.reg |= (word as u64) << (48 - self.count);
+                    self.pos += 2;
+                    self.count += 16;
+                }
+            } else if self.limit > self.used + self.count {
+                let mut left = self.limit - self.used - self.count;
+                for _ in 0..4 {
+                    if left >= 8 {
+                        self.reg |= (!self.at(0) as u64) << (56 - self.count);
+                        self.pos += 1;
+                        left -= 8;
+                    } else if left != 0 {
+                        self.reg |=
+                            ((!self.at(0) >> (8 - left)) as u64) << (64 - self.count - left);
+                        left = 0;
+                    }
+                    self.count += 8;
+                }
+            } else {
+                self.count = 64;
+            }
+        }
+        if self.reg >> 32 == 0 {
+            return Err(Error::InvalidBitstream);
+        }
+        Ok(())
+    }
+    #[inline(always)]
+    fn word<const N: usize>(&self) -> [u8; N] {
+        if let Some(bytes) = self.mem.get(self.pos..self.pos + N) {
+            bytes.try_into().expect("fixed-size VLC word")
+        } else {
+            core::array::from_fn(|i| self.at(i))
+        }
     }
     fn finish(self, r: &mut BitReader<'_>, left: &mut i32) -> Result<()> {
         spend(left, self.used)?;
@@ -393,6 +408,84 @@ pub(crate) fn unpack_sign(
         r.skip_bits(leftover as u32);
     }
     Ok(())
+}
+
+#[cfg(test)]
+fn read_gcli_batched(
+    r: &mut BitReader<'_>,
+    band: &mut BandData<'_>,
+    top: Option<Prediction<'_>>,
+    bi: PrecinctBandInfo,
+    y: usize,
+    max_lines: usize,
+    mode: u8,
+    run: bool,
+    left: &mut i32,
+) -> Result<()> {
+    let gw = bi.gcli_width as usize;
+    let sw = bi.significance_width as usize;
+    let vertical = mode & 1 != 0;
+    let significance = mode & 2 != 0;
+    if gw >= 16 && (!vertical || y != 0 || top.is_some()) {
+        let count = if significance {
+            (0..gw).filter(|&i| band.sig[y * sw + i / 8] == 0).count()
+        } else {
+            gw
+        };
+        if count >= 16 {
+            let row = y * gw;
+            let offset = if vertical { 0 } else { band.gtli };
+            if let Some(bits) =
+                crate::unary::run(r, *left, &mut band.gcli[row..row + count], offset)
+            {
+                if vertical || significance {
+                    let gtli = band.gtli;
+                    let top_gtli = if y == 0 {
+                        top.map_or(gtli, |t| t.gtli)
+                    } else {
+                        gtli
+                    };
+                    let t = gtli.max(top_gtli);
+                    let mut code = count;
+                    // Scatter backward so writes cannot replace an unread code.
+                    for i in (0..gw).rev() {
+                        let significant = !significance || band.sig[y * sw + i / 8] == 0;
+                        let m_top = if vertical {
+                            if y == 0 {
+                                top.unwrap().gcli[(max_lines - 1) * gw + i]
+                            } else {
+                                band.gcli[(y - 1) * gw + i]
+                            }
+                            .max(t)
+                        } else {
+                            gtli
+                        };
+                        band.gcli[row + i] = if significant {
+                            code -= 1;
+                            let x = band.gcli[row + code];
+                            if vertical {
+                                (m_top as i32
+                                    + prediction_delta(x as i32, m_top as i32, gtli as i32))
+                                    as u8
+                            } else {
+                                x
+                            }
+                        } else if vertical && !run {
+                            m_top
+                        } else {
+                            gtli
+                        };
+                    }
+                }
+                spend(left, bits)?;
+                r.skip_bits(bits);
+                return Ok(());
+            }
+            // Provisional codes are confined to this row. The scalar path
+            // rewrites it completely and preserves its corruption side effects.
+        }
+    }
+    read_gcli(r, band, top, bi, y, max_lines, mode, run, left)
 }
 
 fn read_gcli(
@@ -643,9 +736,7 @@ pub(crate) fn unpack_precinct(
             if raw {
                 let gw = bi.gcli_width as usize;
                 spend(&mut left, gw as u32 * 4)?;
-                for i in 0..gw {
-                    band.gcli[y * gw + i] = r.nibble();
-                }
+                r.raw_gclis(&mut band.gcli[y * gw..(y + 1) * gw]);
             } else {
                 read_gcli(
                     r,
@@ -745,6 +836,103 @@ pub(crate) fn reconstruct_coefficients(
 mod tests {
     use super::*;
     use archmage::testing::{CompileTimePolicy, for_each_token_permutation};
+
+    #[test]
+    fn batched_gcli_rows_preserve_scalar_predictions_errors_and_cursor() {
+        fn drive(
+            scalar: bool,
+            gw: usize,
+            start: u32,
+            mode: u8,
+            case: usize,
+        ) -> (Result<()>, alloc::vec::Vec<u8>, u32, u32, i32) {
+            let sw = gw.div_ceil(8);
+            let y = case % 2;
+            let gtli = [0, 2, 7, 15][case % 4];
+            let pattern = [0, 255, 85, 170, 240, 15, 127, 254][case % 8];
+            let mut input = [pattern; 64];
+            if case >= 24 {
+                input.fill(0);
+                for bit in 4..36 {
+                    input[bit / 8] |= 128 >> (bit % 8);
+                }
+            }
+            let length = [0, 1, 16, 64][case % 4];
+            let mut reader = BitReader::new(&input[..length]);
+            reader.bits_used = start;
+            let mut left = [0, 133, 512][case % 3];
+            let mut gcli: alloc::vec::Vec<u8> =
+                (0..gw * 2).map(|i| ((i * 7 + case) & 15) as u8).collect();
+            let prediction: alloc::vec::Vec<u8> =
+                (0..gw * 2).map(|i| ((i * 3 + case) & 15) as u8).collect();
+            let top = if case.is_multiple_of(5) {
+                None
+            } else {
+                Some(Prediction {
+                    gcli: &prediction,
+                    gtli: 3,
+                })
+            };
+            let mut sig: alloc::vec::Vec<u8> = (0..sw * 2)
+                .map(|i| ((i + case).is_multiple_of(3)) as u8)
+                .collect();
+            let mut leftovers = [0; MAX_BAND_LINES];
+            let mut band = BandData {
+                coeff: &mut [],
+                gcli: &mut gcli,
+                sig: &mut sig,
+                gtli,
+                leftover: &mut leftovers,
+            };
+            let info = PrecinctBandInfo {
+                gcli_width: gw as u32,
+                significance_width: sw as u32,
+                ..Default::default()
+            };
+            let result = if scalar {
+                read_gcli(
+                    &mut reader,
+                    &mut band,
+                    top,
+                    info,
+                    y,
+                    2,
+                    mode,
+                    !case.is_multiple_of(2),
+                    &mut left,
+                )
+            } else {
+                read_gcli_batched(
+                    &mut reader,
+                    &mut band,
+                    top,
+                    info,
+                    y,
+                    2,
+                    mode,
+                    !case.is_multiple_of(2),
+                    &mut left,
+                )
+            };
+            (result, gcli, reader.offset, reader.bits_used, left)
+        }
+        let report = for_each_token_permutation(CompileTimePolicy::Fail, |permutation| {
+            for gw in [0, 1, 15, 16, 17, 31, 32, 33, 63, 64, 65, 127, 128, 129] {
+                for start in 0..8 {
+                    for mode in 0..4 {
+                        for case in 0..32 {
+                            assert_eq!(
+                                drive(false, gw, start, mode, case),
+                                drive(true, gw, start, mode, case),
+                                "gw={gw} start={start} mode={mode} case={case} {permutation}"
+                            );
+                        }
+                    }
+                }
+            }
+        });
+        std::eprintln!("{report}");
+    }
 
     #[test]
     fn invalid_unary_codes_finish_the_gcli_row_without_committing_cursor() {

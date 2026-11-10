@@ -1,0 +1,191 @@
+{
+  "verified_utc": "2026-11-09T06:27:22.786411+00:00",
+  "status": "prepared; upstream submissions unposted; coordinator review/integration required",
+  "sources": {
+    "svt_upstream": "4d7e116c3ef259529a0917060e5b113834ed4894",
+    "svt_fork_head": "e15eb08ea5cf59608f380ea2c67d4832052073f9",
+    "svt_fork": "https://github.com/lilith/SVT-JPEG-XS/tree/fix-auto-profile-constraints",
+    "oxide_upstream": "19cbdbb92f4d244fc5a0ddc40db67bbb793e436d",
+    "oxide_production_fix": "6e8a13d7a5433c85111f0d682febad7275f758c6",
+    "oxide_fork_head": "a7185d1edd04b34e6e531bc37030ff209c7bc509",
+    "oxide_fork": "https://github.com/lilith/oxideav-jpegxs/tree/fix-joint-dwt-order",
+    "iso_archive_url": "https://standards.iso.org/iso-iec/21122/-5/ed-3/en/ISO_IEC_21122-5_ED-3.zip",
+    "iso_archive_sha256": "36efc26b92a09b7447bc6e580c902d5c19ee9e919b324609768e390d38621835",
+    "svt_production_fix": "2c479dd3314206410940f1cfaf64a97f50b4d72c"
+  },
+  "observed": {
+    "oxide_forward_before": [
+      1,
+      0,
+      1,
+      -1
+    ],
+    "reference_forward": [
+      1,
+      -1,
+      1,
+      -1
+    ],
+    "oxide_inverse_before": [
+      0,
+      -1,
+      2,
+      0
+    ],
+    "reference_source": [
+      0,
+      0,
+      1,
+      0
+    ],
+    "oxide_final_units": 696,
+    "iso_conformance": {
+      "pass": 65,
+      "unsupported": 0,
+      "fail": 0
+    },
+    "encoder_hash_tests": 2,
+    "registry_container_tests": 11,
+    "doctests": 1,
+    "reference_dwt_cases": 798,
+    "signed_edge_cases": 64827,
+    "svt_selected_profile_tests": 42,
+    "svt_accepted_configurations": 476,
+    "svt_rejections": 112,
+    "svt_unchanged_payload_pixel_pairs": 476,
+    "svt_iso_sample_matches": 476,
+    "br4_original_16bit": {
+      "pass": 4,
+      "fail": 6
+    },
+    "br4_domain_tests": {
+      "pass": 0,
+      "fail": 2
+    },
+    "br5_original_16bit": {
+      "pass": 10,
+      "fail": 0
+    },
+    "br5_domain_tests": {
+      "pass": 2,
+      "fail": 0
+    },
+    "oxide_exact_final_regressions_before": {
+      "pass": 0,
+      "fail": 4
+    },
+    "oxide_exact_final_regressions_after": {
+      "pass": 4,
+      "fail": 0
+    },
+    "svt_exact_final_selection_before": {
+      "pass": 35,
+      "fail": 7
+    },
+    "svt_exact_final_selection_after": {
+      "pass": 42,
+      "fail": 0
+    },
+    "br5_iso_source_identity_streams": 33
+  },
+  "commands": {
+    "oxide_full": "OXIDEAV_JXS_CONFORMANCE_DIR=<complete-vectors> cargo test --all-targets -- --nocapture; cargo test --doc",
+    "oxide_final": "cargo clippy --all-targets -- -D warnings; cargo test --lib; cargo test --test encoder_conformance; cargo test --doc",
+    "reference_coefficients": "cc -O2 -fsanitize=undefined -fno-sanitize-recover=all -I <iso>/libjxs/src -I <iso>/libjxs/public reference-dwt.c <iso>/libjxs/src/dwt.c -o reference-dwt; ./reference-dwt",
+    "svt": "cmake -S <source> -B <build> -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON; cmake --build <build> -j4; <source>/Bin/Release/SvtJpegxsUnitTests --gtest_filter=AutomaticProfileConstraints.*:StreamProfile*:StreamLevel*:ProfileLevel*",
+    "reference_samples": "python3 check-reference-decode.py <ISO-linked-driver> <SVT-streams> <new-output>"
+  },
+  "log_hashes": {
+    "oxide-before.log": {
+      "sha256": "9d2ceb928cb8b3888faa9bd518850b6d9dc54b8aa4150aafa7a9e0f9db70388b",
+      "resource_result": "run-heavy: done rc=101 6s | peak-RSS 0.54GiB | min-avail 47784MiB | peak-load 1.10"
+    },
+    "oxide-inverse-before.log": {
+      "sha256": "9ff07644bb56cf27f9de889be103eda229638cb1b915c8199846a5befe901f0d",
+      "resource_result": "run-heavy: done rc=101 9s | peak-RSS 0.36GiB | min-avail 48184MiB | peak-load 1.18"
+    },
+    "oxide-dwt-full-02.log": {
+      "sha256": "965dfbce11c607d5d6f22b9f58e88bac545dd2886f43568596b968b552d334d0",
+      "resource_result": "run-heavy: done rc=0 984s | peak-RSS 1.72GiB | min-avail 46366MiB | peak-load 5.52"
+    },
+    "expanded-dwt-02.log": {
+      "sha256": "44faef2259c54e6b377bc29e4b9822c62768ba6ead62005321568711a8f72819",
+      "resource_result": "run-heavy: done rc=0 29s | peak-RSS 0.41GiB | min-avail 48103MiB | peak-load 0.88"
+    },
+    "oxide-final.log": {
+      "sha256": "1ced6d2fb6f03d4a73fbc0169b948c3b774aab75cc65a150a84bac7d454c86e2",
+      "resource_result": "run-heavy: done rc=0 23s | peak-RSS 0.40GiB | min-avail 48139MiB | peak-load 2.36"
+    },
+    "oxide-fixture-counts.log": {
+      "sha256": "97d7b96a8a8991d144e446fc503da06b6fd61fd9fef2d0abb906253bf2bcd713",
+      "resource_result": "run-heavy: done rc=0 11s | peak-RSS 0.37GiB | min-avail 48203MiB | peak-load 0.59"
+    },
+    "oxide-final-cardinality-units.log": {
+      "sha256": "15c4f1ca9ea9fbdd38afcd5274068b90eae89c9a0203180780ac233c336a45e0",
+      "resource_result": "run-heavy: done rc=0 7s | peak-RSS 0.03GiB | min-avail 48438MiB | peak-load 0.59"
+    },
+    "svt-before-02.log": {
+      "sha256": "187023f9f0956fd018c378d3dc8f7086f532da9a6e18a29e163537da90db5b85",
+      "resource_result": "run-heavy: done rc=1 8s | peak-RSS 0.14GiB | min-avail 47442MiB | peak-load 0.88"
+    },
+    "svt-profile-final.log": {
+      "sha256": "0c06a9aff60300238ebfa3b7185fe269a4b0ae695eb69915b418110a45c78da2",
+      "resource_result": "run-heavy: done rc=0 10s | peak-RSS 0.18GiB | min-avail 47336MiB | peak-load 3.08"
+    },
+    "reference-svt-decode-02.log": {
+      "sha256": "42faaf055aa0fed0fd45aa9b9eeff202a99c6f22b4ad673a16c522120a2b0ec1",
+      "resource_result": "run-heavy: done rc=0 3s | peak-RSS 0.03GiB | min-avail 48416MiB | peak-load 0.97"
+    },
+    "oxide-br4-domain.log": {
+      "sha256": "4dc9726f411e6b651728aa4630c42244b591489bbea596191dddbb55fe7870d0",
+      "resource_result": "run-heavy: done rc=1 10s | peak-RSS 0.55GiB | min-avail 47973MiB | peak-load 2.34"
+    },
+    "oxide-br5-domain.log": {
+      "sha256": "4a1fcd136a98ea076ee084f9ebd90fe0529618c077d404ff6482b8031a29d747",
+      "resource_result": "run-heavy: done rc=0 9s | peak-RSS 0.55GiB | min-avail 47908MiB | peak-load 3.39"
+    },
+    "oxide-before-final-regressions.log": {
+      "sha256": "9fee5f1d233f59510800cc8e1a9bd0028882c537ea2e0559b1e468963f9638e0",
+      "resource_result": "run-heavy: done rc=101 6s | peak-RSS 0.38GiB | min-avail 48225MiB | peak-load 0.36"
+    },
+    "svt-before-final-regressions.log": {
+      "sha256": "977659adbb4569e9f347983f944c4480f58b3906a07978ca20b4d77fabb388e5",
+      "resource_result": "run-heavy: done rc=1 13s | peak-RSS 0.18GiB | min-avail 47684MiB | peak-load 2.93"
+    },
+    "reference-br5-domain.log": {
+      "sha256": "faaca24b82060c094e5ef8cebf5f018392e4f6008796931cb6f076bbc1b16a9a",
+      "resource_result": "run-heavy: done rc=0 2s | peak-RSS 0.14GiB | min-avail 48442MiB | peak-load 1.86"
+    },
+    "reference-svt-replay-final.log": {
+      "sha256": "09b917038f13715d032d913fc703b1488cc47a284721b01abc5c91781e900d90",
+      "resource_result": "run-heavy: done rc=0 4s | peak-RSS 0.03GiB | min-avail 48412MiB | peak-load 0.21"
+    }
+  },
+  "binary_hashes": {
+    "binaries/oxide-final-units": "958d10c0d252dacb4ca5659ff8b46ae40033be1ac7f18f4142e03e6fcbb7f828",
+    "binaries/oxide-full-conformance": "de30e90013d5897d921103b948f7248d2adbdb2dd9f1200d8ac349be2f2f06f0",
+    "binaries/svt-before-units": "079f47671c193b886f3d0f60efef629eb7cf78bb1fb411a50e5327bddfcb7a80",
+    "binaries/svt-final-units": "bde75923a9b63b6c609bc33690cd6be1d107017f1247afc21f5a1084520ab465",
+    "reference-dwt-expanded-02": "9aafb9e86c08506b31df5b41c89fe2b74b845bc9c71a77f86b868eabfa7922aa",
+    "reference-decode": "fd53e1e6843f7bf37920fd2a925afb19c81bbac20bf1f98094a15875c7de57af",
+    "oxide-before-regressions-01": "cb11b8ad69ea860e555074bb412cbf83113d116329bed72edc531c7c8678ba32",
+    "binaries/oxide-before-final-regressions": "68fff4112319848a1c2e18007251137f56e88902767e93b69423015f6a937a27",
+    "binaries/svt-before-final-regressions": "c29d89c3c6707ed66255228bd8cba7a6c3e99012d86e95fc6ea0ba7088a06872"
+  },
+  "limits": [
+    "SVT full unit inventory and native Windows/ARM not rerun",
+    "Br policy not included in production patch",
+    "raw-fallback first-precinct D validity remains normatively unresolved",
+    "No private diagnostic result is released-peer interoperability",
+    "Project preparation commits not yet integrated by coordinator"
+  ],
+  "patch_exports": {
+    "oxide-dwt-order-series.patch": "c7fb45b7fc18782fc4b2e7da6c75b6f90053fd17d358406870e12d874a7a357b",
+    "svt-auto-profile-series.patch": "2cd14c00cef6f3148401d2a97d3c180153ba51326a86a269b488f327923b5fa4"
+  },
+  "case_ledger": {
+    "name": "svt-profile-final-cases.jsonl",
+    "rows": 476,
+    "sha256": "f786c70273611cd790d1535a130e9c0fa1874c091f5c62ff8ed8c4762ddbf98f"
+  }
+}

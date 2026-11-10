@@ -104,8 +104,9 @@
     "source_lock_sha256": "df5e667ef6d21309833f03cf0ac3dcc5c910a3a367e7546d0e94d9f92c7b84ae",
     "evidence_xml_sha256": {
       "/mnt/v/output/zenjpegxs/upstream-tests-2026-11-08/x86/x86-full/results.xml": "8d3ce7c5c75d7c6e6eb964d9cb42be8d9df7cd6010a8cb2fcb5e839c430bb2e7",
-      "/home/lilith/tmp/zenjpegxs-upstream-evidence-20261108/transforms-results.xml": "69a4adb85e4f4f9f8c2fb6e595e8bc2b704adc0d5639a6ae9142efabf84abde1",
-      "/home/lilith/tmp/zenjpegxs-upstream-evidence-20261108/extras-results.xml": "a4ad177fce85754440dc3804cb9208191d1dc62e0c72515135d2184bfb8e91c9"
+      "transforms-results.xml": "69a4adb85e4f4f9f8c2fb6e595e8bc2b704adc0d5639a6ae9142efabf84abde1",
+      "extras-results.xml": "a4ad177fce85754440dc3804cb9208191d1dc62e0c72515135d2184bfb8e91c9"
     }
-  }
+  },
+  "original_receipt_sha256": "fa84d8dc5984b02013911621952bee80649470bd6902e87f4444ef72b245aff3"
 }

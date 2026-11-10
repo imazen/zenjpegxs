@@ -1,6 +1,6 @@
 //! Persistent, synchronous frame calls; input preparation and session setup are untimed.
+use jpegxs::*;
 use std::{cell::RefCell, ffi::c_void, sync::Arc, time::Duration};
-use zenjpegxs::*;
 #[path = "performance/profiling.rs"]
 mod profiling;
 unsafe extern "C" {
@@ -135,6 +135,18 @@ fn main() {
         10,
         "input.rgb width height bpp profile threads cpus result.json stream.jxs"
     );
+    let oracle_record = std::path::Path::new(&a[8])
+        .parent()
+        .unwrap()
+        .join("c-oracle.json");
+    std::fs::write(
+        oracle_record,
+        format!(
+            "{{\"oracle_revision\":{:?}}}\n",
+            env!("XS_COMPILED_C_ORACLE")
+        ),
+    )
+    .unwrap();
     let w: usize = a[2].parse().unwrap();
     let h: usize = a[3].parse().unwrap();
     let bpp: u32 = a[4].parse().unwrap();
@@ -151,7 +163,16 @@ fn main() {
             vec![]
         }
     }));
+    let uniform = std::env::var_os("XS_BENCH_UNIFORM").is_some();
+    let lossless = std::env::var_os("XS_BENCH_LOSSLESS").is_some();
+    assert!(!(uniform && lossless), "choose one explicit benchmark mode");
     let cfg = EncoderConfig {
+        lossless,
+        quantization: if uniform {
+            QuantType::Uniform
+        } else {
+            QuantType::Deadzone
+        },
         width: w as u32,
         height: h as u32,
         bit_depth: 8,
@@ -166,7 +187,7 @@ fn main() {
         threads,
         ..Default::default()
     };
-    let ccfg = [
+    let mut ccfg = [
         w as u32,
         h as u32,
         8,
@@ -193,6 +214,8 @@ fn main() {
         0xffff,
         1,
     ];
+    ccfg[9] = uniform as u32;
+    ccfg[16] = lossless as u32;
     let stride = [w as u32, w as u32, w as u32, 0];
     if std::env::var_os("XS_PROFILE_ARM").is_some() {
         let arm = std::env::var("XS_PROFILE_ARM").expect("UTF-8 profiling arm");

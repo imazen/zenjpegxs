@@ -13,6 +13,35 @@ Do not weaken an existing gate to make the port pass. Enumerate missing coverage
 
 ## Known Bugs / incomplete translation
 
+Resolved 2026-11-10: Apple Clang optimized a signed-overflowing scalar C
+output-scaling edge differently from the existing wrapping Rust contract.
+The test oracle and shims now compile with `-fwrapv`, included in the cache key.
+The original i32-extreme assertion and product arithmetic are unchanged.
+See docs/PLATFORM-VALIDATION-2026-11-10.md for the failing-before/passing-after
+macOS result and native Windows runtime scope.
+
+Resolved 2026-11-09: sharing Cargo target storage through different workspace paths
+can reuse a CMake cache containing a stale absolute path. The C-oracle cache key
+now includes the lexical OUT_DIR so relocated aliases get a separate build.
+The existing source revisions and correction hashes remain part of that key.
+Each C variant also gets its own static-library output directory, so switching
+verified oracle revisions cannot reuse another variant's archive.
+
+Independent interoperability (2026-11-09): published oxideav-jpegxs 0.0.9 rejects
+all 133 default streams from our/SVT encoders in the measured matrix at
+declaration validation. A later peer-only axis-order diagnostic resolves all
+46 lossless disagreements: 133/133 declaration-neutral streams and 204/204
+accepted diagnostic peer streams now match exactly. The published peer uses
+the reverse joint 2D lifting order; the minimal integer witness reproduces it.
+Our/SVT defaults separately violate profile precision/vertical limits in 49/133
+checked streams. Do not change their byte-parity expectations without approval;
+the initial proposal is an additive validated media policy. Both our/SVT
+decoders reject all 213 published peer streams (Br=8 versus our Br=4 restriction).
+Private diagnostics remain separate. Nikon HE/HE* vendor streams are unsupported;
+ticoraw 0.2.0 passes all
+13 public frozen CFA controls while our/SVT/OxideAV reject their strips.
+See docs/INTEROPERABILITY.md and the pinned standalone test workspace.
+
 The original OOMify suite exposed infallible encoder weight-table, header and
 slice-size allocations, plus allocation handling in the private C adapter.
 Product construction now returns OutOfMemory at those sites; the adapter
@@ -31,9 +60,11 @@ x86 passes all 47 selected repeated/boundary cases, and Valgrind reports zero
 errors in both original fuzz replays and 22 selected fixture cases. The current
 native x86 coverage ledger maps 12332/12385 registered cases to Rust; 53
 individually approved C infrastructure controls also pass, including on ARM
-under Valgrind. Keep their counts separate. Private packet input reassembles complete frames
-before invoking Rust, with separate execution receipts; product incremental
-reconstruction and external video-fixture coverage remain open.
+under Valgrind. Keep their counts separate. The packet adapter now invokes incremental Rust
+slice reconstruction, with separate execution receipts. All 35 selected original
+packet/decoder controls pass, including under Valgrind. The later complete
+streaming native refresh passes 4870 Rust cases plus all 53 C controls, with
+zero failures/skips; see benchmarks/upstream_streaming_native_2026-11-08.json. External video-fixture coverage remains open.
 
 Adversarial public configuration exposed two arithmetic panics: usize row
 strides could overflow required-length arithmetic, and oversized encoder
@@ -111,5 +142,7 @@ The optimized source also passes all six native ARM identity suites, all three c
 864 row-boundary configurations, both 38-case WASI modes, and emulated matrix/knob/kernel gates.
 Native AVX-512 now passes the 45 adapted upstream cases and 16 product unit tests
 on r7900x; ARM passes the 45 adapted cases. This does not extend native AVX-512
-coverage to every frame matrix or performance configuration. Windows/macOS
-execution remains unmeasured. See PORTING.md and docs/UPSTREAM-TESTS.md.
+coverage to every frame matrix or performance configuration. Native Windows
+x86-64 and macOS ARM64 now pass the 38 external C fixture sets at workers 1/4;
+see docs/PLATFORM-VALIDATION-2026-11-10.md for workspace results and limits.
+See PORTING.md and docs/UPSTREAM-TESTS.md for the earlier gates.

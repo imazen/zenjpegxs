@@ -879,3 +879,277 @@ mod parity {
         std::eprintln!("{report}");
     }
 }
+
+// Group reduction follows C's batched GCLI path. Every merged magnitude is an
+// exactly representable positive f32 integer (1..=65535), so its exponent gives
+// the same highest-set-bit index, including zero/sign-only coefficient groups.
+#[attune(_*_t, +v4(cfg(avx512)), +v4x(cfg(avx512)), define(u64x4, i32x8))]
+fn k_gcli_groups(token: Token, coeff: &[[u16; 32]], out: &mut [[u8; 8]]) {
+    for (data, output) in coeff.iter().zip(out) {
+        let groups: [[u64; 4]; 2] = core::array::from_fn(|half| {
+            core::array::from_fn(|i| {
+                let at = half * 16 + i * 4;
+                u64::from(data[at])
+                    | (u64::from(data[at + 1]) << 16)
+                    | (u64::from(data[at + 2]) << 32)
+                    | (u64::from(data[at + 3]) << 48)
+            })
+        });
+        let merged = groups.map(|g| {
+            let word = u64x4::from_array_t(token, g);
+            let pair = word | word.shr_logical::<32>();
+            let four = pair | pair.shr_logical::<16>();
+            (((four & u64x4::splat_t(token, 0x7fff)).shl::<1>()) | u64x4::splat_t(token, 1))
+                .to_array()
+        });
+        let values =
+            i32x8::from_array_t(token, core::array::from_fn(|i| merged[i / 4][i % 4] as i32))
+                .to_f32();
+        let indices = values.bitcast_to_i32().shr_arithmetic::<23>() - i32x8::splat_t(token, 127);
+        let words = indices.narrow_saturating_i16(indices);
+        let bytes = words.narrow_saturating_u8(words).to_array();
+        output.copy_from_slice(&bytes[..8]);
+    }
+}
+#[inline]
+pub(crate) fn gcli_groups(coeff: &[[u16; 32]], out: &mut [[u8; 8]]) {
+    attuned!(
+        k_gcli_groups(coeff, out),
+        [
+            _v4x(cfg(avx512)),
+            _v4(cfg(avx512)),
+            _v3,
+            _neon,
+            _wasm128,
+            _scalar
+        ]
+    );
+}
+
+// Raw GCLIs are one nibble each. Build natural-order pairs explicitly so the
+// generic implementation retains byte order on every target. Dispatch once per
+// line: a call boundary per vector would repeatedly pay dispatch/vzeroupper.
+#[attune(_*_t, +v4(cfg(avx512)), +v4x(cfg(avx512)), define(u16x16))]
+fn k_pack_raw_gcli(token: Token, input: &[u8], output: &mut [u8]) -> bool {
+    for (input, output) in input
+        .as_chunks::<32>()
+        .0
+        .iter()
+        .zip(output.as_chunks_mut::<16>().0)
+    {
+        let words = u16x16::from_array_t(
+            token,
+            core::array::from_fn(|i| u16::from_le_bytes([input[2 * i], input[2 * i + 1]])),
+        );
+        if (words & u16x16::splat_t(token, 0xf0f0))
+            .simd_ne(u16x16::splat_t(token, 0))
+            .any_true()
+        {
+            return false;
+        }
+        let packed = ((words.shl::<4>() & u16x16::splat_t(token, 0xf0)) | words.shr_logical::<8>())
+            .bitcast_i16x16();
+        output.copy_from_slice(&packed.narrow_saturating_u8(packed).to_array()[..16]);
+    }
+    true
+}
+
+fn pack_raw_gcli_generic(input: &[u8], output: &mut [u8]) -> bool {
+    attuned!(
+        k_pack_raw_gcli(input, output),
+        [
+            _v4x(cfg(avx512)),
+            _v4(cfg(avx512)),
+            _v3,
+            _neon,
+            _wasm128,
+            _scalar
+        ]
+    )
+}
+
+#[attune(_*_t, +v4(cfg(avx512)), +v4x(cfg(avx512)), define(u16x16))]
+fn k_unpack_raw_gcli(token: Token, input: &[u8], output: &mut [u8]) {
+    for (input, output) in input
+        .as_chunks::<16>()
+        .0
+        .iter()
+        .zip(output.as_chunks_mut::<32>().0)
+    {
+        let packed = u16x16::from_array_t(token, input.map(u16::from));
+        let words = packed.shr_logical::<4>() | ((packed & u16x16::splat_t(token, 15)).shl::<8>());
+        for (pair, word) in output
+            .as_chunks_mut::<2>()
+            .0
+            .iter_mut()
+            .zip(words.to_array())
+        {
+            *pair = word.to_le_bytes();
+        }
+    }
+}
+
+fn unpack_raw_gcli_generic(input: &[u8], output: &mut [u8]) {
+    attuned!(
+        k_unpack_raw_gcli(input, output),
+        [
+            _v4x(cfg(avx512)),
+            _v4(cfg(avx512)),
+            _v3,
+            _neon,
+            _wasm128,
+            _scalar
+        ]
+    )
+}
+
+// AVX2's unsigned-byte/signed-byte multiply-add packs a pair with weights
+// [16, 1] in one instruction; generic u16 shifts remain the portable fallback.
+#[attune(_v3_t)]
+fn raw_pack_native(_token: Token, input: &[u8], output: &mut [u8]) -> bool {
+    let weights = _mm256_set1_epi16(0x0110);
+    let high_bits = _mm256_set1_epi8(-16);
+    for (src, dst) in input
+        .as_chunks::<32>()
+        .0
+        .iter()
+        .zip(output.as_chunks_mut::<16>().0)
+    {
+        let data = _mm256_loadu_si256(src);
+        let invalid = _mm256_and_si256(data, high_bits);
+        if _mm256_testz_si256(invalid, invalid) == 0 {
+            return false;
+        }
+        let pairs = _mm256_maddubs_epi16(data, weights);
+        let packed = _mm_packus_epi16(
+            _mm256_castsi256_si128(pairs),
+            _mm256_extracti128_si256::<1>(pairs),
+        );
+        _mm_storeu_si128(dst, packed);
+    }
+    true
+}
+
+#[attune(_scalar_t)]
+fn raw_pack_native(_token: Token, input: &[u8], output: &mut [u8]) -> bool {
+    pack_raw_gcli_generic(input, output)
+}
+
+pub(crate) fn pack_raw_gcli(input: &[u8], output: &mut [u8]) -> bool {
+    attuned!(raw_pack_native(input, output), [_v3, _scalar])
+}
+
+#[attune(_v3_t)]
+fn raw_unpack_native(_token: Token, input: &[u8], output: &mut [u8]) {
+    let n = input.len() / 32 * 32;
+    let mask = _mm256_set1_epi8(15);
+    for (src, dst) in input[..n]
+        .as_chunks::<32>()
+        .0
+        .iter()
+        .zip(output[..n * 2].as_chunks_mut::<64>().0)
+    {
+        let packed = _mm256_loadu_si256(src);
+        let high = _mm256_and_si256(_mm256_srli_epi16::<4>(packed), mask);
+        let low = _mm256_and_si256(packed, mask);
+        let a = _mm256_unpacklo_epi8(high, low);
+        let b = _mm256_unpackhi_epi8(high, low);
+        _mm256_storeu_si256(
+            dst.first_chunk_mut::<32>().unwrap(),
+            _mm256_permute2x128_si256::<0x20>(a, b),
+        );
+        _mm256_storeu_si256(
+            dst.last_chunk_mut::<32>().unwrap(),
+            _mm256_permute2x128_si256::<0x31>(a, b),
+        );
+    }
+    if input.len() != n {
+        let packed = _mm_loadu_si128(input[n..].first_chunk::<16>().unwrap());
+        let mask = _mm_set1_epi8(15);
+        let high = _mm_and_si128(_mm_srli_epi16::<4>(packed), mask);
+        let low = _mm_and_si128(packed, mask);
+        let out = &mut output[n * 2..];
+        _mm_storeu_si128(
+            out.first_chunk_mut::<16>().unwrap(),
+            _mm_unpacklo_epi8(high, low),
+        );
+        _mm_storeu_si128(
+            out.last_chunk_mut::<16>().unwrap(),
+            _mm_unpackhi_epi8(high, low),
+        );
+    }
+}
+
+#[attune(_scalar_t)]
+fn raw_unpack_native(_token: Token, input: &[u8], output: &mut [u8]) {
+    unpack_raw_gcli_generic(input, output)
+}
+
+pub(crate) fn unpack_raw_gcli(input: &[u8], output: &mut [u8]) {
+    attuned!(raw_unpack_native(input, output), [_v3, _scalar])
+}
+
+#[cfg(test)]
+mod scaling_tail_tests {
+    use super::*;
+    use alloc::vec;
+    use alloc::vec::Vec;
+
+    #[test]
+    fn scaling_extended_borrows_preserve_row_and_tail_contracts() {
+        use archmage::testing::{CompileTimePolicy, for_each_token_permutation};
+        let report = for_each_token_permutation(CompileTimePolicy::Fail, |permutation| {
+            for width in [
+                0usize, 1, 7, 8, 31, 32, 63, 64, 65, 1919, 4095, 4096, 4160, 8193,
+            ] {
+                for offset in [0, 1, 3, 7, 63] {
+                    for extra in [0, 4096] {
+                        let src8: Vec<u8> = (0..offset + width + extra)
+                            .map(|i| (i * 131) as u8)
+                            .collect();
+                        let src16: Vec<u16> = (0..offset + width + extra)
+                            .map(|i| (i * 7919) as u16)
+                            .collect();
+                        for short in [false, true] {
+                            let end = if short {
+                                width.saturating_sub(3)
+                            } else {
+                                width + extra
+                            };
+                            let s8 = &src8[offset..offset + end];
+                            let s16 = &src16[offset..offset + end];
+                            let count = end.min(width);
+                            let mut out = vec![0x12345678; width + 11];
+                            scale_in_8(s8, &mut out[..width], 5, 4096);
+                            for i in 0..count {
+                                assert_eq!(out[i], ((s8[i] as i32) << 5) - 4096);
+                            }
+                            assert!(
+                                out[count..].iter().all(|&v| v == 0x12345678),
+                                "{permutation}"
+                            );
+                            for mask in [255, 1023, 4095, 32767, 65535] {
+                                out.fill(0x12345678);
+                                scale_in_16(s16, &mut out[..width], 3, 65536, mask);
+                                for i in 0..count {
+                                    assert_eq!(out[i], (((s16[i] & mask) as i32) << 3) - 65536);
+                                }
+                                assert!(out[count..].iter().all(|&v| v == 0x12345678));
+                            }
+                            out.fill(0x12345678);
+                            scale_in_16_msb(s16, &mut out[..width], 3, 65536);
+                            for i in 0..count {
+                                assert_eq!(
+                                    out[i],
+                                    ((s16[i] as u32) << 3).wrapping_sub(65536) as i32
+                                );
+                            }
+                            assert!(out[count..].iter().all(|&v| v == 0x12345678));
+                        }
+                    }
+                }
+            }
+        });
+        std::eprintln!("{report}");
+    }
+}

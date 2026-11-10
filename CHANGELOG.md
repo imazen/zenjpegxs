@@ -8,6 +8,21 @@
 
 ### Added
 
+- Native Windows x86-64/macOS ARM64 fixture execution at workers 1/4, bounded native Windows runtime tooling, and explicit platform qualification scope.
+
+- Scaling row/tail controls through 8193 samples and page-ahead prefetch experiment receipts; retain original production loops and Rust 1.89 compatibility.
+
+- Explicit FFmpeg Lcod payload-skip frontend variant with unchanged pinned controls, 22 interoperability cases and eight open-pipe frame checks.
+
+- Bounded unary-run parity witnesses and an i270 counter comparison; retain the existing production reader after the candidate did not demonstrate a gain.
+
+- Minimal integer wavelet axis-order witness, peer-only diagnostic, profile-signalling audit, and 45 exact unmodified-peer controls through explicit encoder declarations (ed2042f7, 4b3fcdd8).
+
+- Standalone pinned oxideav-jpegxs/ticoraw interoperability assessment, public camera hash controls, and separately labelled declaration/encoder diagnostics (72e83fd6, 49e76499).
+
+- Native container interoperability tool using zencodec-media, zenmp4 and zenwebm, plus JPEG XS MPEG-TS muxing (09ae212c).
+- Private bounded frame worker ABI for framework interoperability controls (e49535c2).
+
 - Strict registered-unit accounting with 12332 Rust mappings and 53 separately reported mandatory C infrastructure controls (e2018b33).
 - Offline verification of all reference blobs and review locks for upstream test/build/workflow changes (e478228b).
 - Test-only C ABI and external CMake overlay for original upstream kernel, decoder-corruption, binary-search and bitstream fixtures, with per-case Rust-call checks.
@@ -22,6 +37,29 @@
 
 ### Changed
 
+- Use the published archmage/magetypes 0.9.31 releases, retaining Rust 1.89 support.
+
+- Rename the unpublished public package to `jpegxs`, update Rust imports and local consumers, and add a strided encoder/output-reuse example.
+
+- Align transform storage and pad decoder coefficient bands, preserving buffered/packet pixels and strict upstream coverage dispositions.
+
+- Select padded 64-bit data stores after checking packet length plus eight spare bytes; preserve guarded tight-window and unary paths.
+
+- Add runtime-dispatched 256-bit GFNI coefficient transposition with guarded writes and PDEP/portable tails.
+
+- Inline coefficient-group serialization with local writer state; preserve guarded stores and record paired i270 counter evidence.
+
+- Add bulk raw-GCLI row kernels with guarded nibble fallbacks and exact cursor/buffer controls; document the limited performance evidence.
+
+- Accelerate uniform quantization/dequantization on AVX2 through archmage, preserving scalar-C rounding and malformed-input behavior; retain explicitly qualified frame measurements.
+
+- Publish native MP4/Matroska frames immediately through explicit container boundaries and parser-minimum live reads, with open-pipe and independent C prefix controls.
+
+- Batch encoder GCLI reductions through attune, with exhaustive scalar-C coefficient and vector-tail controls.
+
+- Keep unary VLC decoding inline, with checked full-word refills and the existing zero-padded boundary behavior.
+- Reuse a caller Rayon pool within the configured worker maximum; retain owned pools otherwise.
+
 - Decode bitplanes with 32-group active masks and direct full-group stores, retaining partial/corrupt-stream semantics (7b577b28).
 - Convert output pixels in sixteen-pixel i32 blocks with exact rounding bounds and retained wide/tail behavior (ad68c8b8).
 - Specialize horizontal inverse wavelets by coefficient type, with checked row blocks and vector carry between blocks (bebb7e3c).
@@ -31,6 +69,8 @@
 - Decode and inverse-quantize directly into disjoint frame coefficient rows (89a2227d).
 
 ### Fixed
+
+- Compile the test-only C oracle with explicit signed wrapping so Apple Clang preserves the existing i32-extreme scaling assertion. Product arithmetic and assertions are unchanged.
 
 - Return allocation errors for encoder weight/header/slice storage and private C-test session setup; retain the original OOMify assertions (31d5d422).
 - Reconstruct short first slices using their actual precinct count in both decoder schedules; retain a real-stream C/Rust regression and explicit C oracle correction (f48023c5).

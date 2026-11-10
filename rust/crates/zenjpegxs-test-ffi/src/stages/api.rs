@@ -9,6 +9,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 static FRAME_CALLS: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
 static PACKET_CALLS: AtomicU64 = AtomicU64::new(0);
+static PACKET_SLICES: AtomicU64 = AtomicU64::new(0);
+pub(super) fn packet_slice_called() {
+    PACKET_SLICES.fetch_add(1, Ordering::Relaxed);
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn xs_rust_packet_slices() -> u64 {
+    PACKET_SLICES.load(Ordering::Relaxed)
+}
 #[unsafe(no_mangle)]
 pub extern "C" fn xs_rust_packet_calls() -> u64 {
     PACKET_CALLS.load(Ordering::Relaxed)
@@ -362,7 +370,14 @@ pub unsafe extern "C" fn xs_rust_decoder_new_mode(
         let input = crate::input(bytes, length);
         let create = || {
             let packet = if mode == 1 {
-                Some(super::packet::PacketInput::new(input)?)
+                Some(super::packet::PacketInput::new(
+                    input,
+                    DecoderConfig {
+                        threads: threads.max(1) as usize,
+                        proxy,
+                        msb_aligned: msb != 0,
+                    },
+                )?)
             } else {
                 None
             };
@@ -573,18 +588,43 @@ pub unsafe extern "C" fn xs_rust_decoder_finish_packet(
     let result = unsafe {
         let state = &mut *session.cast::<DecodeSession>();
         match state.packet.as_mut() {
-            Some(packet) => {
-                let result = decode_view(
-                    &mut state.decoder,
-                    &packet.bytes,
-                    outputs,
-                    strides,
-                    allocations,
-                    true,
-                );
-                packet.bytes.clear();
-                result
-            }
+            Some(packet) => (|| {
+                FRAME_CALLS[1].fetch_add(1, Ordering::Relaxed);
+                PACKET_CALLS.fetch_add(1, Ordering::Relaxed);
+                if packet.malformed_lcod {
+                    return Err(Error::InvalidBitstream);
+                }
+                if !packet.complete {
+                    return Err(Error::BitstreamTooShort);
+                }
+                let layout = state.decoder.layout();
+                let pointers = crate::input(outputs, 4);
+                let strides = crate::input(strides, 4);
+                let allocations = crate::input(allocations, 4);
+                check_output(layout, pointers, strides, allocations)?;
+                macro_rules! copy {
+                    ($storage:ident,$ty:ty) => {{
+                        for c in 0..layout.plane_count as usize {
+                            let p = layout.planes[c];
+                            let width = p.width as usize;
+                            for y in 0..p.height as usize {
+                                core::ptr::copy_nonoverlapping(
+                                    packet.$storage[c][y * width..].as_ptr(),
+                                    pointers[c].cast::<$ty>().add(y * strides[c] as usize),
+                                    width,
+                                );
+                            }
+                        }
+                    }};
+                }
+                if layout.bit_depth <= 8 {
+                    copy!(bytes, u8);
+                } else {
+                    copy!(words, u16);
+                }
+                packet.complete = false;
+                Ok(())
+            })(),
             None => Err(Error::BadParameter),
         }
     };

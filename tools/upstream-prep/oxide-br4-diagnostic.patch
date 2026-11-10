@@ -1,0 +1,11 @@
+--- a/src/encoder.rs
++++ b/src/encoder.rs
+@@ -6390,7 +6390,7 @@
+         bw,
+         ng: 4,
+         ss: 8,
+-        br: 8,
++        br: 4,
+         nlx,
+         nly,
+         cpih,

@@ -1,0 +1,94 @@
+{
+  "ffmpeg-payload-skip-01": {
+    "progress_sha256": "6711ab4612bad1a45575ffd1c251fd0f4bf843a0cca0aa6ed253f9928e4b9741",
+    "stage": "complete",
+    "artifact_directory": "/mnt/v/output/zenjpegxs/perf-adoption-20261109-i270/ffmpeg-payload-skip-01",
+    "ffmpeg_revision": "a35157abb96167fd7308edc92b55408d5bb084b0",
+    "parser_payload_skip": true,
+    "sdk_patches_sha256": {
+      "0001-copy-full-final-sd-precinct.patch": "48743b8877bec33c93cfe1a743c2ab8b1d2d65b20717735d3677ad3c9a5256c5",
+      "0002-copy-all-sd-precinct-rows.patch": "8540a16e4ce58e598c667d7495c3c989b58b9666173de137ba2c4512fdc14ab1",
+      "0003-reconstruct-short-first-slice.patch": "2ead2edeace520fe7437af5640dc018365a0b8eb735ebc4f54f026bcd34dd598"
+    },
+    "ffmpeg_patches_sha256": {
+      "0001-Add-JPEG-XS-muxing-support-for-mp4-mkv-mpegts.patch": "d221cb8f48402eb45f6e391d05814fe85faec8a23f69035158b42ca12191d7a0",
+      "0002-Add-GBR-format-detection-to-JPEG-XS-parser.patch": "901a305ff9ee4964f9fbaa250f1a28eafb2bbbf01173b2b7574cef93796fba0c",
+      "0003-Add-GBR-formats-and-chunk-decoding-to-SVT-JPEG-XS-codec.patch": "a40ffe82b8e32b6f1d1176cf5e566e8d9f71305f69f3639b535688cf91d2a6e3",
+      "0004-Fix-JPEG-XS-schar-descriptor-parsing-in-mpegts-demuxer.patch": "72c029c0dfb95b2048f23bd054944a518db6212e46c862b6b67435735c5d3687",
+      "0005-Add-coding-raw-and-cap-comp.patch": "bdc056ce20f4b5a662942b04dd8e6ceac10e5efa1f4ba1af16278bea11ee9e74",
+      "0006-Add-safe-per-format-default-for-bpp.patch": "d03fb619b91a70e942a31b12d385d12944a645139fca65d22b84dfcdab372971",
+      "0007-Add-GRAY-format-support-to-decoder.patch": "fa31c757f71825af1b8c553bce7ee99013b90db69dfc88d777f070ce85c2e498",
+      "0008-Add-profile-and-level-support.patch": "43a28412cae58c4d6ebf36be435980e17d995061887bb2f7350ee4bef3e2dee4",
+      "0009-Fix-jpegxs_pipe-frame-boundary-misdetection-SDBQ-3750.patch": "ed050255dbc6f301eb7df4c5594c01f67c2d4bfde278687dcdbadf4b6188f29c",
+      "0010-Add-msb-aligned-support.patch": "87a88b233767600ca8723b9d4e463b848ebad73d36476e86c852f89309d4d40e",
+      "0011-Add-4-component-alpha-format-support.patch": "51df81e6e133556f7e2169ea7b9759d687e8b5467b57411b0e4a7b34e9d0208f",
+      "0012-avcodec-libsvtjpegxsenc-add-color_transform-option-f.patch": "1190a62ccb33d9e0810e8cebf2c0ebfef8ab11fc65f0cd120662b13eef1916e3",
+      "0013-avcodec-libsvtjpegxsenc-add-cpu_profile-option-for-t.patch": "ca5db640e68815356450a797e7904217acecad7c98def7c05edb86bb27f65ba9",
+      "0014-avcodec-libsvtjpegxsenc-add-lossless-option-for-true.patch": "9dbbcabef5ded06e455f1f948901b22b4c8cb29599734c8e0a4f4bd760d7da12",
+      "0015-avcodec-libsvtjpegxs-use-R-G-B-component-order-for-R.patch": "5ab4d4c4de554443a4d40c18376b3c4edff80973a4deb9742cc02b26bf325091"
+    },
+    "extra_ffmpeg_patches_sha256": {
+      "0001-skip-payload-with-lcod.patch": "a81c61ce6a3650b7c68f4e477a3856ac725c9e74908f6bbb1400595e3daf28d1"
+    },
+    "artifacts_sha256": {
+      "ffmpeg-source/ffmpeg": "b52b43b9964a17f4168be8fef5f337c92a60491a893aa376a1cd78124f709f58",
+      "ffmpeg-source/ffprobe": "4dd3337ca12065fba349f7ae3c90b2caabc9c3f5e5b87aabc780ed5a07d49f28",
+      "c-install/lib/libSvtJpegxs.so": "ff1b4979ecb683f1ff065801ed2cdbc10f01f1fb094f18729a4ac8e15a276e03",
+      "bridge-build/libzenjpegxs-framework.so": "3a5c77161b0b4530b7e9ee30bd4ab7c4bc41c8720fe3c16f88599662fb83ed1f"
+    },
+    "rust_library_sha256": "a8ffef3f3473373b89b02a90d5aedb2b3e89e66a38d5ab31f1009b713c3c651e",
+    "resource_summary": [
+      "run-heavy: done rc=0 34s | peak-RSS 0.73GiB | min-avail 25431MiB | peak-load 2.71"
+    ]
+  },
+  "ffmpeg-payload-skip-gates-01": {
+    "progress_sha256": "89a964bc067d4b41269d83c2bdf139bd673acad840638a0bd1ec1fc97a10fd12",
+    "stage": "complete",
+    "artifact_directory": "/mnt/v/output/zenjpegxs/perf-adoption-20261109-i270/ffmpeg-payload-skip-gates-01",
+    "completed": [
+      "rgb-8",
+      "rgb-10",
+      "rgb-12",
+      "rgb-14",
+      "420-8",
+      "420-10",
+      "420-12",
+      "420-14",
+      "422-8",
+      "422-10",
+      "422-12",
+      "422-14",
+      "444-8",
+      "444-10",
+      "444-12",
+      "444-14",
+      "444a-8",
+      "444a-10",
+      "444a-12",
+      "422a-8",
+      "422a-10",
+      "422a-12"
+    ],
+    "resource_summary": [
+      "run-heavy: done rc=0 1s | peak-RSS 0.03GiB | min-avail 26202MiB | peak-load 0.57"
+    ]
+  },
+  "ffmpeg-payload-skip-live-01": {
+    "progress_sha256": "283edb0f4c128380f35bc47a60e8cf362f144101995d16883bd039be0ec0324f",
+    "stage": "complete",
+    "artifact_directory": "/mnt/v/output/zenjpegxs/perf-adoption-20261109-i270/ffmpeg-payload-skip-live-01",
+    "completed": [
+      "mp4-frame-1",
+      "mp4-frame-2",
+      "mp4-frame-3",
+      "mp4-frame-4",
+      "mkv-frame-1",
+      "mkv-frame-2",
+      "mkv-frame-3",
+      "mkv-frame-4"
+    ],
+    "resource_summary": [
+      "run-heavy: done rc=0 1s | peak-RSS 0.02GiB | min-avail 26184MiB | peak-load 0.40"
+    ]
+  }
+}

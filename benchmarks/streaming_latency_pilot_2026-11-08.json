@@ -1,0 +1,403 @@
+{
+  "scope": "warm repeated RGB8 pilot; no video deadline claim",
+  "runs": [
+    {
+      "file": "shared-pool-10-30.log",
+      "sha256": "e6db0a246a0f88c99e620a5112db86204de3d1a85bd8bb2bea67fbea3b8ac4a3",
+      "resources": "run-heavy: done rc=0 2s | peak-RSS 0.09GiB | min-avail 48926MiB | peak-load 0.85",
+      "groups": [
+        {
+          "stage": "decode",
+          "arm": "C",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_after_last_ns": {
+              "median": 269478.0,
+              "p95_nearest_rank": 315688,
+              "p99_nearest_rank": 318038
+            },
+            "final_rows_ns": {
+              "median": 4103586.0,
+              "p95_nearest_rank": 4391898,
+              "p99_nearest_rank": 4395299
+            },
+            "first_rows_ns": null,
+            "last_input_ns": {
+              "median": 3804823.0,
+              "p95_nearest_rank": 4102331,
+              "p99_nearest_rank": 4121830
+            }
+          }
+        },
+        {
+          "stage": "decode",
+          "arm": "C",
+          "pacing_ns": 16666666,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_after_last_ns": {
+              "median": 90154.5,
+              "p95_nearest_rank": 104659,
+              "p99_nearest_rank": 123229
+            },
+            "final_rows_ns": {
+              "median": 16810706.0,
+              "p95_nearest_rank": 16826241,
+              "p99_nearest_rank": 16845181
+            },
+            "first_rows_ns": null,
+            "last_input_ns": {
+              "median": 16721921.5,
+              "p95_nearest_rank": 16722172,
+              "p99_nearest_rank": 16726372
+            }
+          }
+        },
+        {
+          "stage": "decode",
+          "arm": "Rust",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_after_last_ns": {
+              "median": 179279.0,
+              "p95_nearest_rank": 214458,
+              "p99_nearest_rank": 224228
+            },
+            "final_rows_ns": {
+              "median": 4150735.5,
+              "p95_nearest_rank": 5423311,
+              "p99_nearest_rank": 5945488
+            },
+            "first_rows_ns": {
+              "median": 297093.0,
+              "p95_nearest_rank": 420817,
+              "p99_nearest_rank": 427617
+            },
+            "last_input_ns": {
+              "median": 3959126.5,
+              "p95_nearest_rank": 5243062,
+              "p99_nearest_rank": 5766919
+            }
+          }
+        },
+        {
+          "stage": "decode",
+          "arm": "Rust",
+          "pacing_ns": 16666666,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_after_last_ns": {
+              "median": 211133.0,
+              "p95_nearest_rank": 244698,
+              "p99_nearest_rank": 247518
+            },
+            "final_rows_ns": {
+              "median": 16932285.0,
+              "p95_nearest_rank": 16952780,
+              "p99_nearest_rank": 16969820
+            },
+            "first_rows_ns": {
+              "median": 461646.5,
+              "p95_nearest_rank": 525486,
+              "p99_nearest_rank": 528847
+            },
+            "last_input_ns": {
+              "median": 16721086.5,
+              "p95_nearest_rank": 16721321,
+              "p99_nearest_rank": 16722302
+            }
+          }
+        },
+        {
+          "stage": "encode",
+          "arm": "C",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_packet_ns": {
+              "median": 5895283.0,
+              "p95_nearest_rank": 6364064,
+              "p99_nearest_rank": 7321668
+            },
+            "first_slice_ns": {
+              "median": 197038.0,
+              "p95_nearest_rank": 237658,
+              "p99_nearest_rank": 242408
+            },
+            "header_ns": {
+              "median": 196603.5,
+              "p95_nearest_rank": 237448,
+              "p99_nearest_rank": 242268
+            }
+          }
+        },
+        {
+          "stage": "encode",
+          "arm": "Rust",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_packet_ns": {
+              "median": 6419965.0,
+              "p95_nearest_rank": 7071600,
+              "p99_nearest_rank": 7238079
+            },
+            "first_slice_ns": {
+              "median": 345867.0,
+              "p95_nearest_rank": 365358,
+              "p99_nearest_rank": 440027
+            },
+            "header_ns": {
+              "median": 255.0,
+              "p95_nearest_rank": 440,
+              "p99_nearest_rank": 460
+            }
+          }
+        },
+        {
+          "stage": "pipeline",
+          "arm": "C",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_rows_ns": {
+              "median": 7117095.0,
+              "p95_nearest_rank": 8428181,
+              "p99_nearest_rank": 9310834
+            },
+            "first_rows_ns": null,
+            "first_slice_ns": {
+              "median": 240363.0,
+              "p95_nearest_rank": 1696018,
+              "p99_nearest_rank": 2888650
+            }
+          }
+        },
+        {
+          "stage": "pipeline",
+          "arm": "Rust",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_rows_ns": {
+              "median": 10456996.0,
+              "p95_nearest_rank": 11037292,
+              "p99_nearest_rank": 11335440
+            },
+            "first_rows_ns": {
+              "median": 503681.5,
+              "p95_nearest_rank": 616416,
+              "p99_nearest_rank": 618836
+            },
+            "first_slice_ns": {
+              "median": 328883.0,
+              "p95_nearest_rank": 394977,
+              "p99_nearest_rank": 430687
+            }
+          }
+        }
+      ]
+    },
+    {
+      "file": "separate-pool-10-30.log",
+      "sha256": "f899af251aa817a3514e454ab33e0677438fd44590712dac0c5a89d5e9fa9af0",
+      "resources": "run-heavy: done rc=0 2s | peak-RSS 0.09GiB | min-avail 48913MiB | peak-load 0.78",
+      "groups": [
+        {
+          "stage": "decode",
+          "arm": "C",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_after_last_ns": {
+              "median": 265473.0,
+              "p95_nearest_rank": 342348,
+              "p99_nearest_rank": 355897
+            },
+            "final_rows_ns": {
+              "median": 4061916.0,
+              "p95_nearest_rank": 4206050,
+              "p99_nearest_rank": 4279950
+            },
+            "first_rows_ns": null,
+            "last_input_ns": {
+              "median": 3799908.0,
+              "p95_nearest_rank": 3912973,
+              "p99_nearest_rank": 3943442
+            }
+          }
+        },
+        {
+          "stage": "decode",
+          "arm": "C",
+          "pacing_ns": 16666666,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_after_last_ns": {
+              "median": 90679.0,
+              "p95_nearest_rank": 95199,
+              "p99_nearest_rank": 102009
+            },
+            "final_rows_ns": {
+              "median": 16812691.0,
+              "p95_nearest_rank": 16817351,
+              "p99_nearest_rank": 16823771
+            },
+            "first_rows_ns": null,
+            "last_input_ns": {
+              "median": 16721972.0,
+              "p95_nearest_rank": 16722332,
+              "p99_nearest_rank": 16722342
+            }
+          }
+        },
+        {
+          "stage": "decode",
+          "arm": "Rust",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_after_last_ns": {
+              "median": 185649.0,
+              "p95_nearest_rank": 216139,
+              "p99_nearest_rank": 217848
+            },
+            "final_rows_ns": {
+              "median": 4080651.5,
+              "p95_nearest_rank": 4562778,
+              "p99_nearest_rank": 4648097
+            },
+            "first_rows_ns": {
+              "median": 309897.5,
+              "p95_nearest_rank": 432557,
+              "p99_nearest_rank": 435217
+            },
+            "last_input_ns": {
+              "median": 3886127.0,
+              "p95_nearest_rank": 4363449,
+              "p99_nearest_rank": 4458578
+            }
+          }
+        },
+        {
+          "stage": "decode",
+          "arm": "Rust",
+          "pacing_ns": 16666666,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_after_last_ns": {
+              "median": 212584.0,
+              "p95_nearest_rank": 246608,
+              "p99_nearest_rank": 255219
+            },
+            "final_rows_ns": {
+              "median": 16933685.5,
+              "p95_nearest_rank": 16968170,
+              "p99_nearest_rank": 16977250
+            },
+            "first_rows_ns": {
+              "median": 463577.0,
+              "p95_nearest_rank": 512436,
+              "p99_nearest_rank": 520126
+            },
+            "last_input_ns": {
+              "median": 16721187.0,
+              "p95_nearest_rank": 16722031,
+              "p99_nearest_rank": 16722392
+            }
+          }
+        },
+        {
+          "stage": "encode",
+          "arm": "C",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_packet_ns": {
+              "median": 5826149.0,
+              "p95_nearest_rank": 6381185,
+              "p99_nearest_rank": 6392435
+            },
+            "first_slice_ns": {
+              "median": 199353.5,
+              "p95_nearest_rank": 246429,
+              "p99_nearest_rank": 916813
+            },
+            "header_ns": {
+              "median": 199173.5,
+              "p95_nearest_rank": 246269,
+              "p99_nearest_rank": 916613
+            }
+          }
+        },
+        {
+          "stage": "encode",
+          "arm": "Rust",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_packet_ns": {
+              "median": 6366465.0,
+              "p95_nearest_rank": 6802902,
+              "p99_nearest_rank": 6882101
+            },
+            "first_slice_ns": {
+              "median": 330882.5,
+              "p95_nearest_rank": 362998,
+              "p99_nearest_rank": 364948
+            },
+            "header_ns": {
+              "median": 255.0,
+              "p95_nearest_rank": 380,
+              "p99_nearest_rank": 450
+            }
+          }
+        },
+        {
+          "stage": "pipeline",
+          "arm": "C",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_rows_ns": {
+              "median": 6820841.5,
+              "p95_nearest_rank": 7327268,
+              "p99_nearest_rank": 8432100
+            },
+            "first_rows_ns": null,
+            "first_slice_ns": {
+              "median": 228414.0,
+              "p95_nearest_rank": 268898,
+              "p99_nearest_rank": 306448
+            }
+          }
+        },
+        {
+          "stage": "pipeline",
+          "arm": "Rust",
+          "pacing_ns": 0,
+          "rounds": 30,
+          "metrics_ns": {
+            "final_rows_ns": {
+              "median": 11902050.5,
+              "p95_nearest_rank": 13916402,
+              "p99_nearest_rank": 14841986
+            },
+            "first_rows_ns": {
+              "median": 524986.5,
+              "p95_nearest_rank": 601696,
+              "p99_nearest_rank": 616856
+            },
+            "first_slice_ns": {
+              "median": 328322.5,
+              "p95_nearest_rank": 390947,
+              "p99_nearest_rank": 396598
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

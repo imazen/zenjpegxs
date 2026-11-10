@@ -1,0 +1,581 @@
+{
+  "scope": "Repeated warm RGB8 photo 1003 at 1024x768 and screen 8201 at 1920x1080; uniform 4 bpp LowLatency/RCT, one/four physical cores; two paired launches with reversed binary order. Pinned C 0.10 correctness oracle, not current upstream main. No changing-video or network latency claim.",
+  "progress": {
+    "stage": "complete",
+    "pid": 2287813,
+    "baseline_product_commit": "66127e152257",
+    "binary_sha256": {
+      "before": "12b487e83b2e83158aa3d722c12e9ec3e33292e76043ac577f7fd3a563c7545d",
+      "after": "77131a5710100a80a5f4527bb92817311f4a03e0737737ab6b4485451828f1b1"
+    },
+    "completed": [
+      {
+        "name": "p0-1003-t1-before",
+        "input_sha256": "afd0d45e9762982610d0cdefc242cb33bdd8cfd897d444826072d42fc33b6192",
+        "stream_sha256": "51f47fd4e1fe8581d0364be7736876b8b03c7a6a3e885cc16a2d3bf998bcf433",
+        "result_sha256": "4f16a8015e8188e0a4feb32ba6a7ca1ec055631be65aa8d827597c89be85fb47",
+        "log_sha256": "82a4c55ce42085ae8ce9c1ac8c2ed0ce0df49376055ca0de989e7d3283cfb5c3"
+      },
+      {
+        "name": "p0-1003-t1-after",
+        "input_sha256": "afd0d45e9762982610d0cdefc242cb33bdd8cfd897d444826072d42fc33b6192",
+        "stream_sha256": "51f47fd4e1fe8581d0364be7736876b8b03c7a6a3e885cc16a2d3bf998bcf433",
+        "result_sha256": "7af9dad1da45571fbd5e380e357c7e9064e696c157e26ed3fd9f8bf93a217121",
+        "log_sha256": "87b94a4d30651ec1bd56bb1eb8ca40508a5431246b16534e22e60123b4b2f219"
+      },
+      {
+        "name": "p0-1003-t4-before",
+        "input_sha256": "afd0d45e9762982610d0cdefc242cb33bdd8cfd897d444826072d42fc33b6192",
+        "stream_sha256": "51f47fd4e1fe8581d0364be7736876b8b03c7a6a3e885cc16a2d3bf998bcf433",
+        "result_sha256": "f20acabdeb7bfe744e469347c27051881c774c6c335ebc29e5480c07c7d0e9a2",
+        "log_sha256": "02bdf2c55ffc7b30462731b7509c00e7451f7661fd664f405863c603f4f76a2b"
+      },
+      {
+        "name": "p0-1003-t4-after",
+        "input_sha256": "afd0d45e9762982610d0cdefc242cb33bdd8cfd897d444826072d42fc33b6192",
+        "stream_sha256": "51f47fd4e1fe8581d0364be7736876b8b03c7a6a3e885cc16a2d3bf998bcf433",
+        "result_sha256": "ecebde33cde4ecf1bed3917dedf50b5e361d91f8ad527d019ee22836bdaa256a",
+        "log_sha256": "d62e162fad99a2eecae39a957bbfd00834fc485dac814209637462a3bc741c7b"
+      },
+      {
+        "name": "p0-8201-t1-before",
+        "input_sha256": "431d118859bcae9006523cc50937d03f8c3d6dfd3f6c4090e51438435b511937",
+        "stream_sha256": "6b7740547130355e1b648d109f94f9625fe60b52c4cce3d065945a10e198e333",
+        "result_sha256": "e7a1831671634c99ba66ff05fc963e8652a388a817bf8e91bf45f4669291a01c",
+        "log_sha256": "658b8e191ef084729eb871df9cd6d763533e0760aafcc3bc47322808ef89888f"
+      },
+      {
+        "name": "p0-8201-t1-after",
+        "input_sha256": "431d118859bcae9006523cc50937d03f8c3d6dfd3f6c4090e51438435b511937",
+        "stream_sha256": "6b7740547130355e1b648d109f94f9625fe60b52c4cce3d065945a10e198e333",
+        "result_sha256": "bab0ad2df35601bcf7e2264dfdf534b8ab9e584656812893c1055cb5509d0ffb",
+        "log_sha256": "d77783c4c958aea03adfee26c76f8da2ffcd235eb2407238ddf354da879a5761"
+      },
+      {
+        "name": "p0-8201-t4-before",
+        "input_sha256": "431d118859bcae9006523cc50937d03f8c3d6dfd3f6c4090e51438435b511937",
+        "stream_sha256": "6b7740547130355e1b648d109f94f9625fe60b52c4cce3d065945a10e198e333",
+        "result_sha256": "c643f985f8bb2db5ca76c53e7888384eb5c43ee9b1612d5d4d74034f0853f2a2",
+        "log_sha256": "97e40a9633b7c7d34974264c113d6ed5ddeb7ba8beb94645412190e27d8a521f"
+      },
+      {
+        "name": "p0-8201-t4-after",
+        "input_sha256": "431d118859bcae9006523cc50937d03f8c3d6dfd3f6c4090e51438435b511937",
+        "stream_sha256": "6b7740547130355e1b648d109f94f9625fe60b52c4cce3d065945a10e198e333",
+        "result_sha256": "e05ad8506f992d1e5c6e6cbfefc2986045fad0ddccd0855ce336e365c21e11ed",
+        "log_sha256": "36819a81fe883e962b2212e194ce4e52610d1caca18c7ad83fb59f537417d3b1"
+      },
+      {
+        "name": "p1-1003-t1-after",
+        "input_sha256": "afd0d45e9762982610d0cdefc242cb33bdd8cfd897d444826072d42fc33b6192",
+        "stream_sha256": "51f47fd4e1fe8581d0364be7736876b8b03c7a6a3e885cc16a2d3bf998bcf433",
+        "result_sha256": "e5123886a21c79b389ae7c9dec02af55e62b3328c63546998046ca9975bd5cab",
+        "log_sha256": "f6ff49c75dfd6b15efb5698a89a406cacc1207549c37ab967102eb4780f79999"
+      },
+      {
+        "name": "p1-1003-t1-before",
+        "input_sha256": "afd0d45e9762982610d0cdefc242cb33bdd8cfd897d444826072d42fc33b6192",
+        "stream_sha256": "51f47fd4e1fe8581d0364be7736876b8b03c7a6a3e885cc16a2d3bf998bcf433",
+        "result_sha256": "5187fadb516e7fece2be542890c3bdf9472a315d6d543366af0e7c6e85ce351d",
+        "log_sha256": "8f1215835a350b313d307977abe0baf12d3c3b484d543d7fed7e69c7eb9c5db2"
+      },
+      {
+        "name": "p1-1003-t4-after",
+        "input_sha256": "afd0d45e9762982610d0cdefc242cb33bdd8cfd897d444826072d42fc33b6192",
+        "stream_sha256": "51f47fd4e1fe8581d0364be7736876b8b03c7a6a3e885cc16a2d3bf998bcf433",
+        "result_sha256": "2f84d616cda00e689b7c4bf317cfd28e1b4ad34367a8d3b3f0093987fe98e030",
+        "log_sha256": "9f01117ece231f7b7e3941715e2ee64fee0cdf4bd3c4f84c3ef765a8a4278d6b"
+      },
+      {
+        "name": "p1-1003-t4-before",
+        "input_sha256": "afd0d45e9762982610d0cdefc242cb33bdd8cfd897d444826072d42fc33b6192",
+        "stream_sha256": "51f47fd4e1fe8581d0364be7736876b8b03c7a6a3e885cc16a2d3bf998bcf433",
+        "result_sha256": "29a1ddd41139023bb4d0702981de2ea7e866389536df646d24d27923d619ee3b",
+        "log_sha256": "d86181cbf5efe068d79389e1526fb608425bc4f2880cc5e1b12015cf4734e244"
+      },
+      {
+        "name": "p1-8201-t1-after",
+        "input_sha256": "431d118859bcae9006523cc50937d03f8c3d6dfd3f6c4090e51438435b511937",
+        "stream_sha256": "6b7740547130355e1b648d109f94f9625fe60b52c4cce3d065945a10e198e333",
+        "result_sha256": "0986e3839b2debdf87d1b1d3f6b72c892dce86ef16f368e9530cb97564f65927",
+        "log_sha256": "6e9e37f257faa46cdcf0dca68cc0527d9d208b4b690bf3b3fc70f7a98630cd0f"
+      },
+      {
+        "name": "p1-8201-t1-before",
+        "input_sha256": "431d118859bcae9006523cc50937d03f8c3d6dfd3f6c4090e51438435b511937",
+        "stream_sha256": "6b7740547130355e1b648d109f94f9625fe60b52c4cce3d065945a10e198e333",
+        "result_sha256": "ce14d668acd213ece3e378fc535df16b94790fd49354b12395a288d6298e2e95",
+        "log_sha256": "bde79aaf7954ba7cc91e7a071218f09828a4c2c842d43963f4c8e81d784caa5f"
+      },
+      {
+        "name": "p1-8201-t4-after",
+        "input_sha256": "431d118859bcae9006523cc50937d03f8c3d6dfd3f6c4090e51438435b511937",
+        "stream_sha256": "6b7740547130355e1b648d109f94f9625fe60b52c4cce3d065945a10e198e333",
+        "result_sha256": "eee7aa2e7f71b11752f83f752b38cf92d427354296110927e819870bd8afb527",
+        "log_sha256": "57e6f25b739359e39d1a3ac1b2c25395540f3807ba35201340dec8cdcdaea7c8"
+      },
+      {
+        "name": "p1-8201-t4-before",
+        "input_sha256": "431d118859bcae9006523cc50937d03f8c3d6dfd3f6c4090e51438435b511937",
+        "stream_sha256": "6b7740547130355e1b648d109f94f9625fe60b52c4cce3d065945a10e198e333",
+        "result_sha256": "1ee532e61c23a2a3b73c62ae500ae2505848e0c11d69dd1b1410e7ef2625cc32",
+        "log_sha256": "03f9dde20e43d48cc339fd96faee983d44b9c7b5d4ce9028a252c7163e449c27"
+      }
+    ],
+    "required": 16,
+    "started_utc": "2026-11-09T10:03:47.338996+00:00",
+    "candidate_source_sha256": {
+      "rust/crates/zenjpegxs/src/quant.rs": "05bb410cc33f76da147dfbaf8b7b1ad7659becbeb80f99269077c3d27ac1973b",
+      "rust/crates/zenjpegxs-cref/examples/performance.rs": "de39ea7983f656ed12f9709f4567c5f62ea52ae5aed322cc6924451087b15b06"
+    },
+    "last_check_utc": "2026-11-09T10:05:18.160852+00:00",
+    "command": [
+      "taskset",
+      "-c",
+      "2,3,4,5",
+      "/mnt/v/output/zenjpegxs/streaming-20261108/perf-adoption-20261109/performance-before",
+      "/mnt/v/output/zenjpegxs/performance-2026-11-06/inputs/8201-1920x1080.rgb",
+      "1920",
+      "1080",
+      "4",
+      "0",
+      "4",
+      "2,3,4,5",
+      "../uniform-pairs-01/p1-8201-t4-before/result.json",
+      "../uniform-pairs-01/p1-8201-t4-before/stream.jxs"
+    ],
+    "child_pid": 2290807
+  },
+  "rows": [
+    {
+      "pair": 0,
+      "image": "1003",
+      "threads": 1,
+      "before": {
+        "encode/clean_rounds": 27,
+        "encode/Rust/reuse-output": {
+          "mean_ms": 13.247236533333334,
+          "median_ms": 10.013219
+        },
+        "encode/C/reuse-output": {
+          "mean_ms": 9.362540833333334,
+          "median_ms": 6.867102
+        },
+        "decode/clean_rounds": 16,
+        "decode/C/reuse-output": {
+          "mean_ms": 7.268336333333333,
+          "median_ms": 6.9375175
+        },
+        "decode/Rust/reuse-output": {
+          "mean_ms": 10.771927733333332,
+          "median_ms": 9.4749735
+        }
+      },
+      "after": {
+        "encode/clean_rounds": 26,
+        "encode/Rust/reuse-output": {
+          "mean_ms": 9.4080113,
+          "median_ms": 7.311166
+        },
+        "encode/C/reuse-output": {
+          "mean_ms": 9.385262566666666,
+          "median_ms": 6.764192
+        },
+        "decode/clean_rounds": 0,
+        "decode/C/reuse-output": {
+          "mean_ms": 8.034703666666667,
+          "median_ms": 8.278524
+        },
+        "decode/Rust/reuse-output": {
+          "mean_ms": 7.930832566666666,
+          "median_ms": 6.2501735
+        }
+      },
+      "qualified": {
+        "encode": false,
+        "decode": false
+      },
+      "rust_speedup": {
+        "encode": null,
+        "decode": null
+      }
+    },
+    {
+      "pair": 0,
+      "image": "1003",
+      "threads": 4,
+      "before": {
+        "encode/clean_rounds": 28,
+        "encode/Rust/reuse-output": {
+          "mean_ms": 3.7171747666666666,
+          "median_ms": 3.112212
+        },
+        "encode/C/reuse-output": {
+          "mean_ms": 3.3984437,
+          "median_ms": 3.326411
+        },
+        "decode/clean_rounds": 30,
+        "decode/C/reuse-output": {
+          "mean_ms": 2.2950763333333333,
+          "median_ms": 2.270678
+        },
+        "decode/Rust/reuse-output": {
+          "mean_ms": 3.4624330333333333,
+          "median_ms": 3.8170145
+        }
+      },
+      "after": {
+        "encode/clean_rounds": 27,
+        "encode/Rust/reuse-output": {
+          "mean_ms": 2.6825360333333332,
+          "median_ms": 2.3279455
+        },
+        "encode/C/reuse-output": {
+          "mean_ms": 3.1353248333333337,
+          "median_ms": 3.034236
+        },
+        "decode/clean_rounds": 7,
+        "decode/C/reuse-output": {
+          "mean_ms": 2.366075,
+          "median_ms": 2.288871
+        },
+        "decode/Rust/reuse-output": {
+          "mean_ms": 2.6749841666666665,
+          "median_ms": 2.861561
+        }
+      },
+      "qualified": {
+        "encode": false,
+        "decode": false
+      },
+      "rust_speedup": {
+        "encode": null,
+        "decode": null
+      }
+    },
+    {
+      "pair": 0,
+      "image": "8201",
+      "threads": 1,
+      "before": {
+        "encode/clean_rounds": 15,
+        "encode/Rust/reuse-output": {
+          "mean_ms": 28.4511718,
+          "median_ms": 21.623902
+        },
+        "encode/C/reuse-output": {
+          "mean_ms": 20.055376933333335,
+          "median_ms": 22.0338335
+        },
+        "decode/clean_rounds": 30,
+        "decode/C/reuse-output": {
+          "mean_ms": 15.789903566666666,
+          "median_ms": 17.2591865
+        },
+        "decode/Rust/reuse-output": {
+          "mean_ms": 24.304272933333333,
+          "median_ms": 28.99079
+        }
+      },
+      "after": {
+        "encode/clean_rounds": 23,
+        "encode/Rust/reuse-output": {
+          "mean_ms": 23.475533933333335,
+          "median_ms": 20.20313
+        },
+        "encode/C/reuse-output": {
+          "mean_ms": 19.222180899999998,
+          "median_ms": 15.755976
+        },
+        "decode/clean_rounds": 23,
+        "decode/C/reuse-output": {
+          "mean_ms": 15.6251725,
+          "median_ms": 16.8553495
+        },
+        "decode/Rust/reuse-output": {
+          "mean_ms": 19.36829266666667,
+          "median_ms": 17.7790355
+        }
+      },
+      "qualified": {
+        "encode": false,
+        "decode": false
+      },
+      "rust_speedup": {
+        "encode": null,
+        "decode": null
+      }
+    },
+    {
+      "pair": 0,
+      "image": "8201",
+      "threads": 4,
+      "before": {
+        "encode/clean_rounds": 29,
+        "encode/Rust/reuse-output": {
+          "mean_ms": 7.8441327,
+          "median_ms": 6.853459
+        },
+        "encode/C/reuse-output": {
+          "mean_ms": 6.848305799999999,
+          "median_ms": 6.696939
+        },
+        "decode/clean_rounds": 30,
+        "decode/C/reuse-output": {
+          "mean_ms": 4.804852666666667,
+          "median_ms": 4.602958
+        },
+        "decode/Rust/reuse-output": {
+          "mean_ms": 6.9839758,
+          "median_ms": 7.3035105
+        }
+      },
+      "after": {
+        "encode/clean_rounds": 30,
+        "encode/Rust/reuse-output": {
+          "mean_ms": 6.238914066666666,
+          "median_ms": 5.441788
+        },
+        "encode/C/reuse-output": {
+          "mean_ms": 7.041571733333333,
+          "median_ms": 6.9878465
+        },
+        "decode/clean_rounds": 19,
+        "decode/C/reuse-output": {
+          "mean_ms": 4.617817033333333,
+          "median_ms": 4.625801
+        },
+        "decode/Rust/reuse-output": {
+          "mean_ms": 5.5149965,
+          "median_ms": 4.816141
+        }
+      },
+      "qualified": {
+        "encode": false,
+        "decode": false
+      },
+      "rust_speedup": {
+        "encode": null,
+        "decode": null
+      }
+    },
+    {
+      "pair": 1,
+      "image": "1003",
+      "threads": 1,
+      "before": {
+        "encode/clean_rounds": 30,
+        "encode/Rust/reuse-output": {
+          "mean_ms": 13.8556046,
+          "median_ms": 9.893125
+        },
+        "encode/C/reuse-output": {
+          "mean_ms": 8.801941133333333,
+          "median_ms": 6.6617455
+        },
+        "decode/clean_rounds": 30,
+        "decode/C/reuse-output": {
+          "mean_ms": 7.143530966666667,
+          "median_ms": 5.9355215
+        },
+        "decode/Rust/reuse-output": {
+          "mean_ms": 10.267819966666666,
+          "median_ms": 10.550473
+        }
+      },
+      "after": {
+        "encode/clean_rounds": 30,
+        "encode/Rust/reuse-output": {
+          "mean_ms": 9.597537133333333,
+          "median_ms": 7.380114
+        },
+        "encode/C/reuse-output": {
+          "mean_ms": 8.6086087,
+          "median_ms": 6.683111
+        },
+        "decode/clean_rounds": 11,
+        "decode/C/reuse-output": {
+          "mean_ms": 7.605231533333333,
+          "median_ms": 8.031017
+        },
+        "decode/Rust/reuse-output": {
+          "mean_ms": 7.913527,
+          "median_ms": 6.8234225
+        }
+      },
+      "qualified": {
+        "encode": true,
+        "decode": false
+      },
+      "rust_speedup": {
+        "encode": 1.4436625154465843,
+        "decode": null
+      }
+    },
+    {
+      "pair": 1,
+      "image": "1003",
+      "threads": 4,
+      "before": {
+        "encode/clean_rounds": 28,
+        "encode/Rust/reuse-output": {
+          "mean_ms": 3.685188,
+          "median_ms": 3.108062
+        },
+        "encode/C/reuse-output": {
+          "mean_ms": 3.2166756666666667,
+          "median_ms": 3.183868
+        },
+        "decode/clean_rounds": 10,
+        "decode/C/reuse-output": {
+          "mean_ms": 2.3737397666666666,
+          "median_ms": 2.303666
+        },
+        "decode/Rust/reuse-output": {
+          "mean_ms": 3.3042918666666665,
+          "median_ms": 3.8579675
+        }
+      },
+      "after": {
+        "encode/clean_rounds": 30,
+        "encode/Rust/reuse-output": {
+          "mean_ms": 3.005145933333333,
+          "median_ms": 2.360433
+        },
+        "encode/C/reuse-output": {
+          "mean_ms": 3.7125372666666667,
+          "median_ms": 3.183208
+        },
+        "decode/clean_rounds": 30,
+        "decode/C/reuse-output": {
+          "mean_ms": 2.3890865666666667,
+          "median_ms": 2.384828
+        },
+        "decode/Rust/reuse-output": {
+          "mean_ms": 2.6891301000000003,
+          "median_ms": 2.862464
+        }
+      },
+      "qualified": {
+        "encode": false,
+        "decode": false
+      },
+      "rust_speedup": {
+        "encode": null,
+        "decode": null
+      }
+    },
+    {
+      "pair": 1,
+      "image": "8201",
+      "threads": 1,
+      "before": {
+        "encode/clean_rounds": 29,
+        "encode/Rust/reuse-output": {
+          "mean_ms": 29.986563433333334,
+          "median_ms": 26.16733
+        },
+        "encode/C/reuse-output": {
+          "mean_ms": 19.280033766666666,
+          "median_ms": 13.966027
+        },
+        "decode/clean_rounds": 30,
+        "decode/C/reuse-output": {
+          "mean_ms": 15.697771133333333,
+          "median_ms": 16.7465695
+        },
+        "decode/Rust/reuse-output": {
+          "mean_ms": 24.543015766666667,
+          "median_ms": 27.217223
+        }
+      },
+      "after": {
+        "encode/clean_rounds": 17,
+        "encode/Rust/reuse-output": {
+          "mean_ms": 23.4121476,
+          "median_ms": 18.557605
+        },
+        "encode/C/reuse-output": {
+          "mean_ms": 19.673032666666668,
+          "median_ms": 14.320604
+        },
+        "decode/clean_rounds": 24,
+        "decode/C/reuse-output": {
+          "mean_ms": 15.014350033333333,
+          "median_ms": 15.697674
+        },
+        "decode/Rust/reuse-output": {
+          "mean_ms": 21.4519372,
+          "median_ms": 23.7124025
+        }
+      },
+      "qualified": {
+        "encode": false,
+        "decode": false
+      },
+      "rust_speedup": {
+        "encode": null,
+        "decode": null
+      }
+    },
+    {
+      "pair": 1,
+      "image": "8201",
+      "threads": 4,
+      "before": {
+        "encode/clean_rounds": 30,
+        "encode/Rust/reuse-output": {
+          "mean_ms": 7.651892033333334,
+          "median_ms": 6.823282
+        },
+        "encode/C/reuse-output": {
+          "mean_ms": 6.720203833333333,
+          "median_ms": 6.6199015
+        },
+        "decode/clean_rounds": 30,
+        "decode/C/reuse-output": {
+          "mean_ms": 4.733163733333333,
+          "median_ms": 4.579167
+        },
+        "decode/Rust/reuse-output": {
+          "mean_ms": 6.543628766666667,
+          "median_ms": 5.927678
+        }
+      },
+      "after": {
+        "encode/clean_rounds": 30,
+        "encode/Rust/reuse-output": {
+          "mean_ms": 6.3209892666666665,
+          "median_ms": 5.3439025
+        },
+        "encode/C/reuse-output": {
+          "mean_ms": 7.017240733333334,
+          "median_ms": 6.7606995
+        },
+        "decode/clean_rounds": 30,
+        "decode/C/reuse-output": {
+          "mean_ms": 5.2099744,
+          "median_ms": 4.796044
+        },
+        "decode/Rust/reuse-output": {
+          "mean_ms": 6.252619466666666,
+          "median_ms": 6.5059965
+        }
+      },
+      "qualified": {
+        "encode": true,
+        "decode": true
+      },
+      "rust_speedup": {
+        "encode": 1.2105529230503678,
+        "decode": 1.0465419815729071
+      }
+    }
+  ],
+  "host": "r5900xt",
+  "artifacts": "/mnt/v/output/zenjpegxs/streaming-20261108/perf-adoption-20261109/uniform-pairs-01",
+  "measured_cells": 16,
+  "qualified_stage_pairs": 3,
+  "required_stage_pairs": 16,
+  "qualification": "A stage pair qualifies only when all 30 rounds in both binaries are gate_clean. Unqualified raw means are retained for audit; no speedup is claimed for them."
+}

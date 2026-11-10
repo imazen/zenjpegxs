@@ -1,5 +1,36 @@
 # Upstream coverage parity
 
+The streaming API review adds an incremental packet path to the private adapter.
+The [focused packet receipt](../benchmarks/streaming_packet_assertions_2026-11-08.json)
+passes 35/35 original upstream decoder/frame/packet cases, with seven dispatch
+permutations and zero skips/failures. The three-frame child witness records three
+completed frames and 12 actual slice decode calls. Compressed input is retained
+only for the current header/slice; the adapter keeps completed pixels for C's
+eventual `get_frame` ownership contract. Earlier complete-frame-reassembly
+measurements below retain their own historical source identities.
+
+The original short-Lcod assertion requires consuming exactly the declared size
+and delivering an error frame when Lcod is shorter than its header. That private
+C compatibility path does not claim successful reconstruction. Packet slice
+execution is recorded separately from frame finalization; the gate requires the
+incremental scope and nonnegative slice receipts, and the positive three-frame
+witness requires at least three actual slice calls. All 22 evidence-gate tests
+pass with the stronger receipts. This focused run does not replace the complete
+unit ledger or establish video latency. Resource receipt:
+
+```text
+run-heavy: done rc=0 54s | peak-RSS 0.38GiB | min-avail 47423MiB | peak-load 2.27
+```
+
+The same frozen 35-case executable also passes Valgrind: all 13 process
+summaries report zero errors and no definite/indirect loss. Possible-loss
+reports remain visible (2352, 4656 or 6960 bytes per process); they are not
+reported as zero leaks. The receipt retains each log hash. Resource receipt:
+
+```text
+run-heavy: done rc=0 324s | peak-RSS 0.22GiB | min-avail 48763MiB | peak-load 1.31
+```
+
 The target is every applicable upstream integration, sweep and unit assertion,
 using its original goldens, parameter grids, bounds and expected results. The
 registered unit ledger now accounts for all 12385 cases: 12332 passing Rust
@@ -27,11 +58,11 @@ This ledger accounts for fixture/assertion parity, not Rust line coverage.
 | Legacy 2D DWT/IDWT and independent C reference comparisons | 848/848 ARM cases pass across all 9 dispatch permutations |
 | Packing, VLC/GCLI, sign and conversion assertions | Passing bindings, including the actual Rust writer's sign nibble and reader's bounded word guard; C register representation remains an explicit control |
 | Topology, proxy, profile/level, validation and header assertions | Topology/proxy tables and profile/level codec assertions pass; validation/header coverage partial |
-| Encoder/decoder integration, lossless, MSB, alpha and packets | Passing bindings through real Rust sessions; private packet input uses complete-frame reassembly |
+| Encoder/decoder integration, lossless, MSB, alpha and packets | Passing bindings through real Rust sessions; the packet adapter uses product incremental slice reconstruction, with its focused gate reported separately |
 | C transport, logging, application-only assertions | 53 individually approved mandatory C controls, separately reported; new or changed cases fail closed |
 | Disabled timing/printing tests and existing skips | All 43 disabled cases have passing native x86 Rust bindings: 38 repeated IDWT pixel assertions, four dequantization diagnostics and one VLC print matrix; original repetition counts preserved |
 | Upstream test-update detection and sync procedure | Locks cover 72 test files and 26 build/workflow files; all 686 reference blobs verified offline before/after execution; immutable candidate review documented |
-| Clean public API review and cross-platform execution | Test FFI remains unpublished; output-reuse API reviewed separately; runtime coverage on Windows/macOS remains missing |
+| Clean public API review and cross-platform execution | Test FFI remains unpublished; output-reuse API reviewed separately; native Windows x86-64/macOS ARM64 fixture execution passes at workers 1/4; [platform scope](PLATFORM-VALIDATION-2026-11-10.md) distinguishes this from full upstream/platform qualification |
 
 Every missing row must become a verified Rust assertion path or an individually
 justified infrastructure distinction with equivalent observable API behavior
@@ -210,3 +241,14 @@ peak-RSS 0.34GiB | min-avail 48218MiB | peak-load 2.87`.
 The i686 runtime also passes all 38 C byte/pixel fixture sets through `cross`.
 Its wrapper RSS excludes the container workload; the report makes no container
 peak-memory claim. Windows and macOS execution remain outside these results.
+
+## Streaming codec refresh (2026-11-08)
+
+The [complete strict native rerun](../benchmarks/upstream_streaming_native_2026-11-08.json)
+after ordered packet APIs, parallel strip decode, VLC refills and caller-pool
+reuse passes 4923/4923 selected tests: 4870 Rust cases and all 53 C controls,
+with no failures or skips. The registered mapping remains 12332 Rust + 53 C
+controls. This receipt covers the codec and upstream adapter, separately from
+subsequent framework/container integration work. It preserves source/library/
+executable identities, source-snapshot and XML hashes. Resource receipt:
+`rc=0 1012s | peak-RSS 0.41GiB | min-avail 47759MiB | peak-load 2.22`.

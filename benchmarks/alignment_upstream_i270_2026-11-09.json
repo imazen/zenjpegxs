@@ -1,0 +1,33 @@
+{
+  "source_revision": "source-only; see source_files_sha256",
+  "reference_revision": "01bc7cc7123d2e4a3e330632fabec873f3cee62b",
+  "host": "i270",
+  "filter": "*Rust*:SampleUT.Sample1:SampleUT.Sample2:StreamProfileLevelCli.DefaultsToAutoWhenFlagsNotProvided:StreamProfileLevelCli.ProfileNameIsParsedToPpihValue:StreamProfileLevelCli.ProfileNameHigh4444:StreamProfileLevelCli.ProfileAutoKeywordExplicitlySelectsAuto:StreamProfileLevelCli.ProfileRawHexValueIsAccepted:StreamProfileLevelCli.UnrecognizedProfileNameFailsVerification:StreamProfileLevelCli.LevelNameIsParsedToPlevValue:StreamProfileLevelCli.LevelAutoKeywordExplicitlySelectsAuto:StreamProfileLevelCli.LevelUnrestrictedNameIsDistinctFromAutoSentinel:StreamProfileLevelCli.LevelRawHexValueWithSublevelIsAccepted:StreamProfileLevelCli.UnrecognizedLevelNameFailsVerification:StreamProfileLevelCli.ProfileAndLevelCanBeOverriddenTogether:ColourFormatCli.Yuv400IsRejected:LogCallback.CustomCallbackInterceptsMessages:LogCallback.DefaultLoggerStillWorksWithoutCallback:LogDefault.ConcurrentMessagesStayWholeLines:TimedWaitSemaphore.AlreadyAvailable:TimedWaitSemaphore.PostedWithinBudget:TimedWaitSemaphore.PostedAfterBudget:TimedWaitSemaphore.LastSliceCutToBudget:TimedWaitSemaphore.DisabledBlocksAtOnce:TimedWaitSemaphore.ManyHandOffs:TimedWaitCondVar.CreateLeavesTimedWaitOff:TimedWaitCondVar.AlreadyChanged:TimedWaitCondVar.SetWithinBudget:TimedWaitCondVar.SetAfterBudget:TimedWaitCondVar.NotMarkedSetAfterDelay:TimedWaitCondVar.LastSliceCutToBudget:TimedWaitCondVar.DisabledBlocksAtOnce:TimedWaitConfig.Defaults:TimedWaitConfig.ValidValues:TimedWaitConfig.BudgetDisabled:TimedWaitConfig.SliceInvalidKeepsDefault:TimedWaitConfig.SlackZeroMeansOne:TimedWaitConfig.SlackInvalidKeepsDefault:TimedWaitConfig.LargeValuesClamped:TimedWaitConfig.ValuesBeyond32BitsClamped:TimedWaitScope.DecoderMarksItsObjects:TimedWaitScope.EncoderDoesNotMarkItsObjects:ProfileLevelNames.KnownCodewordsAreNamed:ProfileLevelNames.FormattedStringKeepsHexAndAddsNamesOnlyWhenKnown:ImageBufferAlloc.NullConfigReturnsNull:ImageBufferAlloc.ComponentsNumExceedsMaxReturnsNull:ImageBufferAlloc.ComponentsNumMaxReturnsNonNull:ImageBufferAlloc.ZeroComponentsReturnsEmptyBuffer:FramePoolAlloc.ComponentsNumExceedsMaxReturnsNull:FramePoolAlloc.NullConfigWithBitstreamSucceeds:FramePoolAlloc.NullConfigZeroBitstreamReturnsNull:DecoderInit.InvalidApiVersionReturnsError:EncoderInit.InvalidApiVersionReturnsError:EncoderInit.NullEncoderReturnsError",
+  "coverage": {
+    "c-control-passed": 53,
+    "mapped": 12332
+  },
+  "coverage_complete": true,
+  "total_cases": 4924,
+  "executed_cases": 4924,
+  "skipped_cases": 0,
+  "disabled_cases": 0,
+  "rust_cases": 4871,
+  "rust_executed": 4871,
+  "rust_failures": 0,
+  "rust_skips": 0,
+  "binary_sha256": "01205ec493af66e8ecc49b7ff84328ff3a7c5569dc81fcd773835c1f2458f351",
+  "library_sha256": "a8ffef3f3473373b89b02a90d5aedb2b3e89e66a38d5ab31f1009b713c3c651e",
+  "artifact_directory": "/mnt/v/output/zenjpegxs/perf-adoption-20261109-i270/alignment-upstream-01",
+  "files_sha256": {
+    "progress.json": "2be6cdb71f2dcde5821236609d58bd9066577fea1dcdb68242a4542358f740fd",
+    "source-snapshot.tar.gz": "dcdc75f084c36b57232758edd2e3834bfdfbaab251324fc2dabc7e2e8114d737",
+    "results.xml": "2685812096a4cf3e7571f9533ef50c7d565fcd3c7db3a56f92ac1b672a99281a",
+    "inventory.xml": "59d9b4c5bfab5379be80b3749bca327266690b72be2be096009b9c76e94b045a",
+    "coverage.json": "a162ac3a859ed6bb06b25a5e344e70481c4d8716be81b441619f7c9b5f643317",
+    "tests.log": "716edc903d921196bcae47b04bb78e737b9d9332fdee01e15b0d9b26cf96e464"
+  },
+  "resource_summary": [
+    "run-heavy: done rc=0 868s | peak-RSS 0.40GiB | min-avail 24128MiB | peak-load 3.05"
+  ]
+}

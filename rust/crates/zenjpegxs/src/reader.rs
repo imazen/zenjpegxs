@@ -85,6 +85,30 @@ impl<'a> BitReader<'a> {
         v
     }
 
+    /// Decode aligned raw GCLI bytes in blocks, retaining padded single-nibble
+    /// reads at both ends and when the input window is short.
+    pub(crate) fn raw_gclis(&mut self, mut output: &mut [u8]) {
+        if self.bits_used == 4 && !output.is_empty() {
+            output[0] = self.nibble();
+            output = &mut output[1..];
+        }
+        let bytes = output.len() / 32 * 16;
+        if self.bits_used == 0
+            && bytes != 0
+            && let Some(input) = self
+                .mem
+                .get(self.offset as usize..self.offset as usize + bytes)
+        {
+            let (head, tail) = output.split_at_mut(bytes * 2);
+            crate::kernels::unpack_raw_gcli(input, head);
+            self.offset += bytes as u32;
+            output = tail;
+        }
+        for g in output {
+            *g = self.nibble();
+        }
+    }
+
     /// `read_2_bit()`, including its result when the two bits straddle a byte
     /// boundary: the C expression is kept as written because the port is
     /// bit-exact. Headers keep this reader on even bit positions.
@@ -176,6 +200,39 @@ impl<'a> BitReader<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn raw_gcli_bulk_preserves_all_offsets_short_windows_and_tails() {
+        use archmage::testing::{CompileTimePolicy, for_each_token_permutation};
+        let report = for_each_token_permutation(CompileTimePolicy::Fail, |permutation| {
+            for length in 0..=40 {
+                let bytes: alloc::vec::Vec<u8> =
+                    (0..length).map(|i| (i * 37 + length * 13) as u8).collect();
+                for initial in 0..8 {
+                    for n in 0..=97 {
+                        let mut reference = BitReader::new(&bytes);
+                        reference.bits_used = initial;
+                        let mut actual = reference;
+                        let mut expected = [0xa5; 100];
+                        let mut output = expected;
+                        for g in &mut expected[1..1 + n] {
+                            *g = reference.nibble();
+                        }
+                        actual.raw_gclis(&mut output[1..1 + n]);
+                        assert_eq!(
+                            output, expected,
+                            "length={length} initial={initial} n={n} {permutation}"
+                        );
+                        assert_eq!(
+                            (actual.offset, actual.bits_used),
+                            (reference.offset, reference.bits_used)
+                        );
+                    }
+                }
+            }
+        });
+        std::eprintln!("{report}");
+    }
 
     #[test]
     fn nibbles_preserve_every_start_position_and_reader_state() {

@@ -1,0 +1,107 @@
+{
+  "scope": "RGB8, 12 frozen real images, 47 prepared geometries, 468 configurations; pinned C 0.10 plus three reconstruction corrections; reusable frame calls, deadzone, H5/V2; captured immediately before public package rename.",
+  "artifact_directory": "/mnt/v/output/zenjpegxs/perf-adoption-20261109-i270/quiet-pinned-deadzone-01",
+  "binary_sha256": "25d267c4dd0d8675d51fd6c85e3e99a645d87847fc05aeb5c83124e5baffa22b",
+  "configurations": 468,
+  "rounds_per_arm": 30,
+  "criterion": "All 30 samples in a stage must be gate_clean. Only qualified stages contribute to ratios/rates; all samples and unqualified case names remain preserved.",
+  "codec_sources_unchanged": true,
+  "groups": {
+    "t1/encode/all-sizes": {
+      "qualified": 224,
+      "selected": 234,
+      "rust_c_time_ratio": 1.0529337071874227,
+      "rust_mpps": 122.6067163687868,
+      "c_mpps": 129.09674439226353
+    },
+    "t1/encode/native-capped-4096": {
+      "qualified": 66,
+      "selected": 72,
+      "rust_c_time_ratio": 1.3253974382152311,
+      "rust_mpps": 172.51501459399316,
+      "c_mpps": 228.6509583965417
+    },
+    "t1/decode/all-sizes": {
+      "qualified": 232,
+      "selected": 234,
+      "rust_c_time_ratio": 1.089842828917283,
+      "rust_mpps": 187.60455379362796,
+      "c_mpps": 204.4594776242121
+    },
+    "t1/decode/native-capped-4096": {
+      "qualified": 71,
+      "selected": 72,
+      "rust_c_time_ratio": 1.1209771089719582,
+      "rust_mpps": 242.734459107787,
+      "c_mpps": 272.0997722185192
+    },
+    "t4/encode/all-sizes": {
+      "qualified": 228,
+      "selected": 234,
+      "rust_c_time_ratio": 0.5299917379980433,
+      "rust_mpps": 296.4702875974545,
+      "c_mpps": 157.1268029885547
+    },
+    "t4/encode/native-capped-4096": {
+      "qualified": 68,
+      "selected": 72,
+      "rust_c_time_ratio": 0.5917402795667082,
+      "rust_mpps": 604.114164114168,
+      "c_mpps": 357.478684363126
+    },
+    "t4/decode/all-sizes": {
+      "qualified": 229,
+      "selected": 234,
+      "rust_c_time_ratio": 0.8754525737260698,
+      "rust_mpps": 492.31789457687086,
+      "c_mpps": 431.0009678987215
+    },
+    "t4/decode/native-capped-4096": {
+      "qualified": 70,
+      "selected": 72,
+      "rust_c_time_ratio": 0.7869797692575655,
+      "rust_mpps": 790.0769516255772,
+      "c_mpps": 621.7745770860175
+    }
+  },
+  "unqualified": [
+    "5013-64x48-b8-p1-t1:decode",
+    "3001-196x256-b2-p0-t4:decode",
+    "3001-196x256-b2-p1-t1:encode",
+    "3001-196x256-b2-p1-t4:encode",
+    "3001-196x256-b4-p1-t4:decode",
+    "3001-196x256-b8-p0-t1:encode",
+    "6601-174x256-b2-p0-t1:encode",
+    "6601-174x256-b8-p1-t4:decode",
+    "6001-696x1024-b2-p1-t1:encode",
+    "5013-1024x768-b8-p0-t4:encode",
+    "6001-2320x3408-b8-p1-t1:encode",
+    "6801-2580x3908-b4-p1-t1:encode",
+    "6801-2580x3908-b8-p0-t4:decode",
+    "3001-3134x4096-b2-p1-t4:encode",
+    "3001-3134x4096-b2-p1-t4:decode",
+    "3001-3134x4096-b4-p0-t1:encode",
+    "6601-2792x4096-b8-p1-t4:encode",
+    "1003-4000x3000-b2-p0-t1:decode",
+    "1003-4000x3000-b2-p1-t1:encode",
+    "1003-4000x3000-b8-p0-t1:encode",
+    "1003-4000x3000-b8-p1-t1:encode",
+    "1003-4000x3000-b8-p1-t4:encode",
+    "1013-3000x4000-b2-p0-t4:encode"
+  ],
+  "files_sha256": {
+    "host.json": "bbff00ae20a7421367b62fc4aeca8425e9abc9dd4d29ae411de6c1a0b32ff208",
+    "plan.json": "66ec550dfec199d4b1f83cad5189462c817c2a944a2eb5abc5004ca172d78d20",
+    "progress.json": "ae7c9f99e33b7a8f58045f9dcf3ae36f21ff4d871b58ac2d572bc6928bd79bd6",
+    "quantizer.json": "1d838cbe876713d1d9c1f278683b8febdc23e0783b26bd770b2537a1522ee666"
+  },
+  "resource_summary": [
+    "run-heavy: done rc=0 1760s | peak-RSS 0.85GiB | min-avail 25277MiB | peak-load 2.77"
+  ],
+  "audit_summary": [
+    "{\"results\": 468, \"unreliable\": 0, \"incomplete\": 0}",
+    "{\"verified_configurations\": 468, \"verified_hashes\": 936, \"rounds_per_arm\": 30, \"arms_per_configuration\": 5, \"cross_core_pairs\": 234}",
+    "{\"verified_prepared_inputs\": 47, \"verified_png_sources\": 12}",
+    "run-heavy: done rc=0 1s | peak-RSS 0.06GiB | min-avail 26180MiB | peak-load 0.52"
+  ]
+}

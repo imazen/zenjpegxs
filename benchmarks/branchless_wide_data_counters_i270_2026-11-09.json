@@ -1,0 +1,203 @@
+{
+  "host": "i270",
+  "observed_utc": "2026-11-09T12:02:47.181627+00:00",
+  "scope": "Experimental 56-bit data puts with guarded GCLI; uniform photo 1024x768 4bpp one core 300 frames; i270",
+  "cases": {
+    "1003-1024x768-b4-p0-t1-rust-encode-reused-stat-pair-0-after": {
+      "frames": 300,
+      "arm": "rust-encode-reused",
+      "counters": {
+        "cpu_core/cpu-cycles/u": {
+          "value": 7980028117,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "cpu_core/instructions/u": {
+          "value": 31518362493,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "cpu_core/branch-instructions/u": {
+          "value": 5038374197,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "cpu_core/branch-misses/u": {
+          "value": 48563502,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "task-clock": {
+          "value": 1479.26,
+          "unit": "msec",
+          "running_pct": 100.0
+        },
+        "context-switches": {
+          "value": 7,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "page-faults": {
+          "value": 0,
+          "unit": "",
+          "running_pct": 100.0
+        }
+      },
+      "binary_sha256": "c5735948a30a01750851b952b4df47b1577e736b0a7279c211778eddedc047c1",
+      "stream_sha256": "51f47fd4e1fe8581d0364be7736876b8b03c7a6a3e885cc16a2d3bf998bcf433",
+      "counters_sha256": "a6ba11a1452112e70de2a5d0e6da080d3a148e4c099d99906368968632eee35f",
+      "command_sha256": "b54d671f745760b4b78c46f00045b7b82bffc61ae1b308c6fc3ce581479b6d92",
+      "result_sha256": "8fa55a735a45de674c7847c0e2045cc49721b1433d6920445f5cd1e45c95c4c9",
+      "artifact_directory": "/mnt/v/output/zenjpegxs/perf-adoption-20261109-i270/branchless-profile-03/1003-1024x768-b4-p0-t1-rust-encode-reused-stat-pair-0-after"
+    },
+    "1003-1024x768-b4-p0-t1-rust-encode-reused-stat-pair-0-before": {
+      "frames": 300,
+      "arm": "rust-encode-reused",
+      "counters": {
+        "cpu_core/cpu-cycles/u": {
+          "value": 8197065786,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "cpu_core/instructions/u": {
+          "value": 31461729136,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "cpu_core/branch-instructions/u": {
+          "value": 5025856740,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "cpu_core/branch-misses/u": {
+          "value": 62551710,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "task-clock": {
+          "value": 1519.36,
+          "unit": "msec",
+          "running_pct": 100.0
+        },
+        "context-switches": {
+          "value": 6,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "page-faults": {
+          "value": 0,
+          "unit": "",
+          "running_pct": 100.0
+        }
+      },
+      "binary_sha256": "7b55a21ef184c1536e97711f5865449883536129436424a9a2f75c7498993358",
+      "stream_sha256": "51f47fd4e1fe8581d0364be7736876b8b03c7a6a3e885cc16a2d3bf998bcf433",
+      "counters_sha256": "a5ff23548b123a026a17b3fb42d39d832a2262b5a077257d40c9a598a515cb16",
+      "command_sha256": "793bb2b47aa712eed0d5356993d24f1954aba539a7e9a7e0923238c141f8f1fb",
+      "result_sha256": "8fa55a735a45de674c7847c0e2045cc49721b1433d6920445f5cd1e45c95c4c9",
+      "artifact_directory": "/mnt/v/output/zenjpegxs/perf-adoption-20261109-i270/branchless-profile-03/1003-1024x768-b4-p0-t1-rust-encode-reused-stat-pair-0-before"
+    },
+    "1003-1024x768-b4-p0-t1-rust-encode-reused-stat-pair-1-after": {
+      "frames": 300,
+      "arm": "rust-encode-reused",
+      "counters": {
+        "cpu_core/cpu-cycles/u": {
+          "value": 7810648852,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "cpu_core/instructions/u": {
+          "value": 31518362464,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "cpu_core/branch-instructions/u": {
+          "value": 5038374168,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "cpu_core/branch-misses/u": {
+          "value": 48272685,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "task-clock": {
+          "value": 1447.67,
+          "unit": "msec",
+          "running_pct": 100.0
+        },
+        "context-switches": {
+          "value": 4,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "page-faults": {
+          "value": 0,
+          "unit": "",
+          "running_pct": 100.0
+        }
+      },
+      "binary_sha256": "c5735948a30a01750851b952b4df47b1577e736b0a7279c211778eddedc047c1",
+      "stream_sha256": "51f47fd4e1fe8581d0364be7736876b8b03c7a6a3e885cc16a2d3bf998bcf433",
+      "counters_sha256": "39dd7f63692caa95c36c1341d22a99a7112951c9f6137342d081ddd882cc3982",
+      "command_sha256": "0d006f895ee41129801e5880a0e4c2c43b9822edd6bbcdf963ee7798b576286e",
+      "result_sha256": "8fa55a735a45de674c7847c0e2045cc49721b1433d6920445f5cd1e45c95c4c9",
+      "artifact_directory": "/mnt/v/output/zenjpegxs/perf-adoption-20261109-i270/branchless-profile-03/1003-1024x768-b4-p0-t1-rust-encode-reused-stat-pair-1-after"
+    },
+    "1003-1024x768-b4-p0-t1-rust-encode-reused-stat-pair-1-before": {
+      "frames": 300,
+      "arm": "rust-encode-reused",
+      "counters": {
+        "cpu_core/cpu-cycles/u": {
+          "value": 8197410372,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "cpu_core/instructions/u": {
+          "value": 31461729134,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "cpu_core/branch-instructions/u": {
+          "value": 5025856738,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "cpu_core/branch-misses/u": {
+          "value": 62307760,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "task-clock": {
+          "value": 1519.37,
+          "unit": "msec",
+          "running_pct": 100.0
+        },
+        "context-switches": {
+          "value": 5,
+          "unit": "",
+          "running_pct": 100.0
+        },
+        "page-faults": {
+          "value": 0,
+          "unit": "",
+          "running_pct": 100.0
+        }
+      },
+      "binary_sha256": "7b55a21ef184c1536e97711f5865449883536129436424a9a2f75c7498993358",
+      "stream_sha256": "51f47fd4e1fe8581d0364be7736876b8b03c7a6a3e885cc16a2d3bf998bcf433",
+      "counters_sha256": "84beb72fcd611d4a0d8451a0df1cc11c79851c2c74b878119b2df623ca6d9ad5",
+      "command_sha256": "079f2b08d5a763a0cb487c40a2840699c8bbfd463984e6c82e25546ce8a9ba50",
+      "result_sha256": "8fa55a735a45de674c7847c0e2045cc49721b1433d6920445f5cd1e45c95c4c9",
+      "artifact_directory": "/mnt/v/output/zenjpegxs/perf-adoption-20261109-i270/branchless-profile-03/1003-1024x768-b4-p0-t1-rust-encode-reused-stat-pair-1-before"
+    }
+  },
+  "resources": {
+    "branchless-profile-03.log": {
+      "sha256": "244d680ed241bc5e7a948754d9b46d7a233f552d9f6d2e9fde7de7cd7d7e4bb4",
+      "summaries": [
+        "run-heavy: done rc=0 6s | peak-RSS 0.03GiB | min-avail 24913MiB | peak-load 3.29"
+      ]
+    }
+  }
+}

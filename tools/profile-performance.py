@@ -13,8 +13,13 @@ p.add_argument('--bpp', type=int, default=4)
 p.add_argument('--profile', type=int, choices=[0, 1], default=0)
 p.add_argument('--threads', type=int, choices=[1, 4], default=1)
 p.add_argument('--frames', type=int, default=300)
+p.add_argument('--cpus', help='Explicit CPU affinity for the workload')
 p.add_argument('--tag', required=True)
 p.add_argument('--coz')
+p.add_argument('--stream', type=pathlib.Path, help='Explicit previously parity-gated stream')
+mode = p.add_mutually_exclusive_group()
+mode.add_argument('--uniform', action='store_true', help='Use uniform quantization for encoder controls')
+mode.add_argument('--lossless', action='store_true', help='Use lossless coding for encoder controls')
 p.add_argument('--events', default='{cycles:u,instructions:u,branches:u,branch-misses:u},task-clock,context-switches,page-faults')
 a = p.parse_args()
 rows = list(csv.DictReader((a.baseline / 'inputs/inputs.tsv').open(), delimiter='\t'))
@@ -26,8 +31,14 @@ fixture = a.output / 'fixtures' / f"{row['id']}-{row['width']}x{row['height']}-b
 fixture.parent.mkdir(parents=True, exist_ok=True)
 d = a.output / f'{case}-{a.arm}-{a.tool}-{a.tag}'
 d.mkdir()
-args = [str(a.binary.resolve()), str(a.baseline / 'inputs' / row['path']), row['width'], row['height'], str(a.bpp), str(a.profile), str(a.threads), '2' if a.threads == 1 else '2,3,4,5', str(d / 'result.json'), str(a.baseline / 'full-v5' / case / 'stream.jxs')]
+args = [str(a.binary.resolve()), str(a.baseline / 'inputs' / row['path']), row['width'], row['height'], str(a.bpp), str(a.profile), str(a.threads), a.cpus or ('2' if a.threads == 1 else '2,3,4,5'), str(d / 'result.json'), str(a.stream.resolve() if a.stream else a.baseline / 'full-v5' / case / 'stream.jxs')]
 env = os.environ.copy()
+if a.uniform:
+    env['XS_BENCH_UNIFORM'] = '1'
+    env.pop('XS_BENCH_LOSSLESS', None)
+elif a.lossless:
+    env['XS_BENCH_LOSSLESS'] = '1'
+    env.pop('XS_BENCH_UNIFORM', None)
 env.update(XS_PROFILE_ARM='prepare' if a.tool == 'prepare' else a.arm, XS_PROFILE_FRAMES=str(a.frames), XS_PROFILE_PIXELS=str(fixture), DEBUGINFOD_URLS='', XS_PROFILE_PID_FILE=str(d / 'workload.pid'))
 if a.tool == 'prepare':
     assert not fixture.exists()
@@ -51,13 +62,13 @@ if a.tool in ['stat', 'cpu', 'memory']:
     os.mkfifo(ack)
     env.update(XS_PERF_CONTROL=str(control), XS_PERF_ACK=str(ack))
     options = ['--delay=-1', '--control=fifo:' + str(control) + ',' + str(ack)]
-    sudo = ['sudo', '-n', '--preserve-env=XS_PROFILE_ARM,XS_PROFILE_FRAMES,XS_PROFILE_PIXELS,XS_PERF_CONTROL,XS_PERF_ACK,XS_PROFILE_PID_FILE,TMPDIR,DEBUGINFOD_URLS']
+    sudo = ['sudo', '-n', '--preserve-env=XS_PROFILE_ARM,XS_PROFILE_FRAMES,XS_PROFILE_PIXELS,XS_PERF_CONTROL,XS_PERF_ACK,XS_PROFILE_PID_FILE,XS_BENCH_UNIFORM,XS_BENCH_LOSSLESS,TMPDIR,DEBUGINFOD_URLS']
     if a.tool == 'stat':
         command = sudo + ['perf', 'stat', *options, '-x', '\t', '-e', a.events, '-o', str(d / 'counters.tsv'), '--', *args]
     elif a.tool == 'cpu':
         command = sudo + ['perf', 'record', *options, '-F', '997', '-e', 'cycles:u', '--call-graph', 'dwarf,16384', '-o', str(d / 'perf.data'), '--', *args]
     else:
-        command = sudo + ['perf', 'mem', 'record', '-a', '-C', '2' if a.threads == 1 else '2-5', '-c', '100000', *options, '-o', str(d / 'perf.data'), '--', *args]
+        command = sudo + ['perf', 'mem', 'record', '-a', '-C', a.cpus or ('2' if a.threads == 1 else '2-5'), '-c', '100000', *options, '-o', str(d / 'perf.data'), '--', *args]
 elif a.tool == 'heap':
     command = ['heaptrack', '-o', str(d / 'heaptrack.zst'), *args]
 elif a.tool == 'coz':
@@ -77,8 +88,11 @@ assert returncode == 0, f'{d}/stdout.log: exit {returncode}'
 if a.tool in ['cpu', 'memory']:
     # perf records under sudo; subsequent analysis and artifact backup run as
     # the caller. Change ownership without changing the recording's contents.
-    subprocess.run(['sudo', '-n', 'chown', f'{os.getuid()}:{os.getgid()}',
-                    str(d / 'perf.data')], check=True)
+    # Mapped network storage can make readable recordings appear owned by an
+    # anonymous UID and reject chown. Preserve that file; analysis uses perf -f.
+    if not os.access(d / 'perf.data', os.R_OK):
+        subprocess.run(['sudo', '-n', 'chown', f'{os.getuid()}:{os.getgid()}',
+                        str(d / 'perf.data')], check=True)
 if a.tool == 'stat':
     counters = (d / 'counters.tsv').read_text()
     assert '<not counted>' not in counters and '<not supported>' not in counters, counters

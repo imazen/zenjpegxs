@@ -61,41 +61,157 @@ fn spread(value: u16) -> u64 {
     (value | (value << 3)) & 0x1111_1111_1111_1111
 }
 
+// This helper has no ISA requirements, so it can always inline inside the
+// selected leaf. An outlined closure here adds a call to every code group and
+// prevents the writer's local accumulator/cursor from staying in registers.
+#[inline(always)]
+fn put_group_planes<const PADDED: bool>(
+    w: &mut RunWriter<'_, '_, PADDED>,
+    planes: u64,
+    g: u8,
+    gtli: u8,
+    signs: SignHandling,
+) {
+    let mut n = u32::from(g - gtli) * 4;
+    let mut bits = (planes >> (u32::from(gtli) * 4)) & ((1u64 << n) - 1);
+    if signs == SignHandling::Off {
+        bits |= (planes >> 60) << n;
+        n += 4;
+    }
+    if n > 32 {
+        n -= 32;
+        w.put(bits >> n, 32);
+        bits &= (1u64 << n) - 1;
+    }
+    w.put(bits, n);
+}
+
 #[attune(dispatch, +v4(cfg(avx512)), +v4x(cfg(avx512)))]
-fn pack_data(w: &mut RunWriter<'_, '_>, coeff: &[u16], gcli: &[u8], gtli: u8, signs: SignHandling) {
-    let mut put_group = |data: [u16; 4], g: u8| {
-        if g <= gtli {
-            return;
-        }
-        let planes = (attuned!(spread(data[0]), [_v3, _scalar]) << 3)
-            | (attuned!(spread(data[1]), [_v3, _scalar]) << 2)
-            | (attuned!(spread(data[2]), [_v3, _scalar]) << 1)
-            | attuned!(spread(data[3]), [_v3, _scalar]);
-        let mut n = u32::from(g - gtli) * 4;
-        // GCLI excludes the sign bit: n is at most 60 here.
-        let mut bits = (planes >> (u32::from(gtli) * 4)) & ((1u64 << n) - 1);
-        if signs == SignHandling::Off {
-            bits |= (planes >> 60) << n;
-            n += 4;
-        }
-        // RunWriter accepts at most 32 bits, including a possible full 64-bit group.
-        if n > 32 {
-            n -= 32;
-            w.put(bits >> n, 32);
-            bits &= (1u64 << n) - 1;
-        }
-        w.put(bits, n);
-    };
+fn pack_data_standard<const PADDED: bool>(
+    w: &mut RunWriter<'_, '_, PADDED>,
+    coeff: &[u16],
+    gcli: &[u8],
+    gtli: u8,
+    signs: SignHandling,
+) {
+    let mut local = w.local();
     let (groups, tail) = coeff.as_chunks::<4>();
     for (data, &g) in groups.iter().zip(gcli) {
-        put_group(*data, g);
+        if g > gtli {
+            let planes = (attuned!(spread(data[0]), [_v3, _scalar]) << 3)
+                | (attuned!(spread(data[1]), [_v3, _scalar]) << 2)
+                | (attuned!(spread(data[2]), [_v3, _scalar]) << 1)
+                | attuned!(spread(data[3]), [_v3, _scalar]);
+            put_group_planes(&mut local, planes, g, gtli, signs);
+        }
     }
     if !tail.is_empty() {
         let mut data = [0; 4];
         data[..tail.len()].copy_from_slice(tail);
-        put_group(data, gcli[groups.len()]);
+        let g = gcli[groups.len()];
+        if g > gtli {
+            let planes = (attuned!(spread(data[0]), [_v3, _scalar]) << 3)
+                | (attuned!(spread(data[1]), [_v3, _scalar]) << 2)
+                | (attuned!(spread(data[2]), [_v3, _scalar]) << 1)
+                | attuned!(spread(data[3]), [_v3, _scalar]);
+            put_group_planes(&mut local, planes, g, gtli, signs);
+        }
+    }
+    let state = local.into_state();
+    w.restore_state(state);
+}
+
+fn pack_data<const PADDED: bool>(
+    w: &mut RunWriter<'_, '_, PADDED>,
+    coeff: &[u16],
+    gcli: &[u8],
+    gtli: u8,
+    signs: SignHandling,
+) {
+    attuned!(
+        pack_data_gfni(w, coeff, gcli, gtli, signs),
+        [_v3_gfni_crypto, _scalar]
+    );
+}
+
+#[attune(_scalar_t)]
+fn pack_data_gfni<const PADDED: bool>(
+    _token: Token,
+    w: &mut RunWriter<'_, '_, PADDED>,
+    coeff: &[u16],
+    gcli: &[u8],
+    gtli: u8,
+    signs: SignHandling,
+) {
+    pack_data_standard(w, coeff, gcli, gtli, signs);
+}
+
+// Four groups per transpose, translated from SVT's GFNI packer
+// (BSD-2-Clause-Patent); see LICENSE-UPSTREAM-BSD-2-Clause-Patent.md.
+// Keep our guarded writer: the transpose does not require overstore padding.
+#[attune(_v3_gfni_crypto_t)]
+fn pack_data_gfni<const PADDED: bool>(
+    _token: Token,
+    w: &mut RunWriter<'_, '_, PADDED>,
+    coeff: &[u16],
+    gcli: &[u8],
+    gtli: u8,
+    signs: SignHandling,
+) {
+    let byte_order = _mm256_broadcastsi128_si256(_mm_setr_epi8(
+        0, 2, 4, 6, 1, 3, 5, 7, 8, 10, 12, 14, 9, 11, 13, 15,
+    ));
+    let unit = _mm256_set1_epi64x(0x8040201008040201u64 as i64);
+    let even_planes = _mm256_broadcastsi128_si256(_mm_setr_epi8(
+        0, 2, 4, 6, 0, 2, 4, 6, 8, 10, 12, 14, 8, 10, 12, 14,
+    ));
+    let odd_planes = _mm256_broadcastsi128_si256(_mm_setr_epi8(
+        1, 3, 5, 7, 1, 3, 5, 7, 9, 11, 13, 15, 9, 11, 13, 15,
+    ));
+    let low = _mm256_set1_epi8(15);
+    let n = coeff.len() / 16 * 16;
+    let mut local = w.local();
+    for (data, groups) in coeff[..n]
+        .as_chunks::<16>()
+        .0
+        .iter()
+        .zip(gcli.as_chunks::<4>().0)
+    {
+        if groups.iter().all(|&g| g <= gtli) {
+            continue;
+        }
+        let t = _mm256_gf2p8affine_epi64_epi8::<0>(
+            unit,
+            _mm256_shuffle_epi8(_mm256_loadu_si256(data), byte_order),
+        );
+        let swapped = _mm256_or_si256(
+            _mm256_and_si256(_mm256_srli_epi16::<4>(t), low),
+            _mm256_andnot_si256(low, _mm256_slli_epi16::<4>(t)),
+        );
+        let even = _mm256_blend_epi32::<0x55>(
+            _mm256_shuffle_epi8(t, even_planes),
+            _mm256_shuffle_epi8(swapped, even_planes),
+        );
+        let odd = _mm256_blend_epi32::<0x55>(
+            _mm256_shuffle_epi8(swapped, odd_planes),
+            _mm256_shuffle_epi8(t, odd_planes),
+        );
+        let all = _mm256_or_si256(_mm256_and_si256(even, low), _mm256_andnot_si256(low, odd));
+        let mut planes = [0u64; 4];
+        _mm256_storeu_si256(&mut planes, all);
+        for (&bits, &g) in planes.iter().zip(groups) {
+            if g > gtli {
+                put_group_planes(&mut local, bits, g, gtli, signs);
+            }
+        }
+    }
+    let state = local.into_state();
+    w.restore_state(state);
+    if n < coeff.len() {
+        pack_data_standard(w, &coeff[n..], &gcli[n / 4..], gtli, signs);
     }
 }
+
 fn align_check(w: &mut BitWriter<'_>, start: u32, expected: u32) -> Result<()> {
     w.align();
     if w.offset - start != expected {
@@ -173,9 +289,7 @@ pub(crate) fn precinct(
                 let g = pi.global_band_info[idx as usize];
                 let c = g.comp_id as usize;
                 let b = g.band_id as usize;
-                for &g in p.line(c, b, y).gcli {
-                    nibbles.put(g as u32);
-                }
+                nibbles.extend(p.line(c, b, y).gcli);
             }
             nibbles.finish();
             align_check(w, start, p.gcli_size[i])?;
@@ -231,7 +345,17 @@ pub(crate) fn precinct(
             align_check(w, start, p.gcli_size[i])?;
         }
         let start = w.used_bytes();
-        {
+        if let Some(mut run) = w.padded_run_writer(p.data_size[i]) {
+            for &idx in entries.as_slice() {
+                let g = pi.global_band_info[idx as usize];
+                let c = g.comp_id as usize;
+                let b = g.band_id as usize;
+                let band = &p.bands[c][b];
+                let line = p.line(c, b, y);
+                pack_data(&mut run, line.coeff, line.gcli, band.gtli, signs);
+            }
+            run.finish();
+        } else {
             let mut run = w.run_writer();
             for &idx in entries.as_slice() {
                 let g = pi.global_band_info[idx as usize];
@@ -286,4 +410,133 @@ pub(crate) fn precinct(
     }
     w.padding_bytes(p.padding);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use alloc::vec;
+    use alloc::vec::Vec;
+
+    #[test]
+    fn padded_data_matches_guarded_packer() {
+        use archmage::testing::{CompileTimePolicy, for_each_token_permutation};
+        let report = for_each_token_permutation(CompileTimePolicy::Fail, |permutation| {
+            for n in 0usize..=97 {
+                let data: Vec<u16> = (0..n).map(|i| (i * 7919 + n * 131) as u16).collect();
+                let groups: Vec<u8> = (0..n.div_ceil(4))
+                    .map(|i| ((i * 7 + n) & 15) as u8)
+                    .collect();
+                for gtli in 0..=15 {
+                    for signs in [SignHandling::Off, SignHandling::Full, SignHandling::Fast] {
+                        for start in 0..8 {
+                            let mut expected = [0xa5; 256];
+                            let mut actual = expected;
+                            let mut ew = BitWriter::new(&mut expected);
+                            let mut aw = BitWriter::new(&mut actual);
+                            for _ in 0..start {
+                                ew.bit(1);
+                                aw.bit(1);
+                            }
+                            let mut er = ew.run_writer();
+                            pack_data(&mut er, &data, &groups, gtli, signs);
+                            er.finish();
+                            let cursor = (ew.offset, ew.bits_used);
+                            let bytes = ew.used_bits().div_ceil(8) as usize;
+                            let mut ar = aw.padded_run_writer(bytes as u32).unwrap();
+                            pack_data(&mut ar, &data, &groups, gtli, signs);
+                            ar.finish();
+                            assert_eq!((aw.offset, aw.bits_used), cursor);
+                            assert_eq!(
+                                actual[..bytes],
+                                expected[..bytes],
+                                "n={n} gtli={gtli} start={start} {permutation}"
+                            );
+                            assert!(actual[bytes + 8..].iter().all(|&v| v == 0xa5));
+                        }
+                    }
+                }
+            }
+        });
+        std::eprintln!("{report}");
+    }
+
+    #[test]
+    fn gfni_all_coefficient_patterns_match_scalar_planes() {
+        use archmage::testing::{CompileTimePolicy, for_each_token_permutation};
+        let report = for_each_token_permutation(CompileTimePolicy::Fail, |permutation| {
+            for base in (0..=u16::MAX as u32).step_by(16) {
+                let data: [u16; 16] = core::array::from_fn(|i| (base + i as u32) as u16);
+                for gtli in 0..15 {
+                    for signs in [SignHandling::Off, SignHandling::Full] {
+                        let mut expected = [0xa5; 64];
+                        let mut ew = BitWriter::new(&mut expected);
+                        let mut er = ew.run_writer();
+                        for group in data.as_chunks::<4>().0 {
+                            let mut planes = 0u64;
+                            for bit in (0..16).rev() {
+                                for &v in group {
+                                    planes = (planes << 1) | u64::from((v >> bit) & 1);
+                                }
+                            }
+                            put_group_planes(&mut er, planes, 15, gtli, signs);
+                        }
+                        er.finish();
+                        let cursor = (ew.offset, ew.bits_used);
+                        let mut actual = [0xa5; 64];
+                        let mut aw = BitWriter::new(&mut actual);
+                        let mut ar = aw.run_writer();
+                        pack_data(&mut ar, &data, &[15; 4], gtli, signs);
+                        ar.finish();
+                        assert_eq!((aw.offset, aw.bits_used), cursor);
+                        assert_eq!(actual, expected, "base={base} gtli={gtli} {permutation}");
+                    }
+                }
+            }
+        });
+        std::eprintln!("{report}");
+    }
+
+    #[test]
+    fn gfni_groups_tails_and_short_windows_match_guarded_packer() {
+        use archmage::testing::{CompileTimePolicy, for_each_token_permutation};
+        let report = for_each_token_permutation(CompileTimePolicy::Fail, |permutation| {
+            for n in 0usize..=97 {
+                let data: Vec<u16> = (0..n).map(|i| (i * 7919 + n * 131) as u16).collect();
+                for gtli in 0..=15 {
+                    let groups: Vec<u8> = (0..n.div_ceil(4))
+                        .map(|i| ((i * 7 + n) & 15) as u8)
+                        .collect();
+                    for signs in [SignHandling::Off, SignHandling::Full, SignHandling::Fast] {
+                        for capacity in [0, 1, 3, 4, 7, 8, 15, 16, 31, 128, 256] {
+                            for start in 0..8 {
+                                let run = |optimized: bool| {
+                                    let mut bytes = vec![0xa5; capacity];
+                                    let mut w = BitWriter::new(&mut bytes);
+                                    for _ in 0..start {
+                                        w.bit(1);
+                                    }
+                                    let mut r = w.run_writer();
+                                    if optimized {
+                                        pack_data(&mut r, &data, &groups, gtli, signs);
+                                    } else {
+                                        pack_data_standard(&mut r, &data, &groups, gtli, signs);
+                                    }
+                                    r.finish();
+                                    let cursor = (w.offset, w.bits_used);
+                                    (bytes, cursor)
+                                };
+                                assert_eq!(
+                                    run(true),
+                                    run(false),
+                                    "n={n} gtli={gtli} capacity={capacity} start={start} {permutation}"
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        });
+        std::eprintln!("{report}");
+    }
 }

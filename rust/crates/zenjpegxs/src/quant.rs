@@ -82,6 +82,11 @@ pub(crate) fn quantize(coeff: &mut [u16], gcli: &[u8], gtli: u8, kind: QuantType
         );
         return Ok(());
     }
+    attuned!(uniform_quant(coeff, gcli, gtli), [_v3, _scalar])
+}
+
+#[attune(_scalar_t)]
+fn uniform_quant(_token: Token, coeff: &mut [u16], gcli: &[u8], gtli: u8) -> Result<()> {
     for (i, v) in coeff.iter_mut().enumerate() {
         let g = gcli[i / 4];
         if g > 15 {
@@ -93,10 +98,7 @@ pub(crate) fn quantize(coeff: &mut [u16], gcli: &[u8], gtli: u8, kind: QuantType
         }
         let sign = *v & 0x8000;
         let d = (*v & 0x7fff) as u32;
-        let d = match kind {
-            QuantType::Deadzone => (d >> gtli) << gtli,
-            QuantType::Uniform => (((d << (g - gtli + 1)) - d + (1 << g)) >> (g + 1)) << gtli,
-        };
+        let d = (((d << (g - gtli + 1)) - d + (1 << g)) >> (g + 1)) << gtli;
         *v = d as u16;
         if *v != 0 {
             *v |= sign;
@@ -126,10 +128,15 @@ pub(crate) fn dequantize(coeff: &mut [u16], gcli: &[u8], gtli: u8, uniform: bool
         );
         return Ok(());
     }
+    attuned!(uniform_dequant(coeff, gcli, gtli), [_v3, _scalar])
+}
+
+#[attune(_scalar_t)]
+fn uniform_dequant(_token: Token, coeff: &mut [u16], gcli: &[u8], gtli: u8) -> Result<()> {
     for (i, v) in coeff.iter_mut().enumerate() {
         let g = gcli[i / 4] as i8 as i32;
         if g > gtli as i32 && *v & 0x7fff != 0 {
-            if uniform {
+            {
                 let scale = g - gtli as i32 + 1;
                 if !(1..32).contains(&scale) {
                     return Err(Error::InvalidBitstream);
@@ -142,10 +149,124 @@ pub(crate) fn dequantize(coeff: &mut [u16], gcli: &[u8], gtli: u8, uniform: bool
                     val = ((val as u32) >> scale) as u16;
                 }
                 *v |= sign;
-            } else {
-                *v |= 1 << (gtli - 1);
             }
         }
+    }
+    Ok(())
+}
+
+// AVX2 has no per-lane u16 variable shift. Match SVT's high-multiply
+// formulation rather than widening every coefficient. Translated from Intel's
+// a809b6a0 / 2db52f07 kernels (BSD-2-Clause-Patent); see LICENSE-UPSTREAM-BSD-2-Clause-Patent.md.
+#[attune(_v3_t)]
+fn uniform_factors(_token: Token, groups: &[u8; 4], gtli: u8) -> (__m256i, __m256i) {
+    let spread = _mm256_setr_epi8(
+        0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3,
+        3, 3,
+    );
+    let above = _mm256_shuffle_epi8(
+        _mm256_subs_epu8(
+            _mm256_set1_epi32(i32::from_le_bytes(*groups)),
+            _mm256_set1_epi8(gtli as i8),
+        ),
+        spread,
+    );
+    let lo = _mm256_setr_epi8(
+        0, 0, 0, 0, 0, 0, 0, 0, -128, 64, 32, 16, 8, 4, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, -128, 64, 32,
+        16, 8, 4, 2, 0,
+    );
+    let hi = _mm256_setr_epi8(
+        0, 64, 32, 16, 8, 4, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 64, 32, 16, 8, 4, 2, 1, 0, 0, 0, 0,
+        0, 0, 0, 0,
+    );
+    let mult = _mm256_or_si256(
+        _mm256_and_si256(_mm256_shuffle_epi8(lo, above), _mm256_set1_epi16(255)),
+        _mm256_slli_epi16::<8>(_mm256_shuffle_epi8(hi, above)),
+    );
+    (above, mult)
+}
+
+#[attune(_v3_t)]
+fn uniform_quant(token: Token, coeff: &mut [u16], gcli: &[u8], gtli: u8) -> Result<()> {
+    if gtli == 0 || gcli[..coeff.len().div_ceil(4)].iter().any(|&g| g > 15) {
+        return uniform_quant_scalar_t(ScalarToken::summon().unwrap(), coeff, gcli, gtli);
+    }
+    let zero = _mm256_setzero_si256();
+    let sign_mask = _mm256_set1_epi16(i16::MIN);
+    let rounding = _mm256_set1_epi16(((1u16 << (gtli - 1)) - 1) as i16);
+    let clear = _mm256_set1_epi16((u16::MAX << gtli) as i16);
+    let n = coeff.len() / 16 * 16;
+    for (data, groups) in coeff[..n]
+        .as_chunks_mut::<16>()
+        .0
+        .iter_mut()
+        .zip(gcli.as_chunks::<4>().0)
+    {
+        let (above, mult) = uniform_factors_v3_t(token, groups, gtli);
+        let input = _mm256_loadu_si256(data);
+        let d = _mm256_andnot_si256(sign_mask, input);
+        let u = _mm256_mulhi_epu16(d, mult);
+        let r_zero = _mm256_cmpeq_epi16(_mm256_mullo_epi16(d, mult), zero);
+        let q = _mm256_sub_epi16(_mm256_add_epi16(_mm256_sub_epi16(d, u), rounding), r_zero);
+        let q = _mm256_andnot_si256(_mm256_cmpeq_epi16(above, zero), _mm256_and_si256(q, clear));
+        let sign = _mm256_and_si256(
+            _mm256_and_si256(input, sign_mask),
+            _mm256_cmpgt_epi16(q, zero),
+        );
+        _mm256_storeu_si256(data, _mm256_or_si256(q, sign));
+    }
+    uniform_quant_scalar_t(
+        ScalarToken::summon().unwrap(),
+        &mut coeff[n..],
+        &gcli[n / 4..],
+        gtli,
+    )
+}
+
+#[attune(_v3_t)]
+fn uniform_dequant(token: Token, coeff: &mut [u16], gcli: &[u8], gtli: u8) -> Result<()> {
+    // Retain scalar-C signed-GCLI semantics, wrapping and partial writes on
+    // malformed input. Valid groups need no per-coefficient validation.
+    if gcli[..coeff.len().div_ceil(4)].iter().any(|&g| g > 15) {
+        return uniform_dequant_scalar_t(ScalarToken::summon().unwrap(), coeff, gcli, gtli);
+    }
+    let sign_mask = _mm256_set1_epi16(i16::MIN);
+    for (chunk, groups) in coeff.chunks_mut(32).zip(gcli.chunks(8)) {
+        let mut padded = [0u16; 32];
+        let mut gs = [0u8; 8];
+        padded[..chunk.len()].copy_from_slice(chunk);
+        gs[..groups.len()].copy_from_slice(groups);
+        let (_, m0) = uniform_factors_v3_t(token, gs[..4].try_into().unwrap(), gtli);
+        let (_, m1) = uniform_factors_v3_t(token, gs[4..].try_into().unwrap(), gtli);
+        let m02 = _mm256_mulhi_epu16(m0, m0);
+        let m12 = _mm256_mulhi_epu16(m1, m1);
+        let input0 = _mm256_loadu_si256(padded.first_chunk::<16>().unwrap());
+        let input1 = _mm256_loadu_si256(padded.last_chunk::<16>().unwrap());
+        let mut rest0 = _mm256_andnot_si256(sign_mask, input0);
+        let mut rest1 = _mm256_andnot_si256(sign_mask, input1);
+        let mut rho0 = rest0;
+        let mut rho1 = rest1;
+        loop {
+            rho0 = _mm256_add_epi16(rho0, _mm256_mulhi_epu16(rest0, m0));
+            rho1 = _mm256_add_epi16(rho1, _mm256_mulhi_epu16(rest1, m1));
+            rest0 = _mm256_mulhi_epu16(rest0, m02);
+            rest1 = _mm256_mulhi_epu16(rest1, m12);
+            rho0 = _mm256_add_epi16(rho0, rest0);
+            rho1 = _mm256_add_epi16(rho1, rest1);
+            let more = _mm256_or_si256(rest0, rest1);
+            if _mm256_testz_si256(more, more) != 0 {
+                break;
+            }
+        }
+        _mm256_storeu_si256(
+            padded.first_chunk_mut::<16>().unwrap(),
+            _mm256_or_si256(rho0, _mm256_and_si256(input0, sign_mask)),
+        );
+        _mm256_storeu_si256(
+            padded.last_chunk_mut::<16>().unwrap(),
+            _mm256_or_si256(rho1, _mm256_and_si256(input1, sign_mask)),
+        );
+        chunk.copy_from_slice(&padded[..chunk.len()]);
     }
     Ok(())
 }
@@ -154,6 +275,82 @@ pub(crate) fn dequantize(coeff: &mut [u16], gcli: &[u8], gtli: u8, uniform: bool
 mod parity {
     use super::*;
     use alloc::vec::Vec;
+    #[test]
+    fn uniform_tiers_match_scalar_c_all_magnitudes_and_tails() {
+        use archmage::testing::{CompileTimePolicy, for_each_token_permutation};
+        let report = for_each_token_permutation(CompileTimePolicy::Fail, |permutation| {
+            for gtli in 0..=15 {
+                for g in 0..=15 {
+                    for inverse in [false, true] {
+                        let input: Vec<u16> = (0..=u16::MAX).collect();
+                        let groups = alloc::vec![g; input.len()/4];
+                        let mut expected = input.clone();
+                        zenjpegxs_cref::kernels::quant(&mut expected, &groups, gtli, true, inverse);
+                        let mut actual = input;
+                        if inverse {
+                            dequantize(&mut actual, &groups, gtli, true).unwrap();
+                        } else {
+                            quantize(&mut actual, &groups, gtli, QuantType::Uniform).unwrap();
+                        }
+                        assert_eq!(
+                            actual, expected,
+                            "g={g} gtli={gtli} inverse={inverse} {permutation}"
+                        );
+                    }
+                }
+                for n in 0usize..=97 {
+                    let data: Vec<u16> = (0..n).map(|i| (i * 7919 + n * 37) as u16).collect();
+                    let groups: Vec<u8> = (0..n.div_ceil(4))
+                        .map(|i| ((i * 7 + n) & 15) as u8)
+                        .collect();
+                    for inverse in [false, true] {
+                        let mut expected = data.clone();
+                        zenjpegxs_cref::kernels::quant(&mut expected, &groups, gtli, true, inverse);
+                        let mut actual = data.clone();
+                        if inverse {
+                            dequantize(&mut actual, &groups, gtli, true).unwrap();
+                        } else {
+                            quantize(&mut actual, &groups, gtli, QuantType::Uniform).unwrap();
+                        }
+                        assert_eq!(
+                            actual, expected,
+                            "tail n={n} gtli={gtli} inverse={inverse} {permutation}"
+                        );
+                    }
+                }
+            }
+        });
+        std::eprintln!("{report}");
+    }
+
+    #[test]
+    fn uniform_malformed_tiers_preserve_scalar_error_and_partial_writes() {
+        use archmage::testing::{CompileTimePolicy, for_each_token_permutation};
+        let report = for_each_token_permutation(CompileTimePolicy::Fail, |permutation| {
+            for gtli in 1..=15 {
+                for g in 16..=255 {
+                    let groups = [15, 14, 13, 12, g, 15, 14, 13, 12];
+                    let input: Vec<u16> = (0..35).map(|i| (i * 7919 + 32767) as u16).collect();
+                    let mut expected = input.clone();
+                    let e = attuned!(uniform_dequant(&mut expected, &groups, gtli), [_scalar]);
+                    let mut actual = input.clone();
+                    assert_eq!(
+                        dequantize(&mut actual, &groups, gtli, true),
+                        e,
+                        "g={g} {permutation}"
+                    );
+                    assert_eq!(actual, expected, "g={g} {permutation}");
+                    let mut expected = input.clone();
+                    let e = attuned!(uniform_quant(&mut expected, &groups, gtli), [_scalar]);
+                    let mut actual = input;
+                    assert_eq!(quantize(&mut actual, &groups, gtli, QuantType::Uniform), e);
+                    assert_eq!(actual, expected);
+                }
+            }
+        });
+        std::eprintln!("{report}");
+    }
+
     #[test]
     fn deadzone_quantization_tiers_match_c_at_all_tails() {
         use archmage::testing::{CompileTimePolicy, for_each_token_permutation};

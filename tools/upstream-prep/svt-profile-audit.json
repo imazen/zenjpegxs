@@ -1,0 +1,37 @@
+{
+  "pairs": 476,
+  "changed_headers": 392,
+  "unchanged_headers": 84,
+  "changed_fields": [
+    "Ppih (two bytes only)"
+  ],
+  "transitions": {
+    "3240->0000": 22,
+    "3240->4240": 3,
+    "3540->0000": 12,
+    "3540->4a40": 2,
+    "3a40->0000": 87,
+    "3a40->4a40": 7,
+    "3e40->0000": 66,
+    "3e40->4e40": 6,
+    "6ec0->0000": 187
+  },
+  "automatic_profiles": {
+    "0000": 374,
+    "3240": 3,
+    "3540": 4,
+    "3a40": 14,
+    "3e40": 12,
+    "4240": 3,
+    "4a40": 9,
+    "4e40": 6,
+    "6ec0": 51
+  },
+  "pixel_comparison": "separate C++ regression compares every active decoded sample",
+  "driver_sha256": "7fa11047bb2fd83dd2c4374251cf65364c847f8e48ea643318a28cdfc81ce43b",
+  "case_ledger": {
+    "name": "svt-profile-final-cases.jsonl",
+    "rows": 476,
+    "sha256": "f786c70273611cd790d1535a130e9c0fa1874c091f5c62ff8ed8c4762ddbf98f"
+  }
+}

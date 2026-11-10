@@ -1,14 +1,22 @@
 //! Decoder.c: two-phase slice unpacking and independent row reconstruction.
 use crate::{
+    aligned::Aligned,
     error::{Error, Result},
     header::{self, HeaderConst, HeaderDynamic},
     idwt::{self, Bands},
     pi::*,
     reader::BitReader,
     types::*,
-    unpack::{self, DecPrecinct, zeros},
+    unpack::{self, DecPrecinct},
 };
 use alloc::vec::Vec;
+
+#[path = "decoder/framer.rs"]
+mod framer;
+pub use framer::{PacketFramer, PacketKind};
+#[path = "decoder/packet.rs"]
+mod packet;
+pub use packet::PacketDecoder;
 
 #[cfg(test)]
 #[path = "decoder/reuse_tests.rs"]
@@ -69,14 +77,14 @@ impl<'a> Output<'a> {
 
 struct Coefficients {
     first_precinct: usize,
-    data: Vec<u16>,
+    data: Aligned<u16>,
     stride: usize,
     offsets: [[usize; 10]; 4],
 }
 impl Coefficients {
     fn new(pi: &Pi) -> Result<Self> {
         let mut coefficients = Self::metadata(pi)?;
-        coefficients.data = zeros(coefficients.stride * pi.precincts_line_num as usize)?;
+        coefficients.data = Aligned::zeroed(coefficients.stride * pi.precincts_line_num as usize)?;
         Ok(coefficients)
     }
     fn metadata(pi: &Pi) -> Result<Self> {
@@ -85,8 +93,9 @@ impl Coefficients {
         for c in 0..pi.comps_num as usize {
             for b in 0..pi.components[c].bands_num as usize {
                 offsets[c][b] = stride;
-                stride += pi.components[c].bands[b].width as usize
+                let len = pi.components[c].bands[b].width as usize
                     * pi.components[c].bands[b].height_lines_num as usize;
+                stride += len.div_ceil(32) * 32;
             }
         }
         let len = stride
@@ -97,7 +106,7 @@ impl Coefficients {
         }
         Ok(Self {
             first_precinct: 0,
-            data: Vec::new(),
+            data: Aligned::default(),
             stride,
             offsets,
         })
@@ -115,16 +124,20 @@ impl Coefficients {
     }
 }
 struct TransformBuffers {
-    rct_rows: [Vec<i32>; 3],
-    ring: [Vec<i32>; 4],
-    tmp: [Vec<i32>; 4],
+    rct_rows: [Aligned<i32>; 3],
+    ring: [Aligned<i32>; 4],
+    tmp: [Aligned<i32>; 4],
 }
 impl TransformBuffers {
     fn new(pi: &Pi, shared: bool, rct: bool) -> Result<Self> {
         let mut s = Self {
             rct_rows: if rct {
                 let w = pi.width as usize;
-                [zeros(w)?, zeros(w)?, zeros(w)?]
+                [
+                    Aligned::zeroed(w)?,
+                    Aligned::zeroed(w)?,
+                    Aligned::zeroed(w)?,
+                ]
             } else {
                 Default::default()
             },
@@ -142,8 +155,8 @@ impl TransformBuffers {
             } else {
                 pi.components[c].decom_v
             };
-            s.ring[c] = zeros(w * (1 << (v + 1)).max(1) as usize)?;
-            s.tmp[c] = zeros(match v {
+            s.ring[c] = Aligned::zeroed(w * (1 << (v + 1)).max(1) as usize)?;
+            s.tmp[c] = Aligned::zeroed(match v {
                 0 => w,
                 1 => 3 * w,
                 _ => 7 * w.div_ceil(2) + 4 * w,
@@ -788,7 +801,6 @@ impl Decoder {
     }
     // V1 emits one delayed row; V2 emits three. Split at the first row
     // actually emitted by the next slice, rather than its coefficient boundary.
-    #[cfg(feature = "std")]
     fn slice_output_start(&self, c: usize, slice: usize) -> usize {
         let comp = &self.pi.components[c];
         let lag = (1usize << comp.decom_v) - 1;

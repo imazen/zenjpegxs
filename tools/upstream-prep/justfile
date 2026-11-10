@@ -1,0 +1,38 @@
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+# Run these from this directory; build paths and logs are explicit and caller-owned.
+reference archive_source output:
+    mkdir -p '{{output}}'
+    cc -O2 -I '{{archive_source}}/libjxs/src' -I '{{archive_source}}/libjxs/public' reference-dwt.c '{{archive_source}}/libjxs/src/dwt.c' -o '{{output}}/reference-dwt'
+    '{{output}}/reference-dwt' > '{{output}}/dwt-ed3.txt'
+
+oxide source vectors log:
+    cd '{{source}}' && OXIDEAV_JXS_CONFORMANCE_DIR='{{vectors}}' cargo test --all-targets -- --nocapture > '{{log}}' 2>&1
+
+oxide-doc source log:
+    cd '{{source}}' && cargo test --doc > '{{log}}' 2>&1
+
+svt source build log:
+    cmake -S '{{source}}' -B '{{build}}' -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON > '{{log}}' 2>&1
+    cmake --build '{{build}}' -j4 >> '{{log}}' 2>&1
+    '{{source}}/Bin/Release/SvtJpegxsUnitTests' --gtest_filter='AutomaticProfileConstraints.*:StreamProfile*:StreamLevel*:ProfileLevel*' >> '{{log}}' 2>&1
+
+# Caller wraps build/test recipes in its resource/serialization policy.
+
+profile-audit streams receipt:
+    python3 audit-profile-streams.py '{{streams}}' '{{receipt}}'
+
+reference-decode source build driver:
+    cmake -S '{{source}}' -B '{{build}}' -G Ninja -DCMAKE_BUILD_TYPE=Release
+    cmake --build '{{build}}' -j4
+    cc -O2 -I '{{source}}/libjxs/public' reference-decode.c '{{build}}/bin/libjxs.a' -lm -o '{{driver}}'
+
+reference-samples decoder streams output expected="476":
+    python3 check-reference-decode.py '{{decoder}}' '{{streams}}' '{{output}}' --expected '{{expected}}'
+
+br-domain source log:
+    cd '{{source}}' && cargo test --no-default-features --lib 16bit > '{{log}}' 2>&1
+    cd '{{source}}' && cargo test --no-default-features --test br_domain -- --nocapture >> '{{log}}' 2>&1
+
+coordinator-review artifacts archives output:
+    python3 coordinator-review.py '{{artifacts}}' '{{archives}}' '{{output}}'

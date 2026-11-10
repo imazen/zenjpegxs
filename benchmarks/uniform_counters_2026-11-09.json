@@ -1,0 +1,109 @@
+{
+  "host": "r5900xt",
+  "source_sha256": "05bb410cc33f76da147dfbaf8b7b1ad7659becbeb80f99269077c3d27ac1973b",
+  "counters": {
+    "1003-1024x768-b4-p0-t1-rust-encode-reused-stat-before": {
+      "values": {
+        "cycles:u": 14039129965.0,
+        "instructions:u": 46707686203.0,
+        "branches:u": 8269324407.0,
+        "branch-misses:u": 150615323.0,
+        "task-clock": 2982.09,
+        "context-switches": 29.0,
+        "page-faults": 0.0
+      },
+      "sha256": "c52cca64fe4f8b84daa8ff72e2add0838b60dadfaf0e54a2f0fc352370d12559",
+      "frames": 300,
+      "parity_verified": true
+    },
+    "1003-1024x768-b4-p0-t1-rust-encode-reused-stat-uniform-after": {
+      "values": {
+        "cycles:u": 10499566969.0,
+        "instructions:u": 34875980065.0,
+        "branches:u": 5540538069.0,
+        "branch-misses:u": 65244776.0,
+        "task-clock": 2241.76,
+        "context-switches": 21.0,
+        "page-faults": 0.0
+      },
+      "sha256": "10e2b7197640e1765e30aa423cb087b90a7bf55d3f3704048d0c68bd2ca53a3c",
+      "frames": 300,
+      "parity_verified": true
+    },
+    "1003-1024x768-b4-p0-t1-rust-decode-stat-before": {
+      "values": {
+        "cycles:u": 10762185821.0,
+        "instructions:u": 30400454875.0,
+        "branches:u": 5519959888.0,
+        "branch-misses:u": 167293183.0,
+        "task-clock": 2289.36,
+        "context-switches": 25.0,
+        "page-faults": 0.0
+      },
+      "sha256": "2e2b7bdf8b37c396a88d2a37cb2e46e0f2acec22940a13aad9316bcc4bf7d95e",
+      "frames": 300,
+      "parity_verified": true
+    },
+    "1003-1024x768-b4-p0-t1-rust-decode-stat-uniform-after": {
+      "values": {
+        "cycles:u": 7833430503.0,
+        "instructions:u": 24292657951.0,
+        "branches:u": 3331791664.0,
+        "branch-misses:u": 50589482.0,
+        "task-clock": 1670.57,
+        "context-switches": 18.0,
+        "page-faults": 0.0
+      },
+      "sha256": "201f5f0112575c748c9b21629a5ce06a2616cee6ac0cd12cb9f7823bad0f8319",
+      "frames": 300,
+      "parity_verified": true
+    }
+  },
+  "checks": {
+    "uniform-tests-06.log": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 29 filtered out; finished in 0.74s",
+    "uniform-build-01.log": "test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.88s\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\ntest result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.87s",
+    "uniform-gates-01.log": "identity cells 38/38 passed; agreeing rejections 0/38 selected configurations (identity includes encoder bytes, C tiers/threads, decoder pixels, strided padding)\nidentity cells 1404/1404 passed; agreeing rejections 36/1440 selected configurations (identity includes encoder bytes, C tiers/threads, decoder pixels, strided padding)\nidentity cells 816/816 passed; agreeing rejections 192/1008 selected configurations (identity includes encoder bytes, C tiers/threads, decoder pixels, strided padding)",
+    "uniform-pairs-01.log": "",
+    "uniform-pairs-02.log": ""
+  },
+  "resources": {
+    "uniform-tests-06.log": {
+      "sha256": "e3a3b50d94a083bf49a0daa1258b2e53a7cf86357b091eb19ad2a5948873b17e",
+      "result": [
+        "run-heavy: done rc=0 6s | peak-RSS 0.46GiB | min-avail 47777MiB | peak-load 0.73"
+      ]
+    },
+    "uniform-build-01.log": {
+      "sha256": "5e1cddd951920422b5831c1932c77a11b8ad4b2f2dda7504301b6e3f4908f2da",
+      "result": [
+        "run-heavy: done rc=0 68s | peak-RSS 0.64GiB | min-avail 47244MiB | peak-load 2.12"
+      ]
+    },
+    "uniform-gates-01.log": {
+      "sha256": "18de1fd90d33d546491375563ab845693884b419fdc316e6dbe8dbef47e50718",
+      "result": [
+        "run-heavy: done rc=0 42s | peak-RSS 0.40GiB | min-avail 44047MiB | peak-load 1.31"
+      ]
+    },
+    "uniform-pairs-01.log": {
+      "sha256": "f21ecdd6e84c77f70aa51b7bbeefd82e9b888f1edbb2a71f57c46e2cce07ac93",
+      "result": [
+        "run-heavy: done rc=0 92s | peak-RSS 0.21GiB | min-avail 47951MiB | peak-load 1.88"
+      ]
+    },
+    "uniform-pairs-02.log": {
+      "sha256": "8e27ab2de56578eb240e717b255ed0233ed95d6c84c915c7f573434e9884627d",
+      "result": [
+        "run-heavy: done rc=0 91s | peak-RSS 0.21GiB | min-avail 47935MiB | peak-load 1.24"
+      ]
+    }
+  },
+  "scope": "300 identical warm uniform-quantization RGB8 photo 1003 frames at 1024x768, 4bpp, LowLatency/RCT, one core. Counter windows exclude setup; every profiled arm checks exact bytes/pixels.",
+  "limits": [
+    "First two r5900xt timing attempts contain foreign-process gate flags; no aggregate speed claim",
+    "No current-upstream C performance comparison",
+    "No native ARM execution; compile-only aarch64/i686/wasm portability gates",
+    "Initial perf-record postprocessing failed on network-storage chown; preserved recording inspected and repaired tool rerun passed"
+  ],
+  "profiles_artifact_root": "/mnt/v/output/zenjpegxs/streaming-20261108/perf-adoption-20261109"
+}

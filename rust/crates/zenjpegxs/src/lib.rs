@@ -9,6 +9,7 @@
 
 extern crate alloc;
 
+mod aligned;
 mod binary_search;
 mod dwt;
 mod error;
@@ -25,6 +26,8 @@ mod quant;
 mod rc;
 mod reader;
 mod types;
+#[cfg(test)]
+mod unary;
 mod unpack;
 mod weights;
 mod writer;
@@ -33,8 +36,8 @@ mod decoder;
 mod encoder;
 mod header;
 
-pub use decoder::{DecodedInfo, Decoder, DecoderConfig};
-pub use encoder::{EncodedFrame, Encoder, EncoderConfig};
+pub use decoder::{DecodedInfo, Decoder, DecoderConfig, PacketDecoder, PacketFramer, PacketKind};
+pub use encoder::{EncodedFrame, Encoder, EncoderConfig, PacketEncoder};
 pub use error::Error;
 pub use header::{FrameInfo, probe_frame};
 pub use types::{

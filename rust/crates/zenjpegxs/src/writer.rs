@@ -215,6 +215,31 @@ impl<'a> BitWriter<'a> {
         }
     }
 
+    // Whole data-packet size is known before serialization. Eight spare bytes
+    // belong to this output window; subsequent sections overwrite that padding.
+    #[inline]
+    pub(crate) fn padded_run_writer(&mut self, bytes: u32) -> Option<RunWriter<'_, 'a, true>> {
+        let end = (self.offset as usize)
+            .checked_add(bytes as usize)?
+            .checked_add(8)?;
+        if end > self.mem.len() {
+            return None;
+        }
+        let acc = if self.bits_used == 0 {
+            0
+        } else {
+            self.mem.get(self.offset as usize).copied().unwrap_or(0) >> (8 - self.bits_used)
+        };
+        let pos = self.offset as usize;
+        let nbits = self.bits_used;
+        Some(RunWriter {
+            w: self,
+            pos,
+            acc: u64::from(acc),
+            nbits,
+        })
+    }
+
     /// Appends group nibbles through a 64-bit accumulator. `nib_writer_t`.
     #[inline]
     pub(crate) fn nibble_writer(&mut self) -> NibbleWriter<'_, 'a> {
@@ -241,17 +266,53 @@ fn store_be32(mem: &mut [u8], pos: usize, be: u32) {
     }
 }
 
-pub(crate) struct RunWriter<'w, 'a> {
+pub(crate) struct RunWriter<'w, 'a, const PADDED: bool = false> {
     w: &'w mut BitWriter<'a>,
     pos: usize,
     acc: u64,
     nbits: u32,
 }
 
-impl RunWriter<'_, '_> {
+impl<'w, 'a, const PADDED: bool> RunWriter<'w, 'a, PADDED> {
+    // Copy inside the hot ISA leaf so output byte stores cannot make the
+    // compiler reload the accumulator/cursor from the caller-owned object.
+    #[inline]
+    pub(crate) fn local(&mut self) -> RunWriter<'_, 'a, PADDED> {
+        RunWriter {
+            w: &mut *self.w,
+            pos: self.pos,
+            acc: self.acc,
+            nbits: self.nbits,
+        }
+    }
+
+    #[inline]
+    pub(crate) fn into_state(self) -> (usize, u64, u32) {
+        (self.pos, self.acc, self.nbits)
+    }
+
+    #[inline]
+    pub(crate) fn restore_state(&mut self, (pos, acc, nbits): (usize, u64, u32)) {
+        self.pos = pos;
+        self.acc = acc;
+        self.nbits = nbits;
+    }
+
     /// `len` is at most 32 and `value` holds `len` significant low bits.
     #[inline]
     pub(crate) fn put(&mut self, value: u64, len: u32) {
+        if PADDED {
+            self.acc = (self.acc << len) | value;
+            self.nbits += len;
+            let bytes = self.acc.wrapping_shl(64 - self.nbits).to_be_bytes();
+            if let Some(out) = self.w.mem.get_mut(self.pos..self.pos + 8) {
+                out.copy_from_slice(&bytes);
+            }
+            self.pos += (self.nbits / 8) as usize;
+            self.nbits %= 8;
+            self.acc &= (1u64 << self.nbits) - 1;
+            return;
+        }
         self.acc = (self.acc << len) | value;
         self.nbits += len;
         if self.nbits >= 32 {
@@ -309,6 +370,26 @@ impl NibbleWriter<'_, '_> {
         }
     }
 
+    /// Bulk raw-GCLI path; guarded puts retain short-buffer and corrupt-value
+    /// behavior when a complete packed block cannot be written.
+    pub(crate) fn extend(&mut self, mut values: &[u8]) {
+        while self.nnib != 0 && !values.is_empty() {
+            self.put(values[0] as u32);
+            values = &values[1..];
+        }
+        let n = values.len() / 32 * 32;
+        if n != 0
+            && let Some(out) = self.w.mem.get_mut(self.pos..self.pos + n / 2)
+            && crate::kernels::pack_raw_gcli(&values[..n], out)
+        {
+            self.pos += n / 2;
+            values = &values[n..];
+        }
+        for &g in values {
+            self.put(g as u32);
+        }
+    }
+
     pub(crate) fn finish(mut self) {
         let mut n = self.nnib;
         let a = self.acc;
@@ -326,5 +407,119 @@ impl NibbleWriter<'_, '_> {
         }
         self.w.offset = self.pos as u32;
         self.w.bits_used = n * 4;
+    }
+}
+
+#[cfg(test)]
+mod raw_tests {
+    use super::*;
+    use alloc::vec::Vec;
+
+    #[test]
+    fn raw_gcli_bulk_preserves_guarded_nibble_writes() {
+        use archmage::testing::{CompileTimePolicy, for_each_token_permutation};
+        let report = for_each_token_permutation(CompileTimePolicy::Fail, |permutation| {
+            for n in 0..=160 {
+                for capacity in 0..=100 {
+                    for initial in [0, 4] {
+                        for invalid in 0..3 {
+                            let values: Vec<u8> = (0..n)
+                                .map(|i| {
+                                    if invalid == 2 && i + 1 == n {
+                                        128
+                                    } else {
+                                        ((i * 13 + n) & if invalid == 1 { 255 } else { 15 }) as u8
+                                    }
+                                })
+                                .collect();
+                            let mut expected = [0xa5; 104];
+                            let mut actual = expected;
+                            let (expected_pos, expected_bits) = {
+                                let mut writer = BitWriter::new(&mut expected[2..2 + capacity]);
+                                writer.bits_used = initial;
+                                let mut w = writer.nibble_writer();
+                                for &g in &values {
+                                    w.put(g as u32);
+                                }
+                                w.finish();
+                                (writer.offset, writer.bits_used)
+                            };
+                            let (pos, bits) = {
+                                let mut writer = BitWriter::new(&mut actual[2..2 + capacity]);
+                                writer.bits_used = initial;
+                                let mut w = writer.nibble_writer();
+                                let at = n / 3;
+                                w.extend(&values[..at]);
+                                w.extend(&values[at..]);
+                                w.finish();
+                                (writer.offset, writer.bits_used)
+                            };
+                            assert_eq!((pos, bits), (expected_pos, expected_bits));
+                            assert_eq!(
+                                actual, expected,
+                                "n={n} cap={capacity} initial={initial} invalid={invalid} {permutation}"
+                            );
+                        }
+                    }
+                }
+            }
+        });
+        std::eprintln!("{report}");
+    }
+}
+
+#[cfg(test)]
+mod padded_tests {
+    use super::*;
+
+    #[test]
+    fn padded_runs_match_guarded_bits_and_respect_the_spare_window() {
+        for start in 0..8 {
+            for seed in 0..64u64 {
+                let mut guarded = [0xa5; 1024];
+                let mut padded = guarded;
+                let mut expected = BitWriter::new(&mut guarded);
+                let mut actual = BitWriter::new(&mut padded);
+                for _ in 0..start {
+                    expected.bit(1);
+                    actual.bit(1);
+                }
+                let mut bits = start;
+                let mut values = [(0, 0); 64];
+                let mut rng = seed + 1;
+                for item in &mut values {
+                    rng = rng.wrapping_mul(6364136223846793005).wrapping_add(1);
+                    let len = (rng % 33) as u32;
+                    *item = (rng & ((1u64 << len) - 1), len);
+                    bits += len;
+                }
+                let bytes = bits.div_ceil(8) as usize;
+                let mut er = expected.run_writer();
+                let mut ar = actual.padded_run_writer(bytes as u32).unwrap();
+                for (value, len) in values {
+                    er.put(value, len);
+                    ar.put(value, len);
+                }
+                er.finish();
+                ar.finish();
+                assert_eq!(
+                    (actual.offset, actual.bits_used),
+                    (expected.offset, expected.bits_used)
+                );
+                assert_eq!(padded[..bytes], guarded[..bytes]);
+                assert!(padded[bytes + 8..].iter().all(|&v| v == 0xa5));
+            }
+        }
+        for capacity in 0..32usize {
+            for bytes in 0..32u32 {
+                let mut data = [0xa5; 32];
+                let mut w = BitWriter::new(&mut data[..capacity]);
+                assert_eq!(
+                    w.padded_run_writer(bytes).is_some(),
+                    bytes as usize + 8 <= capacity
+                );
+                assert_eq!(data, [0xa5; 32]);
+            }
+        }
     }
 }

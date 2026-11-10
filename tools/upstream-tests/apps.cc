@@ -22,10 +22,10 @@ static void write_receipt() {
     if (!path) return;
     auto* output=std::fopen(path,"wx");
     if (!output) std::abort();
-    std::fprintf(output,"{\"xs_backend\":\"rust\",\"xs_rust_calls\":%llu,\"xs_encode_frames\":%llu,\"xs_decode_frames\":%llu,\"xs_packet_decode_frames\":%llu,\"dispatch\":\"%s\",\"packet_input\":%s,\"packet_transport\":\"complete-frame-reassembly\"}\n",
+    std::fprintf(output,"{\"xs_backend\":\"rust\",\"xs_rust_calls\":%llu,\"xs_encode_frames\":%llu,\"xs_decode_frames\":%llu,\"xs_packet_decode_frames\":%llu,\"xs_packet_slice_calls\":%llu,\"dispatch\":\"%s\",\"packet_input\":%s,\"packet_transport\":\"incremental-slice-reconstruction\"}\n",
         static_cast<unsigned long long>(xs_rust_calls()),static_cast<unsigned long long>(xs_rust_frame_calls(0)),
         static_cast<unsigned long long>(xs_rust_frame_calls(1)),static_cast<unsigned long long>(xs_rust_packet_calls()),
-        dispatch_name,xs_rust_packet_calls() ? "true":"false");
+        static_cast<unsigned long long>(xs_rust_packet_slices()),dispatch_name,xs_rust_packet_calls() ? "true":"false");
     if (std::fclose(output)) std::abort();
 }
 struct ReceiptRegistration {ReceiptRegistration() {

@@ -1,0 +1,136 @@
+{
+  "scope": "Two reversed-order pairs of 300 warm lossless RGB8 photo 1003 frames, 1024x768, one core; codec-only counters and exact output checks",
+  "host": "r5900xt",
+  "counters": {
+    "1003-1024x768-b4-p0-t1-rust-encode-reused-stat-fresh-0-after-v3": {
+      "values": {
+        "cycles:u": 11469814692.0,
+        "instructions:u": 38637268972.0,
+        "branches:u": 5607874776.0,
+        "branch-misses:u": 77847036.0,
+        "task-clock": 2438.66,
+        "context-switches": 18.0,
+        "page-faults": 0.0
+      },
+      "sha256": "3b6b16e0aaf0a86453da6bd59a96e5b2919505c29e496ceb70469a1902ce7c44"
+    },
+    "1003-1024x768-b4-p0-t1-rust-encode-reused-stat-fresh-0-before": {
+      "values": {
+        "cycles:u": 11455600731.0,
+        "instructions:u": 39182455656.0,
+        "branches:u": 5628772160.0,
+        "branch-misses:u": 78060177.0,
+        "task-clock": 2436.85,
+        "context-switches": 23.0,
+        "page-faults": 0.0
+      },
+      "sha256": "846d24c4a402d820489f9dd54b6b370ef64759f0219a52056905e097479ef3db"
+    },
+    "1003-1024x768-b4-p0-t1-rust-decode-stat-fresh-0-after-v3": {
+      "values": {
+        "cycles:u": 10164303110.0,
+        "instructions:u": 29930473545.0,
+        "branches:u": 3625630458.0,
+        "branch-misses:u": 98248378.0,
+        "task-clock": 2160.52,
+        "context-switches": 21.0,
+        "page-faults": 0.0
+      },
+      "sha256": "b6cc5301cad7196b9f377fcb19669c6862168aad0cb8401ac8a6b3c0ed4f7e2e"
+    },
+    "1003-1024x768-b4-p0-t1-rust-decode-stat-fresh-0-before": {
+      "values": {
+        "cycles:u": 10150138632.0,
+        "instructions:u": 30248747444.0,
+        "branches:u": 3680503757.0,
+        "branch-misses:u": 98692832.0,
+        "task-clock": 2157.24,
+        "context-switches": 26.0,
+        "page-faults": 0.0
+      },
+      "sha256": "a119d028861dc53e539ca2d99f7a346d292ce09fb11531e6a223381769f3645c"
+    },
+    "1003-1024x768-b4-p0-t1-rust-encode-reused-stat-fresh-1-before": {
+      "values": {
+        "cycles:u": 11425947737.0,
+        "instructions:u": 39182455648.0,
+        "branches:u": 5628772152.0,
+        "branch-misses:u": 77837954.0,
+        "task-clock": 2426.01,
+        "context-switches": 23.0,
+        "page-faults": 0.0
+      },
+      "sha256": "0c8007763c3cd20aaf7a1db00d5b90ede6f043839a7297fa24996979c52527c2"
+    },
+    "1003-1024x768-b4-p0-t1-rust-encode-reused-stat-fresh-1-after-v3": {
+      "values": {
+        "cycles:u": 11369985068.0,
+        "instructions:u": 38637268935.0,
+        "branches:u": 5607874739.0,
+        "branch-misses:u": 77852036.0,
+        "task-clock": 2415.0,
+        "context-switches": 21.0,
+        "page-faults": 0.0
+      },
+      "sha256": "bf6a6842348c363b9a754442ad3fe4e48604ec0f0ebce9acf01c3cb82d5fe90f"
+    },
+    "1003-1024x768-b4-p0-t1-rust-decode-stat-fresh-1-before": {
+      "values": {
+        "cycles:u": 10081254111.0,
+        "instructions:u": 30248747423.0,
+        "branches:u": 3680503736.0,
+        "branch-misses:u": 98991027.0,
+        "task-clock": 2140.58,
+        "context-switches": 24.0,
+        "page-faults": 0.0
+      },
+      "sha256": "d71c2bc1fd5ff143ea6a3ee01240da5f6bb129380ea8040fafebd20796406b83"
+    },
+    "1003-1024x768-b4-p0-t1-rust-decode-stat-fresh-1-after-v3": {
+      "values": {
+        "cycles:u": 10170306303.0,
+        "instructions:u": 29930473541.0,
+        "branches:u": 3625630454.0,
+        "branch-misses:u": 98175418.0,
+        "task-clock": 2158.52,
+        "context-switches": 25.0,
+        "page-faults": 0.0
+      },
+      "sha256": "718ab76b13eb22b221d42d434c270982fbae98e926d5bced040260001e771826"
+    }
+  },
+  "resources": {
+    "raw-gates-03.log": {
+      "sha256": "1b58d73e14c23d987678d475d0915628f8fb5a80464ca59bcfca83728e5d0e72",
+      "summary": [
+        "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 31 filtered out; finished in 0.17s",
+        "run-heavy: done rc=0 23s | peak-RSS 0.50GiB | min-avail 47883MiB | peak-load 1.28"
+      ]
+    },
+    "raw-v3-profile-01.log": {
+      "sha256": "2a6469bce776de41590e1aac56e05f42795fde93ad449d401ada30d38a85af9a",
+      "summary": [
+        "run-heavy: done rc=0 20s | peak-RSS 0.03GiB | min-avail 48200MiB | peak-load 1.78"
+      ]
+    },
+    "raw-pairs-03.log": {
+      "sha256": "bd86c65257973a59202e5889f999f2cdaa90ba4570957ba6bb73da5b45509c23",
+      "summary": [
+        "run-heavy: done rc=0 95s | peak-RSS 0.23GiB | min-avail 48051MiB | peak-load 1.69"
+      ]
+    },
+    "raw-final-gates-01.log": {
+      "sha256": "4280e6d477d1fe9fd1488e120fdd86c2197920bbeddd46d855663a9eb1355415",
+      "summary": [
+        "test result: ok. 33 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.85s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 33 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.85s",
+        "identity cells 38/38 passed; agreeing rejections 0/38 selected configurations (identity includes encoder bytes, C tiers/threads, decoder pixels, strided padding)",
+        "identity cells 1404/1404 passed; agreeing rejections 36/1440 selected configurations (identity includes encoder bytes, C tiers/threads, decoder pixels, strided padding)",
+        "identity cells 816/816 passed; agreeing rejections 192/1008 selected configurations (identity includes encoder bytes, C tiers/threads, decoder pixels, strided padding)",
+        "identity cells 1488/1488 passed; agreeing rejections 192/1680 selected configurations (identity includes encoder bytes, C tiers/threads, decoder pixels, strided padding)",
+        "run-heavy: done rc=0 58s | peak-RSS 0.46GiB | min-avail 46665MiB | peak-load 2.26"
+      ]
+    }
+  }
+}
