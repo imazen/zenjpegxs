@@ -123,5 +123,11 @@
     "Supported syntax/tool/pixel-rate checks are not complete decoder-buffer-model certification",
     "The explicit native/CLI compatibility route retains its declaration defaults",
     "Maximum-size adaptive, finite lossless budgets, independent unconstrained lossy coding, expanded profiles/tools and actual shared adapters remain future goals"
-  ]
+  ],
+  "additional_wide_stride_validation": {
+    "scope": "Stronger regression: Rust decoding at requested workers 1/4 preserves active pixels and untouched row padding, alongside the independent C decoder.",
+    "linux": "1 passed, zero failures/ignores",
+    "macos_arm64": "1 passed, zero failures/ignores",
+    "source_sha256": "93efdc5460d963ffcd47857b94fe358f73faec2009d0c26a10129e615f13a440"
+  }
 }

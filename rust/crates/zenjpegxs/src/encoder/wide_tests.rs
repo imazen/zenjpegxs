@@ -45,4 +45,43 @@ fn wide_v0_separate_sign_headers_decode_exactly() {
             );
         }
     }
+    // The repaired stream must also retain exact strided Rust output, including
+    // untouched padding, on both requested worker budgets.
+    for threads in [1, 4] {
+        let mut decoder = crate::Decoder::new(
+            &output.data,
+            crate::DecoderConfig {
+                threads,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let mut pixels: [Vec<u8>; 4] = core::array::from_fn(|c| {
+            if c < 3 {
+                alloc::vec![0xa5;stride*height]
+            } else {
+                Vec::new()
+            }
+        });
+        let [a, b, c, d] = pixels.each_mut().map(Vec::as_mut_slice);
+        decoder
+            .decode(
+                &output.data,
+                crate::PlanesMut::U8([(a, stride), (b, stride), (c, stride), (d, 0)]),
+            )
+            .unwrap();
+        for c in 0..3 {
+            for y in 0..height {
+                assert_eq!(
+                    &pixels[c][y * stride..y * stride + width],
+                    &planes[c][y * stride..y * stride + width]
+                );
+                assert!(
+                    pixels[c][y * stride + width..(y + 1) * stride]
+                        .iter()
+                        .all(|&v| v == 0xa5)
+                );
+            }
+        }
+    }
 }
