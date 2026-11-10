@@ -29,6 +29,7 @@ fn copy_source(source: &Path, destination: &Path) {
 fn patched_source(source: &Path, out: &Path, patches: &[PathBuf]) -> PathBuf {
     let mut key = DefaultHasher::new();
     base_revision().hash(&mut key);
+    b"-fwrapv".hash(&mut key);
     // CMake caches absolute paths, including a shared target directory alias.
     out.hash(&mut key);
     for patch in patches {
@@ -185,6 +186,9 @@ fn main() {
             "-G",
             "Ninja",
             "-DCMAKE_BUILD_TYPE=Release",
+            // Match the port's existing wrapping contract at signed i32 edges.
+            // Clang otherwise optimizes overflowing scalar C differently.
+            "-DCMAKE_C_FLAGS=-fwrapv",
             "-DBUILD_SHARED_LIBS=OFF",
             "-DBUILD_APPS=OFF",
             "-DBUILD_TESTING=OFF",
@@ -201,7 +205,15 @@ fn main() {
         .arg(jobs));
     let obj = out.join("bridge.o");
     run(Command::new("cc")
-        .args(["-O2", "-DNDEBUG", "-std=c11", "-c", "shims/bridge.c", "-o"])
+        .args([
+            "-O2",
+            "-DNDEBUG",
+            "-fwrapv",
+            "-std=c11",
+            "-c",
+            "shims/bridge.c",
+            "-o",
+        ])
         .arg(&obj)
         .arg("-I")
         .arg(source.join("Source/API")));
@@ -211,7 +223,15 @@ fn main() {
         .arg(obj));
     let obj2 = out.join("kernels.o");
     run(Command::new("cc")
-        .args(["-O2", "-DNDEBUG", "-std=c11", "-c", "shims/kernels.c", "-o"])
+        .args([
+            "-O2",
+            "-DNDEBUG",
+            "-fwrapv",
+            "-std=c11",
+            "-c",
+            "shims/kernels.c",
+            "-o",
+        ])
         .arg(&obj2)
         .arg("-I")
         .arg(source.join("Source/API"))

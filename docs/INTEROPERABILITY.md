@@ -31,8 +31,9 @@ defaults. Earlier results below remain the unmodified-crate baseline.
   remain unqualified. See [framework scope](FRAMEWORK-INTEGRATION.md).
 - Missing exact SDK sample assets leave original external integration scripts
   incomplete. The registered unit ledger and generated integration controls
-  are separate evidence. Windows/macOS execution and current full-platform
-  performance qualification remain incomplete.
+  are separate evidence. Native Windows x86-64/macOS ARM64 fixture execution now
+  passes at workers 1/4 ([platform scope](PLATFORM-VALIDATION-2026-11-10.md));
+  current full-platform performance qualification remains incomplete.
 
 Resource receipt for the sustained video cohort (including preloaded fixture
 and golden storage, rather than isolated codec working memory):

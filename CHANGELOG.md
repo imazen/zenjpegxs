@@ -8,6 +8,8 @@
 
 ### Added
 
+- Native Windows x86-64/macOS ARM64 fixture execution at workers 1/4, bounded native Windows runtime tooling, and explicit platform qualification scope.
+
 - Scaling row/tail controls through 8193 samples and page-ahead prefetch experiment receipts; retain original production loops and Rust 1.89 compatibility.
 
 - Explicit FFmpeg Lcod payload-skip frontend variant with unchanged pinned controls, 22 interoperability cases and eight open-pipe frame checks.
@@ -67,6 +69,8 @@
 - Decode and inverse-quantize directly into disjoint frame coefficient rows (89a2227d).
 
 ### Fixed
+
+- Compile the test-only C oracle with explicit signed wrapping so Apple Clang preserves the existing i32-extreme scaling assertion. Product arithmetic and assertions are unchanged.
 
 - Return allocation errors for encoder weight/header/slice storage and private C-test session setup; retain the original OOMify assertions (31d5d422).
 - Reconstruct short first slices using their actual precinct count in both decoder schedules; retain a real-stream C/Rust regression and explicit C oracle correction (f48023c5).

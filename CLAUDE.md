@@ -13,6 +13,13 @@ Do not weaken an existing gate to make the port pass. Enumerate missing coverage
 
 ## Known Bugs / incomplete translation
 
+Resolved 2026-11-10: Apple Clang optimized a signed-overflowing scalar C
+output-scaling edge differently from the existing wrapping Rust contract.
+The test oracle and shims now compile with `-fwrapv`, included in the cache key.
+The original i32-extreme assertion and product arithmetic are unchanged.
+See docs/PLATFORM-VALIDATION-2026-11-10.md for the failing-before/passing-after
+macOS result and native Windows runtime scope.
+
 Resolved 2026-11-09: sharing Cargo target storage through different workspace paths
 can reuse a CMake cache containing a stale absolute path. The C-oracle cache key
 now includes the lexical OUT_DIR so relocated aliases get a separate build.
@@ -135,5 +142,7 @@ The optimized source also passes all six native ARM identity suites, all three c
 864 row-boundary configurations, both 38-case WASI modes, and emulated matrix/knob/kernel gates.
 Native AVX-512 now passes the 45 adapted upstream cases and 16 product unit tests
 on r7900x; ARM passes the 45 adapted cases. This does not extend native AVX-512
-coverage to every frame matrix or performance configuration. Windows/macOS
-execution remains unmeasured. See PORTING.md and docs/UPSTREAM-TESTS.md.
+coverage to every frame matrix or performance configuration. Native Windows
+x86-64 and macOS ARM64 now pass the 38 external C fixture sets at workers 1/4;
+see docs/PLATFORM-VALIDATION-2026-11-10.md for workspace results and limits.
+See PORTING.md and docs/UPSTREAM-TESTS.md for the earlier gates.

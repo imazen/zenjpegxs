@@ -62,7 +62,7 @@ This ledger accounts for fixture/assertion parity, not Rust line coverage.
 | C transport, logging, application-only assertions | 53 individually approved mandatory C controls, separately reported; new or changed cases fail closed |
 | Disabled timing/printing tests and existing skips | All 43 disabled cases have passing native x86 Rust bindings: 38 repeated IDWT pixel assertions, four dequantization diagnostics and one VLC print matrix; original repetition counts preserved |
 | Upstream test-update detection and sync procedure | Locks cover 72 test files and 26 build/workflow files; all 686 reference blobs verified offline before/after execution; immutable candidate review documented |
-| Clean public API review and cross-platform execution | Test FFI remains unpublished; output-reuse API reviewed separately; runtime coverage on Windows/macOS remains missing |
+| Clean public API review and cross-platform execution | Test FFI remains unpublished; output-reuse API reviewed separately; native Windows x86-64/macOS ARM64 fixture execution passes at workers 1/4; [platform scope](PLATFORM-VALIDATION-2026-11-10.md) distinguishes this from full upstream/platform qualification |
 
 Every missing row must become a verified Rust assertion path or an individually
 justified infrastructure distinction with equivalent observable API behavior

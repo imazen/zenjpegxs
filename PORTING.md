@@ -39,7 +39,10 @@ strided row strips before frame completion. Encoder input still requires complet
 borrowed frame planes. Whole-frame colour-transform paths release their rows on
 the final packet. See the [video streaming assessment](docs/VIDEO-STREAMING.md)
 for the measured pipeline gap and remaining capture/framework qualification.
-The oracle is CMake Release/NDEBUG with JPEGXS_LTO=OFF. All 686 reference blobs match the pinned Git tree.
+The oracle is CMake Release/NDEBUG with JPEGXS_LTO=OFF and `-fwrapv` for
+the existing signed-wrapping edge contract. The latter was made explicit on
+2026-11-10 after Apple Clang exposed signed-overflow optimization differences;
+see [platform validation](docs/PLATFORM-VALIDATION-2026-11-10.md). All 686 reference blobs match the pinned Git tree.
 No threshold or established expectation may be loosened.
 
 Every source file is listed in [the reference inventory](docs/REFERENCE-SOURCES.md).

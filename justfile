@@ -518,3 +518,12 @@ polish-finish log:
 # Keep custom identifier patterns and all scan output outside the checkout.
 history-audit output gitleaks git_sizer patterns:
     TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" '{{heavy_runner}}' --mem 4G --jobs 2 -- python3 tools/audit-git-history.py '{{output}}' --gitleaks '{{gitleaks}}' --git-sizer '{{git_sizer}}' --patterns '{{patterns}}'
+
+# Native Unix runtime and C-oracle checks (macOS ARM64 or Linux).
+native-platform fixtures log:
+    test ! -e '{{log}}'
+    TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 6G --jobs 4 -- sh -ec 'cargo clippy --locked --manifest-path rust/Cargo.toml --workspace --all-targets -- -D warnings; cargo test --locked --manifest-path rust/Cargo.toml --workspace --all-targets; cargo test --locked --manifest-path rust/Cargo.toml --workspace --doc; cargo run --locked --manifest-path rust/Cargo.toml -p jpegxs --example encode_rgb; for suite in smoke matrix knobs lossless; do cargo run --locked --manifest-path rust/Cargo.toml -p jpegxs --example identity -- "$suite"; done; cargo run --locked --manifest-path tools/wasm-gate/Cargo.toml -- "$1" 1; cargo run --locked --manifest-path tools/wasm-gate/Cargo.toml -- "$1" 4; cargo check --locked --manifest-path rust/Cargo.toml -p jpegxs --lib --no-default-features' native-platform '{{fixtures}}' > '{{log}}' 2>&1
+
+msrv-check log:
+    test ! -e '{{log}}'
+    TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 6G --jobs 4 -- sh -ec 'cargo +1.89 check --locked --manifest-path rust/Cargo.toml -p jpegxs --lib; cargo +1.89 check --locked --manifest-path rust/Cargo.toml -p jpegxs --lib --no-default-features; cargo clippy --locked --manifest-path tools/wasm-gate/Cargo.toml -- -D warnings' > '{{log}}' 2>&1

@@ -1,0 +1,195 @@
+{
+  "date": "2026-11-10",
+  "description": "Native platform correctness qualification; no new performance measurements.",
+  "product_source_parent": "0bd73aabb8a3",
+  "simd_versions": {
+    "archmage": "0.9.31",
+    "magetypes": "0.9.31"
+  },
+  "source_files_sha256": {
+    "rust/crates/zenjpegxs/Cargo.toml": "9f50008e13011a3553c3e9a1898c2bd529304130fe3f337181b42d607c4ef19f",
+    "rust/crates/zenjpegxs-cref/build.rs": "af9c87451d63987932a45a3530b4e80924bb6b67b694294112db1c1be04c61ac",
+    "rust/Cargo.lock": "42689d478379859ed3f33790e2dc4513841a2438f3642864901b53b7a9bf748e",
+    "tools/wasm-gate/src/main.rs": "f5137e9767a41875c686449fc536b431424156c24a731061cedcf00375f6c33b",
+    "tools/wasm-gate/Cargo.lock": "6cd6d3a4ed39e6e11c74d8711b3d9c32b6fba2b30cf08c180882788a6cd60161",
+    "tools/test-windows-runtime.ps1": "f88b01ae7b5e7c0f5811c0b9d8234bd08750ff0e50c2b6327005f5145229765d"
+  },
+  "fixture_archive_sha256": "952557337f17b8e2178505549d645e3991e3ecba558b0c4ecf9752126732dfbf",
+  "raw_artifact_root": "/mnt/v/output/zenjpegxs/platform-validation-20261110",
+  "windows": {
+    "os": "Windows 11 Pro",
+    "target": "x86_64-pc-windows-msvc",
+    "rust": "1.90.0 stable",
+    "c_fixture_sets": {
+      "1_worker": {
+        "passed": 38,
+        "required": 38
+      },
+      "4_workers": {
+        "passed": 38,
+        "required": 38
+      }
+    },
+    "no_std_check": "pass",
+    "full_c_oracle_workspace": "not run; helper is Unix-oriented",
+    "job_commit_cap_bytes": 4294967296,
+    "cold_peak_job_commit_bytes": 826392576,
+    "memory_scope": "Job commit, not RSS. Outer Linux RSS measures only the WSL launcher.",
+    "final_peak_job_commit_bytes": 319315968
+  },
+  "macos": {
+    "os": "macOS 27.2",
+    "cpu": "Apple M6",
+    "target": "aarch64-apple-darwin",
+    "rust": "1.99.1",
+    "c_fixture_sets": {
+      "1_worker": {
+        "passed": 38,
+        "required": 38
+      },
+      "4_workers": {
+        "passed": 38,
+        "required": 38
+      }
+    },
+    "no_std_check": "pass",
+    "workspace_clippy_all_targets": "pass",
+    "workspace_all_target_tests": "pass",
+    "product_units": {
+      "passed": 44,
+      "required": 44
+    },
+    "private_adapter_product_units": {
+      "passed": 44,
+      "required": 44
+    },
+    "additional_integration_and_oracle_tests": {
+      "passed": 5,
+      "required": 5
+    },
+    "workspace_doctests": "pass",
+    "encode_rgb_example": "pass",
+    "native_identity": {
+      "smoke": {
+        "passed": 38,
+        "identity_required": 38,
+        "agreeing_rejections": 0,
+        "selected": 38
+      },
+      "matrix": {
+        "passed": 1488,
+        "identity_required": 1488,
+        "agreeing_rejections": 192,
+        "selected": 1680
+      },
+      "knobs": {
+        "passed": 1404,
+        "identity_required": 1404,
+        "agreeing_rejections": 36,
+        "selected": 1440
+      },
+      "lossless": {
+        "passed": 816,
+        "identity_required": 816,
+        "agreeing_rejections": 192,
+        "selected": 1008
+      }
+    }
+  },
+  "c_overflow_control": {
+    "before_product_units": "43/44; scaling i32-extreme assertion failed",
+    "before_rust": [
+      0,
+      0,
+      4095,
+      0
+    ],
+    "before_apple_clang_scalar_c": [
+      0,
+      0,
+      4095,
+      4095
+    ],
+    "after": "Original assertion passes with -fwrapv for oracle and shims; unchanged product code and assertion.",
+    "pristine_source_modified": false
+  },
+  "linux_final": "workspace all-target tests, doctests, strict Clippy, example, no_std aarch64/i686/wasm32 and avx512 checks, standalone consumers pass",
+  "remaining": [
+    "Windows ARM64 native execution",
+    "Native MSVC C-oracle workspace tests",
+    "Complete original upstream C++ ledger on Windows/macOS",
+    "Platform-specific performance/streaming deadline qualification"
+  ],
+  "logs": {
+    "mac-runtime.log": {
+      "sha256": "3dc74b285aef4d7b2a6ed6bd006aa0bb0f15c63cb60e3d54e8b50edbb0ff649a",
+      "resource_receipts": [
+        "run-heavy: done rc=0 4s | peak-RSS 0.21GiB | min-avail 9759MiB | peak-load 1.83"
+      ]
+    },
+    "mac-workspace.log": {
+      "sha256": "c35f545b58da312de4d8eaeca6d3ae7e1d26fa24f11e1a574d68d4d114062a89",
+      "resource_receipts": [
+        "run-heavy: done rc=0 74s | peak-RSS 0.23GiB | min-avail 9661MiB | peak-load 2.62"
+      ]
+    },
+    "mac-before.log": {
+      "sha256": "3e26eb8f7fee6acd4d15d29e94d22a230b726664decf31ee829d5c12ea8c95d5",
+      "resource_receipts": [
+        "run-heavy: done rc=101 21s | peak-RSS 0.63GiB | min-avail 8424MiB | peak-load 3.91"
+      ]
+    },
+    "mac-wrap-diagnostic.log": {
+      "sha256": "4ba536975bc515085d55d6eeca214592bf1091f8ad9fc20a47ad78fc40dfa640",
+      "resource_receipts": [
+        "run-heavy: done rc=0 14s | peak-RSS 0.23GiB | min-avail 9636MiB | peak-load 2.65"
+      ]
+    },
+    "windows-runtime.log": {
+      "sha256": "4042bc2eaaa5a2cbfbd24aea1f1aff6f99caf971e1b8b3b467528034a198d9f3",
+      "resource_receipts": [
+        "Windows job: commit-cap=4GiB; peak-job-commit-bytes=826392576",
+        "run-heavy: done rc=0 21s | peak-RSS 0.00GiB | min-avail 8523MiB | peak-load 1.33"
+      ]
+    },
+    "windows-runtime-final.log": {
+      "sha256": "9917d730bbe0aa6822c9537b100d9d10e44e58d230d824a90021f27b9ecfdab7",
+      "resource_receipts": [
+        "Windows job: commit-cap=4GiB; peak-job-commit-bytes=88776704",
+        "run-heavy: done rc=0 1s | peak-RSS 0.00GiB | min-avail 8539MiB | peak-load 1.28"
+      ]
+    },
+    "linux-final.log": {
+      "sha256": "fbf38b05f6957299e6c88bc356acab6d83a09ce4ec5d69ac9205eddce8afb347",
+      "resource_receipts": [
+        "run-heavy: done rc=0 30s | peak-RSS 0.48GiB | min-avail 25472MiB | peak-load 1.47"
+      ]
+    },
+    "windows-runtime-final2.log": {
+      "sha256": "be32aea325cac0525d403300bf21d55fa22558f75df79c76a3a5fc344e6fd1c3",
+      "resource_receipts": [
+        "Windows job: commit-cap=4GiB; peak-job-commit-bytes=319315968",
+        "run-heavy: done rc=0 2s | peak-RSS 0.00GiB | min-avail 8470MiB | peak-load 1.87"
+      ]
+    },
+    "mac-runtime-final.log": {
+      "sha256": "1e366fc76ea967fbaff51ab53b9cf3998ba44857b66bac8d9f86bf2ae9de6201",
+      "resource_receipts": [
+        "run-heavy: done rc=0 3s | peak-RSS 0.19GiB | min-avail 9739MiB | peak-load 1.73"
+      ]
+    },
+    "msrv-final.log": {
+      "sha256": "a74fa9e5d0a7426ee6cf6b5d999aad502999436342aea5e809ce27e43efd73b6",
+      "resource_receipts": [
+        "run-heavy: done rc=0 2s | peak-RSS 0.28GiB | min-avail 26069MiB | peak-load 0.60"
+      ]
+    }
+  },
+  "msrv": {
+    "rust": "1.89",
+    "std_library_check": "pass",
+    "no_std_library_check": "pass",
+    "runtime_gate_strict_clippy": "pass"
+  },
+  "source_manifest_sha256": "96c2c0e1cc60874e5b8ebeec8329f2d4fe388c342271485896989bf1490c5cc8"
+}
