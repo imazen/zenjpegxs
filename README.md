@@ -2,7 +2,7 @@
 
 JPEG XS encoding and decoding in safe Rust, built on
 [SVT-JPEG-XS](https://github.com/OpenVisualCloud/SVT-JPEG-XS) 0.10.0.
-The crate is unpublished and its public API is under review.
+The crate is unpublished; its initial frame and packet APIs have been reviewed.
 
 The codec accepts borrowed, strided pixel planes, reuses session storage, and
 supports frame and ordered-packet calls. Slice-local packet decoding reconstructs
@@ -57,7 +57,11 @@ fn main() -> Result<(), Error> {
 
 See the [complete example](rust/crates/zenjpegxs/examples/encode_rgb.rs),
 [output reuse](docs/ENCODER-OUTPUT-REUSE.md) and [packet API](docs/PACKET-API.md).
-The packet API is part of the draft API review.
+The packet API has completed its initial API review.
+
+A user-facing CLI is not implemented yet. The
+[upstream CLI assessment](docs/CLI-COMPATIBILITY.md) maps the encoder/decoder
+options to existing codec controls and identifies the remaining frontend work.
 
 ## Verification
 
