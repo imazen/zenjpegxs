@@ -57,7 +57,9 @@ fn main() -> Result<(), Error> {
 
 See the [complete example](rust/crates/zenjpegxs/examples/encode_rgb.rs),
 [output reuse](docs/ENCODER-OUTPUT-REUSE.md) and [packet API](docs/PACKET-API.md).
-The packet API has completed its initial API review.
+The packet API has completed its initial API review. The native constructor
+currently binds a fixed-shape session; the [API contract review](docs/PIXEL-AND-ENCODER-CONTRACTS.md)
+explains the missing geometry-free config/job layer and pixel-cohort migration.
 
 The [command-line tools](rust/crates/jpegxs-cli/README.md), `jpegxs-enc` and
 `jpegxs-dec`, accept SVT-style raw-frame/codestream arguments with helpful
@@ -88,6 +90,8 @@ integration-fixture gaps. Windows ARM64 execution remains unmeasured.
 
 ## Performance and streaming
 
+The [visual benchmark report](benchmarks/reports/i270_2026-11-09.html) presents
+the audited numbers, qualification counts and historical-build limits.
 The [i270 RGB8 comparison](benchmarks/i270_frame_calls_2026-11-09.md) checks all
 468 configurations. On four P-cores, geometric-mean rates for the largest
 prepared geometries are **604.1 MP/s encode / 790.1 MP/s decode**, versus

@@ -39,6 +39,9 @@
 
 ### Changed
 
+- Pair media-tool zenpixels/zencodec main pins, qualify container publication and native macOS CLI controls, and document the native encoder factory/job gap.
+- Add a standalone chart report for the audited i270 frame-call measurements.
+
 - Use the published archmage/magetypes 0.9.31 releases, retaining Rust 1.89 support.
 
 - Rename the unpublished public package to `jpegxs`, update Rust imports and local consumers, and add a strided encoder/output-reuse example.

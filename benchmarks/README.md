@@ -1,5 +1,10 @@
 # C / Rust frame-call comparison
 
+[Visual i270 report](reports/i270_2026-11-09.html): chart, full table, qualification
+counts and source receipt. This redraws the 2026-11-09 measurement; no new timings
+are implied. Regenerate with `just benchmark-report` after installing
+`tools/benchmark-report-requirements.txt`.
+
 The [i270 RGB8 frame-call report](i270_frame_calls_2026-11-09.md) checks all 468
 frozen configurations and reports only stages with 30/30 quiet rounds. Four-P-core
 rates on the largest prepared geometries are 604.1 MP/s encode and 790.1 MP/s
@@ -133,3 +138,7 @@ The public package is now named `jpegxs`. Historical reports preserve their
 original package names, source revisions and commands. Current commands use
 `cargo ... -p jpegxs`; repository paths and private C test adapters retain their
 existing names.
+
+The [2026-11-10 contract refresh](contracts_2026-11-10.json) records paired
+zenpixels/zencodec pins, container controls and a native macOS ARM64 CLI rerun.
+These are correctness checks, not throughput measurements.
