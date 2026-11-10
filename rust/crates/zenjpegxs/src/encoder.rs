@@ -22,6 +22,10 @@ pub use packet::PacketEncoder;
 mod reuse_tests;
 
 #[cfg(test)]
+#[path = "encoder/wide_tests.rs"]
+mod wide_tests;
+
+#[cfg(test)]
 #[path = "encoder/stream_tests.rs"]
 mod stream_tests;
 /// Low-level fixed-shape session parameters corresponding to the SVT interface.
@@ -233,7 +237,14 @@ fn worst_case(pi: &Pi, raw: bool) -> u64 {
 }
 impl EncoderSession {
     /// Validate parameters and construct the codestream's fixed header.
-    pub fn new(mut config: EncoderSessionConfig) -> Result<Self> {
+    pub fn new(config: EncoderSessionConfig) -> Result<Self> {
+        Self::new_resolved(config, None, None)
+    }
+    pub(crate) fn new_resolved(
+        mut config: EncoderSessionConfig,
+        frame_bytes: Option<u32>,
+        declarations: Option<(u16, u16)>,
+    ) -> Result<Self> {
         let c = &mut config;
         if c.width < 4
             || c.width > 65535
@@ -268,12 +279,16 @@ impl EncoderSession {
         }
         let mut bytes = 0u64;
         if !c.lossless {
-            if c.bpp_denominator == 0 || c.bpp_numerator == 0 {
+            if frame_bytes.is_none() && (c.bpp_denominator == 0 || c.bpp_numerator == 0) {
                 return Err(Error::BadParameter);
             }
-            bytes = (c.width as u64 * c.height as u64 * c.bpp_numerator as u64
-                / c.bpp_denominator as u64)
-                .div_ceil(8);
+            bytes = if let Some(n) = frame_bytes {
+                u64::from(n)
+            } else {
+                (c.width as u64 * c.height as u64 * c.bpp_numerator as u64
+                    / c.bpp_denominator as u64)
+                    .div_ceil(8)
+            };
             if bytes == 0 || bytes > u32::MAX as u64 {
                 return Err(Error::BadParameter);
             }
@@ -321,6 +336,11 @@ impl EncoderSession {
             0,
             c.slice_height,
         )?;
+        // V0 packets can contain a full component line. Force the longer
+        // length fields before rate allocation computes packet overhead.
+        if pi.decom_v == 0 && pi.width * pi.comps_num >= 16376 {
+            pi.use_short_header = false;
+        }
         if c.lossless {
             bytes = worst_case(&pi, !c.raw_mode_disabled);
             if bytes > u32::MAX as u64 {
@@ -330,12 +350,16 @@ impl EncoderSession {
         crate::weights::calculate(&mut pi, c.format)?;
         let pe = PiEnc::new(&pi);
         let h = HeaderConst {
-            ppih: if c.profile_override != 0 {
+            ppih: if let Some((profile, _)) = declarations {
+                profile as u32
+            } else if c.profile_override != 0 {
                 c.profile_override as u32
             } else {
                 crate::profile::profile(c.format, c.bit_depth, c.lossless) as u32
             },
-            plev: if c.level_override != 0xffff {
+            plev: if let Some((_, level)) = declarations {
+                level as u32
+            } else if c.level_override != 0xffff {
                 c.level_override as u32
             } else {
                 crate::profile::level(

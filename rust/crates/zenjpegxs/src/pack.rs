@@ -245,6 +245,9 @@ pub(crate) fn precinct(
     let start = w.used_bytes();
     let header = (40 + 2 * pi.bands_num_exists).div_ceil(8);
     let bytes = p.total.checked_sub(header).ok_or(Error::EncodeFrame)?;
+    if bytes >= (1 << 24) {
+        return Err(Error::EncodeFrame);
+    }
     let length_at = w.used_bits();
     w.u24(bytes);
     w.u8(p.quant);
@@ -272,6 +275,17 @@ pub(crate) fn precinct(
         }
         if entries.as_slice().is_empty() {
             continue;
+        }
+        let (data_bits, gcli_bits, sign_bits) = if pi.use_short_header {
+            (15, 13, 11)
+        } else {
+            (20, 20, 15)
+        };
+        if p.data_size[i] >= (1 << data_bits)
+            || p.gcli_size[i] >= (1 << gcli_bits)
+            || p.sign_size[i] >= (1 << sign_bits)
+        {
+            return Err(Error::EncodeFrame);
         }
         let sign_at = crate::header::write_packet_header(
             w,
