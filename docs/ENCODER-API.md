@@ -15,7 +15,7 @@ let plane = vec![128u8; 64 * 64];
 let image = ImageRef::from_u8(64, 64, ColourFormat::Rgb, [
     (&plane, 64), (&plane, 64), (&plane, 64), (&[], 0),
 ])?;
-let encoded = EncoderConfig::new().with_bpp(4, 1).encode(image)?;
+let encoded = EncoderConfig::new().with_target_bits_per_pixel(4.0).encode(image)?;
 ```
 
 Settings are owned, `Clone + Send + Sync`, and independent of any input lifetime.
@@ -23,6 +23,12 @@ Clone them for separate operations. Defaults select 4 bits per luma pixel,
 H5/V2, 16-row slices, the LowLatency schedule and available worker parallelism.
 Use `with_threads(1)` for an explicit single-worker budget. BPP is a rational
 native rate target, not a calibrated perceptual quality score.
+
+`with_target_bits_per_pixel(4.0)` is also available as `with_bpp(4.0)`.
+Both accept fractional values such as `2.5`, rounding to the nearest millionth
+of a bit before reducing to the native u32 ratio. For an exact rational target,
+use `with_target_bits_per_pixel_ratio(5, 2)`. Nonpositive, nonfinite and
+unrepresentable values fail during lossy encoding; lossless ignores the target.
 
 Builders cover coding settings; the public fields also allow advanced callers
 to edit individual knobs. `EncoderConfig` is non-exhaustive; start with `new()`

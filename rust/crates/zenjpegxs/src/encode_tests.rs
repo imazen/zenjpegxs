@@ -28,7 +28,7 @@ fn settings_jobs_and_retained_output_match_c_for_native_formats() {
                 for threads in [1, 4] {
                     for lossless in [false, true] {
                         let options = EncoderConfig::new()
-                            .with_bpp(8, 1)
+                            .with_target_bits_per_pixel_ratio(8, 1)
                             .with_threads(threads)
                             .with_cpu_profile(profile)
                             .with_lossless(lossless)
@@ -99,7 +99,9 @@ fn settings_jobs_and_retained_output_match_c_for_native_formats() {
 
 #[test]
 fn executor_rebinds_geometry_sampling_precision_and_alignment() {
-    let options = EncoderConfig::new().with_bpp(8, 1).with_threads(1);
+    let options = EncoderConfig::new()
+        .with_target_bits_per_pixel_ratio(8, 1)
+        .with_threads(1);
     let mut encoder = options.clone().job().encoder();
     for (width, height, depth, format, msb) in [
         (128, 98, 8, ColourFormat::Rgb, false),
@@ -228,4 +230,97 @@ fn configs_and_jobs_are_owned_send_sync_and_defaults_encode() {
     // Compare defaults independently against the C oracle with nonconstant input.
     let view = crate::encode_tests::image(&expected, &cfg);
     assert_eq!(config.encode(view).unwrap().data, expected.oracle(&cfg));
+}
+
+#[test]
+fn numeric_rate_builders_match_exact_c_bytes() {
+    let plane = alloc::vec![113u8; 128 * 96];
+    let image = ImageRef::from_u8(
+        128,
+        96,
+        ColourFormat::Rgb,
+        [(&plane, 128), (&plane, 128), (&plane, 128), (&[], 0)],
+    )
+    .unwrap();
+    for (value, numerator, denominator) in [(4.0, 4, 1), (2.5, 5, 2), (3.75, 15, 4), (2.4, 12, 5)] {
+        let exact = EncoderConfig::new()
+            .with_threads(1)
+            .with_target_bits_per_pixel_ratio(numerator, denominator);
+        let cfg = exact.bind(image);
+        let input = TestInput::new(
+            EncoderSession::new(cfg.clone()).unwrap().layout(),
+            113,
+            false,
+        );
+        let view = crate::encode_tests::image(&input, &cfg);
+        let expected = input.oracle(&cfg);
+        for config in [
+            exact,
+            EncoderConfig::new()
+                .with_threads(1)
+                .with_target_bits_per_pixel(value),
+            EncoderConfig::new().with_threads(1).with_bpp(value),
+        ] {
+            assert_eq!(config.encode(view).unwrap().data, expected);
+        }
+    }
+}
+
+#[test]
+fn invalid_numeric_rates_are_rejected_and_rounding_is_explicit() {
+    let plane = [128u8; 64 * 64];
+    let image = ImageRef::from_u8(
+        64,
+        64,
+        ColourFormat::Rgb,
+        [(&plane, 64), (&plane, 64), (&plane, 64), (&[], 0)],
+    )
+    .unwrap();
+    for value in [
+        0.0,
+        -0.0,
+        -1.0,
+        f64::NAN,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::MAX,
+        f64::MIN_POSITIVE,
+        0.0000004,
+        u32::MAX as f64 + 1.0,
+        5000.000001,
+    ] {
+        for config in [
+            EncoderConfig::new().with_target_bits_per_pixel(value),
+            EncoderConfig::new().with_bpp(value),
+        ] {
+            assert!(
+                matches!(
+                    config.with_threads(1).encode(image),
+                    Err(Error::BadParameter)
+                ),
+                "{value}"
+            );
+        }
+    }
+    for (value, numerator, denominator) in [
+        (2.5000004, 5, 2),
+        (2.5000006, 2_500_001, 1_000_000),
+        (0.000001, 1, 1_000_000),
+        (u32::MAX as f64, u32::MAX, 1),
+    ] {
+        let config = EncoderConfig::new().with_bpp(value);
+        assert_eq!(
+            (config.bpp_numerator, config.bpp_denominator),
+            (numerator, denominator)
+        );
+    }
+    for (numerator, denominator) in [(0, 1), (1, 0)] {
+        assert!(matches!(
+            EncoderConfig::new()
+                .with_threads(1)
+                .with_target_bits_per_pixel_ratio(numerator, denominator)
+                .encode(image),
+            Err(Error::BadParameter)
+        ));
+    }
 }

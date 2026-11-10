@@ -30,7 +30,7 @@ use jpegxs::{ColourFormat, EncoderConfig, Error, ImageRef};
 
 fn main() -> Result<(), Error> {
     let config = EncoderConfig::new()
-        .with_bpp(4, 1)
+        .with_target_bits_per_pixel(4.0)
         .with_color_transform(true)
         .with_threads(1);
     let stride = 72;

@@ -99,9 +99,41 @@ impl EncoderConfig {
         Self::default()
     }
 
-    /// Set the rational target bits per luma pixel (for example, 5/2).
+    /// Set the target compressed bits per luma pixel, for example `4.0` or `2.5`.
+    ///
+    /// Rounded to the nearest millionth of a bit, then reduced to a u32 ratio.
+    /// Nonpositive, nonfinite or unrepresentable targets are rejected during
+    /// lossy encoding, as are targets that round to zero. Lossless ignores BPP.
+    /// Use [`Self::with_target_bits_per_pixel_ratio`] for an exact rational rate.
+    pub fn with_target_bits_per_pixel(self, bits_per_pixel: f64) -> Self {
+        if !bits_per_pixel.is_finite() || bits_per_pixel <= 0.0 || bits_per_pixel > u32::MAX as f64
+        {
+            return self.with_target_bits_per_pixel_ratio(0, 1);
+        }
+        const SCALE: u64 = 1_000_000;
+        let numerator = (bits_per_pixel * SCALE as f64 + 0.5) as u64;
+        let (mut a, mut b) = (numerator, SCALE);
+        while b != 0 {
+            (a, b) = (b, a % b);
+        }
+        let numerator = numerator / a;
+        let denominator = SCALE / a;
+        self.with_target_bits_per_pixel_ratio(
+            u32::try_from(numerator).unwrap_or(0),
+            denominator as u32,
+        )
+    }
+
+    /// Short alias for [`Self::with_target_bits_per_pixel`], with identical
+    /// rounding and validation. For example, `with_bpp(4.0)` targets 4 bits/pixel.
+    pub fn with_bpp(self, bits_per_pixel: f64) -> Self {
+        self.with_target_bits_per_pixel(bits_per_pixel)
+    }
+
+    /// Set an exact rational target in compressed bits per luma pixel.
+    /// For example, `(5, 2)` means 2.5 bits/pixel, without floating-point rounding.
     /// Both terms must be nonzero for lossy encoding; checked at execution.
-    pub fn with_bpp(mut self, numerator: u32, denominator: u32) -> Self {
+    pub fn with_target_bits_per_pixel_ratio(mut self, numerator: u32, denominator: u32) -> Self {
         self.bpp_numerator = numerator;
         self.bpp_denominator = denominator;
         self

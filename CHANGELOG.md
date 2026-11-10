@@ -8,6 +8,8 @@
 
 ### Added
 
+- Explicit `with_target_bits_per_pixel(f64)` rate builder, `with_bpp(f64)` alias, and `with_target_bits_per_pixel_ratio(u32, u32)` for exact rates.
+
 - Safe Rust `jpegxs-enc`/`jpegxs-dec` raw-file applications with SVT-style options, incremental packet output/strip decoding, CPU/worker controls, helpful diagnostics and C CLI process comparisons. Alternate-codec transcoding remains deferred.
 
 - Native Windows x86-64/macOS ARM64 fixture execution at workers 1/4, bounded native Windows runtime tooling, and explicit platform qualification scope.
