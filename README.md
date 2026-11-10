@@ -124,4 +124,4 @@ Public release requires a separate decision.
 ## Notice
 
 You are solely responsible for determining if your use of jpeg-xs requires any additional licenses.
-Intel is not responsible for obtaining any such licenses, nor liable for any licensing fees due, in connection with your use of jpeg-xs.
+Imazen and Intel are not responsible for obtaining any such licenses, nor liable for any licensing fees due, in connection with your use of jpeg-xs.
