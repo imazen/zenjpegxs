@@ -86,13 +86,16 @@ Decoder `--find-bitstream-header` searches for SOC+CAP. `--force-decode 1` permi
 a first-frame fallback from strict framing to the checked frame decoder; errors
 remain errors. It can recover a frame with an incorrect declared length when
 the codec accepts its actual payload. This is not a promise to reproduce C's
-behavior on every malformed stream, and does not disable validation.
+behavior on every malformed stream, and does not disable validation. Forced
+recovery buffers the remaining input; it is not an incremental packet path.
 
 The [compatibility assessment](../../../docs/CLI-COMPATIBILITY.md) records the
 32 encoder / 13 decoder option inventory and qualifications. Thirteen original
 profile/level/colour parser cases have Rust assertions; their mandatory C-control
 ledger entries are retained separately. Native command tests cover replay,
 Unicode paths, alias protection, packets, header search, forced decode, pacing
-and error messages. The external CLI gate compares real process output with
+and error messages, including an input that becomes empty during replay.
+The external CLI gate compares real process output with
 frozen C streams and independently decoded C pixels. Native platform receipts
-are recorded separately; exact missing SDK sample-pack scripts remain unqualified.
+are [recorded separately](../../../docs/CLI-VALIDATION-2026-11-10.md); exact
+missing SDK sample-pack scripts remain unqualified.

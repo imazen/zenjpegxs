@@ -9,7 +9,7 @@ check:
     cd rust && TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" '{{heavy_runner}}' --mem 12G --jobs 4 -- cargo check --workspace 2>&1 | tee "$HOME/tmp/zenjpegxs-check.log"
 
 fmt:
-    cd rust && cargo fmt -p jpegxs -p zenjpegxs-cref -p zenjpegxs-test-ffi
+    cd rust && cargo fmt -p jpegxs -p zenjpegxs-cref -p zenjpegxs-test-ffi -p jpegxs-cli
     cd tools/wasm-gate && cargo fmt
 
 clippy:
@@ -510,7 +510,7 @@ performance-current-c output log:
 
 # Final renamed-package checks; platform execution remains separately reported.
 polish-check log:
-    TMPDIR="$HOME/tmp" CARGO_INCREMENTAL=0 flock "$HOME/tmp/zenjpegxs-heavy.lock" '{{heavy_runner}}' --mem 8G --jobs 4 -- taskset -c 0-3 bash -ec 'cargo fmt --manifest-path rust/Cargo.toml -p jpegxs -p zenjpegxs-cref -p zenjpegxs-test-ffi --check; cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets -- -D warnings; cargo test --manifest-path rust/Cargo.toml --workspace --all-targets; cargo test --manifest-path rust/Cargo.toml --workspace --doc; cargo run --manifest-path rust/Cargo.toml -p jpegxs --example encode_rgb; for target in aarch64-unknown-linux-gnu i686-unknown-linux-gnu wasm32-unknown-unknown; do cargo check --manifest-path rust/Cargo.toml -p jpegxs --lib --no-default-features --target "$target"; done; cargo check --manifest-path rust/Cargo.toml -p jpegxs --lib --no-default-features --features avx512; cargo check --manifest-path tools/media-gate/Cargo.toml --locked; cargo check --manifest-path tools/interop-gate/Cargo.toml --locked; cargo check --manifest-path tools/wasm-gate/Cargo.toml --locked' > '{{log}}' 2>&1
+    TMPDIR="$HOME/tmp" CARGO_INCREMENTAL=0 flock "$HOME/tmp/zenjpegxs-heavy.lock" '{{heavy_runner}}' --mem 8G --jobs 4 -- taskset -c 0-3 bash -ec 'cargo fmt --manifest-path rust/Cargo.toml -p jpegxs -p zenjpegxs-cref -p zenjpegxs-test-ffi -p jpegxs-cli --check; cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets -- -D warnings; cargo test --manifest-path rust/Cargo.toml --workspace --all-targets; cargo test --manifest-path rust/Cargo.toml --workspace --doc; cargo run --manifest-path rust/Cargo.toml -p jpegxs --example encode_rgb; for target in aarch64-unknown-linux-gnu i686-unknown-linux-gnu wasm32-unknown-unknown; do cargo check --manifest-path rust/Cargo.toml -p jpegxs --lib --no-default-features --target "$target"; done; cargo check --manifest-path rust/Cargo.toml -p jpegxs --lib --no-default-features --features avx512; cargo check --manifest-path tools/media-gate/Cargo.toml --locked; cargo check --manifest-path tools/interop-gate/Cargo.toml --locked; cargo check --manifest-path tools/wasm-gate/Cargo.toml --locked' > '{{log}}' 2>&1
 
 polish-finish log:
     TMPDIR="$HOME/tmp" CARGO_INCREMENTAL=0 flock "$HOME/tmp/zenjpegxs-heavy.lock" '{{heavy_runner}}' --mem 8G --jobs 4 -- taskset -c 0-3 bash -ec 'cargo clippy --manifest-path rust/Cargo.toml -p jpegxs --example encode_rgb -- -D warnings; cargo run --manifest-path rust/Cargo.toml -p jpegxs --example encode_rgb; for target in aarch64-unknown-linux-gnu i686-unknown-linux-gnu wasm32-unknown-unknown; do cargo check --manifest-path rust/Cargo.toml -p jpegxs --lib --no-default-features --target "$target"; done; cargo check --manifest-path rust/Cargo.toml -p jpegxs --lib --no-default-features --features avx512; cargo check --manifest-path tools/media-gate/Cargo.toml --locked; cargo check --manifest-path tools/interop-gate/Cargo.toml --locked; cargo check --manifest-path tools/wasm-gate/Cargo.toml --locked' > '{{log}}' 2>&1

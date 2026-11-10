@@ -124,3 +124,7 @@ commands have separate controls. Exact current-main behavior for every command,
 C logging/exit-value reproduction, malformed-stream recovery equivalence and
 missing SDK sample-pack shell goldens remain unqualified. The usage document
 identifies intentional numeric-parsing, diagnostics and force-decode differences.
+
+The [native CLI validation](CLI-VALIDATION-2026-11-10.md) records Linux optimized
+C process comparisons, native macOS ARM64/Windows x86-64 replay, all CPU-ceiling
+spellings, the changing-file regression and exact qualification limits.
