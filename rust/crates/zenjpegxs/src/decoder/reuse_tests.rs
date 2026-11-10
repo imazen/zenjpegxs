@@ -1,5 +1,5 @@
 use super::*;
-use crate::{Encoder, EncoderConfig};
+use crate::{EncoderSession, EncoderSessionConfig};
 use alloc::vec;
 
 #[test]
@@ -8,7 +8,7 @@ fn construction_rejects_upstream_coefficient_and_output_size_overflows() {
         (ColourFormat::Yuv444, 8, 65535u16, 65535u16),
         (ColourFormat::Yuv420, 10, 65535u16, 36000u16),
     ] {
-        let mut encoder = Encoder::new(EncoderConfig {
+        let mut encoder = EncoderSession::new(EncoderSessionConfig {
             width: 64,
             height: 64,
             format,
@@ -57,7 +57,7 @@ fn short_first_slice_uses_actual_precinct_count() {
         for height in [precinct_height, precinct_height + 1, 2 * precinct_height] {
             for depth in [8, 10] {
                 for rct in [false, true] {
-                    let mut encoder = Encoder::new(EncoderConfig {
+                    let mut encoder = EncoderSession::new(EncoderSessionConfig {
                         width: 32,
                         height,
                         bit_depth: depth,
@@ -115,7 +115,7 @@ fn short_first_slice_uses_actual_precinct_count() {
     }
 }
 
-fn encode(encoder: &mut Encoder, seed: u32) -> Vec<u8> {
+fn encode(encoder: &mut EncoderSession, seed: u32) -> Vec<u8> {
     let input = crate::test_input::TestInput::new(encoder.layout(), seed, false);
     encoder.encode(input.planes()).unwrap().data
 }
@@ -210,7 +210,7 @@ fn changed_repeated_and_failed_frames_match_c_with_reused_decoder() {
         };
         for depth in [8, 12] {
             for threads in [0, 1, 4] {
-                let mut encoder = Encoder::new(EncoderConfig {
+                let mut encoder = EncoderSession::new(EncoderSessionConfig {
                     width,
                     height,
                     bit_depth: depth,
@@ -272,7 +272,7 @@ fn parallel_slice_rows_match_c_at_delayed_boundaries() {
             for slice_precincts in [1, 2, 4] {
                 for depth in [8, 12] {
                     for rct in [false, true] {
-                        let mut encoder = Encoder::new(EncoderConfig {
+                        let mut encoder = EncoderSession::new(EncoderSessionConfig {
                             width: 128,
                             height,
                             bit_depth: depth,

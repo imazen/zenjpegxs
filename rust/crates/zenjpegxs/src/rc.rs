@@ -1,7 +1,7 @@
 //! Release RateControl.c and PrecinctEnc.c. Cache traversal is part of the bitstream contract.
 use crate::{
     binary_search::{BinarySearch, SearchResult, Step},
-    encoder::EncoderConfig,
+    encoder::EncoderSessionConfig,
     error::{Error, Result},
     pi::*,
     pi_enc::PiEnc,
@@ -26,7 +26,7 @@ struct LineCosts {
     signs: [u16; 16],
 }
 impl LineCosts {
-    fn prepare(&mut self, coeff: &[u16], gcli: &[u8], sig: &[u8], cfg: &EncoderConfig) {
+    fn prepare(&mut self, coeff: &[u16], gcli: &[u8], sig: &[u8], cfg: &EncoderSessionConfig) {
         let mut histogram = gcli_histogram(gcli);
         self.planes[15] = 0;
         self.nonzero[15] = 0;
@@ -197,7 +197,7 @@ impl Precinct {
     pub(crate) fn component_mut(&mut self, c: usize) -> &mut [u16] {
         &mut self.coeff[self.components[c].clone()]
     }
-    pub(crate) fn prepare_costs(&mut self, pi: &Pi, cfg: &EncoderConfig) {
+    pub(crate) fn prepare_costs(&mut self, pi: &Pi, cfg: &EncoderSessionConfig) {
         for c in 0..pi.comps_num as usize {
             for b in 0..pi.components[c].bands_num as usize {
                 for line in
@@ -341,7 +341,7 @@ fn band_methods(
     p: &mut Precinct,
     top: Option<&Precinct>,
     pi: &Pi,
-    cfg: &EncoderConfig,
+    cfg: &EncoderSessionConfig,
     vpred: bool,
     signs: SignHandling,
 ) -> Result<()> {
@@ -465,7 +465,7 @@ pub(crate) fn budget(
     p: &mut Precinct,
     top: Option<&Precinct>,
     pi: &Pi,
-    cfg: &EncoderConfig,
+    cfg: &EncoderSessionConfig,
     vpred: bool,
     signs: SignHandling,
 ) -> Result<u32> {
@@ -508,7 +508,7 @@ fn search_quant(
     top: Option<&Precinct>,
     pi: &Pi,
     pe: &PiEnc,
-    cfg: &EncoderConfig,
+    cfg: &EncoderSessionConfig,
     available: u32,
     vpred: bool,
     signs: SignHandling,
@@ -570,7 +570,7 @@ fn search_refine(
     top: Option<&Precinct>,
     pi: &Pi,
     pe: &PiEnc,
-    cfg: &EncoderConfig,
+    cfg: &EncoderSessionConfig,
     q: u8,
     available: u32,
     vpred: bool,
@@ -623,7 +623,7 @@ pub(crate) fn precinct(
     mut top: Option<&mut Precinct>,
     pi: &Pi,
     pe: &PiEnc,
-    cfg: &EncoderConfig,
+    cfg: &EncoderSessionConfig,
     available: u32,
 ) -> Result<()> {
     let vpred = cfg.vertical_prediction != VerticalPrediction::Disabled;
@@ -677,7 +677,7 @@ pub(crate) fn slice(
     precincts: &mut [Precinct],
     pi: &Pi,
     pe: &PiEnc,
-    cfg: &EncoderConfig,
+    cfg: &EncoderSessionConfig,
     available: u32,
 ) -> Result<()> {
     let signs = if cfg.signs == SignHandling::Full {

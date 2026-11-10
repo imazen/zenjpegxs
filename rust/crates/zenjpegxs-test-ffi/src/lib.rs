@@ -14,11 +14,15 @@ pub(crate) use decoder::{
     DecodedInfo, Decoder, DecoderConfig, PacketDecoder, PacketFramer, PacketKind,
 };
 #[allow(unused_imports)]
-pub(crate) use encoder::{EncodedFrame, Encoder, EncoderConfig};
+pub(crate) use encode::{EncodeJob, Encoder, EncoderConfig};
+#[allow(unused_imports)]
+pub(crate) use encoder::{EncodedFrame, EncoderSession, EncoderSessionConfig, PacketEncoder};
 #[allow(unused_imports)]
 pub(crate) use error::Error;
 #[allow(unused_imports)]
 pub(crate) use header::{FrameInfo, probe_frame};
+#[allow(unused_imports)]
+pub(crate) use image::ImageRef;
 #[allow(unused_imports)]
 pub(crate) use types::{
     ColourFormat, CpuProfile, ImageLayout, PlaneLayout, PlanesMut, PlanesRef, ProxyMode, QuantType,

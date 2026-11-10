@@ -3,15 +3,15 @@ use jpegxs::*;
 #[derive(Clone, Debug)]
 struct Cell {
     name: String,
-    cfg: EncoderConfig,
+    cfg: EncoderSessionConfig,
     content: u32,
     pad: usize,
 }
 #[path = "../src/oracle_config.rs"]
 mod oracle_config;
 use oracle_config::c_config;
-fn base() -> EncoderConfig {
-    EncoderConfig {
+fn base() -> EncoderSessionConfig {
+    EncoderSessionConfig {
         width: 128,
         height: 32,
         bit_depth: 8,
@@ -21,7 +21,7 @@ fn base() -> EncoderConfig {
 }
 fn cells(suite: &str) -> Vec<Cell> {
     let mut out = Vec::new();
-    let mut add = |name: String, cfg: EncoderConfig, content: u32| {
+    let mut add = |name: String, cfg: EncoderSessionConfig, content: u32| {
         out.push(Cell {
             name,
             cfg,
@@ -443,7 +443,7 @@ fn run(cell: &Cell) -> Result<bool, String> {
     let c = &cell.cfg;
     let (words, bytes, raw, strides) = input(cell);
     let expected = zenjpegxs_cref::encode(&c_config(c, false, 1), &raw, strides.map(|v| v as u32));
-    let mut enc = match Encoder::new(c.clone()) {
+    let mut enc = match EncoderSession::new(c.clone()) {
         Ok(e) => e,
         Err(e) => {
             return if expected.as_ref().err().copied().map(|v| v as u32) == Some(error_code(e)) {
@@ -517,7 +517,7 @@ fn run(cell: &Cell) -> Result<bool, String> {
     for threads in [1, 4] {
         let mut config = c.clone();
         config.threads = threads;
-        let stream = Encoder::new(config)
+        let stream = EncoderSession::new(config)
             .map_err(|e| format!("Rust threads init {e}"))?
             .encode(src)
             .map_err(|e| format!("Rust threads encode {e}"))?;

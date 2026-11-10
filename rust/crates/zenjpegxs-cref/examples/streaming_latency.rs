@@ -50,7 +50,7 @@ fn main() {
     let pointers = input.each_ref().map(|p| p.as_ptr());
     let lengths = input.each_ref().map(|p| u32::try_from(p.len()).unwrap());
     let strides = [width, width, width, 0];
-    let rust_config = EncoderConfig {
+    let rust_config = EncoderSessionConfig {
         width,
         height,
         format: ColourFormat::Rgb,
@@ -68,7 +68,7 @@ fn main() {
     assert_eq!(error, 0);
     assert!(!c.0.is_null());
     let mut cbytes = vec![0; capacity as usize];
-    let mut encoder = Encoder::new(rust_config.clone()).unwrap();
+    let mut encoder = EncoderSession::new(rust_config.clone()).unwrap();
     let mut reference: Option<(Vec<u8>, Vec<std::ops::Range<usize>>)> = None;
     for round in 0..if stage == "all" { rounds + 2 } else { 2 } {
         for arm in if round % 2 == 0 {

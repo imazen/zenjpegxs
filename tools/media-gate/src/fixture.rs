@@ -1,7 +1,7 @@
 //! Deterministic changing-frame inputs and native decoded controls for frameworks.
 use crate::Result;
 use jpegxs::{
-    ColourFormat, Decoder, DecoderConfig, EncodedFrame, Encoder, EncoderConfig, PlanesMut,
+    ColourFormat, Decoder, DecoderConfig, EncodedFrame, EncoderSession, EncoderSessionConfig, PlanesMut,
     PlanesRef,
 };
 use std::io::Write;
@@ -29,7 +29,7 @@ pub fn generate(args: &[String]) -> Result<()> {
     if frames == 0 || u64::from(width) * u64::from(height) * 8 > super::FRAME_LIMIT as u64 {
         return Err("fixture needs nonzero frames and at most 256 MiB of plane storage".into());
     }
-    let mut encoder = Encoder::new(EncoderConfig {
+    let mut encoder = EncoderSession::new(EncoderSessionConfig {
         width,
         height,
         format,

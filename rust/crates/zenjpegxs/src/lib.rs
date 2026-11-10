@@ -9,6 +9,10 @@
 
 extern crate alloc;
 
+// The test harness uses std even when exercising the no_std product path.
+#[cfg(all(test, not(feature = "std")))]
+extern crate std;
+
 mod aligned;
 mod binary_search;
 mod dwt;
@@ -33,13 +37,17 @@ mod weights;
 mod writer;
 
 mod decoder;
+mod encode;
 mod encoder;
 mod header;
+mod image;
 
 pub use decoder::{DecodedInfo, Decoder, DecoderConfig, PacketDecoder, PacketFramer, PacketKind};
-pub use encoder::{EncodedFrame, Encoder, EncoderConfig, PacketEncoder};
+pub use encode::{EncodeJob, Encoder, EncoderConfig};
+pub use encoder::{EncodedFrame, EncoderSession, EncoderSessionConfig, PacketEncoder};
 pub use error::Error;
 pub use header::{FrameInfo, probe_frame};
+pub use image::ImageRef;
 pub use types::{
     ColourFormat, CpuProfile, ImageLayout, PlaneLayout, PlanesMut, PlanesRef, ProxyMode, QuantType,
     RateControl, SignHandling, VerticalPrediction,
@@ -49,3 +57,6 @@ pub use types::{
 mod oracle_config;
 #[cfg(test)]
 mod test_input;
+
+#[cfg(test)]
+mod encode_tests;

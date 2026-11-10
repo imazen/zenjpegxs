@@ -1,6 +1,6 @@
 //! Test-only C bridge parameters, shared with the whole-frame identity example.
 use crate::{
-    ColourFormat, CpuProfile, EncoderConfig, QuantType, RateControl, SignHandling,
+    ColourFormat, CpuProfile, EncoderSessionConfig, QuantType, RateControl, SignHandling,
     VerticalPrediction,
 };
 fn format_id(f: ColourFormat) -> u32 {
@@ -18,7 +18,7 @@ fn format_id(f: ColourFormat) -> u32 {
         _ => unreachable!(),
     }
 }
-pub(crate) fn c_config(c: &EncoderConfig, all: bool, threads: u32) -> [u32; 25] {
+pub(crate) fn c_config(c: &EncoderSessionConfig, all: bool, threads: u32) -> [u32; 25] {
     [
         c.width,
         c.height,

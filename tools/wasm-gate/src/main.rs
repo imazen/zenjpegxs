@@ -8,8 +8,8 @@ fn numbers(path: &Path) -> Vec<u32> {
         .map(|x| x.parse().unwrap())
         .collect()
 }
-fn config(v: &[u32], threads: usize) -> EncoderConfig {
-    EncoderConfig {
+fn config(v: &[u32], threads: usize) -> EncoderSessionConfig {
+    EncoderSessionConfig {
         width: v[0],
         height: v[1],
         bit_depth: v[2] as u8,
@@ -82,7 +82,7 @@ fn run(dir: &Path, threads: usize) -> Result<(), String> {
             .collect()
     });
     let expected = fs::read(dir.join("stream.jxs")).unwrap();
-    let mut encoder = Encoder::new(cfg.clone()).map_err(|e| e.to_string())?;
+    let mut encoder = EncoderSession::new(cfg.clone()).map_err(|e| e.to_string())?;
     let input = if cfg.bit_depth <= 8 {
         PlanesRef::U8(core::array::from_fn(|c| (&raw[c][..], strides[c] as usize)))
     } else {

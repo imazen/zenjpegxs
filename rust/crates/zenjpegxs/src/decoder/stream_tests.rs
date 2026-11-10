@@ -1,6 +1,6 @@
 //! Incremental slice reconstruction controls using the existing numerical body.
 use super::*;
-use crate::{ColourFormat, Encoder, EncoderConfig};
+use crate::{ColourFormat, EncoderSession, EncoderSessionConfig};
 use alloc::vec;
 
 #[test]
@@ -8,7 +8,7 @@ fn slice_reconstruction_needs_only_current_slice_and_two_previous_precincts() {
     for vertical in 0..=2 {
         for height in [4, 5, 17, 32, 33, 97] {
             for rct in [false, true] {
-                let cfg = EncoderConfig {
+                let cfg = EncoderSessionConfig {
                     width: 128,
                     height,
                     bit_depth: 8,
@@ -21,7 +21,7 @@ fn slice_reconstruction_needs_only_current_slice_and_two_previous_precincts() {
                     threads: 1,
                     ..Default::default()
                 };
-                let mut encoder = Encoder::new(cfg.clone()).unwrap();
+                let mut encoder = EncoderSession::new(cfg.clone()).unwrap();
                 let input = crate::test_input::TestInput::new(encoder.layout(), 19, false);
                 let frame = encoder.encode(input.planes()).unwrap();
                 assert_eq!(frame.data, input.oracle(&cfg));
@@ -112,7 +112,7 @@ fn slice_reconstruction_needs_only_current_slice_and_two_previous_precincts() {
 fn packet_decoder_emits_strided_strips_matching_c() {
     for vertical in 0..=2 {
         for height in [4, 32, 98] {
-            // Encoder-supported source plan; grayscale decode uses separate fixtures.
+            // EncoderSession-supported source plan; grayscale decode uses separate fixtures.
             let mut formats = vec![
                 (ColourFormat::Rgb, false),
                 (ColourFormat::Rgb, true),
@@ -133,7 +133,7 @@ fn packet_decoder_emits_strided_strips_matching_c() {
                     (12, 4, 4),
                     (14, 4, 4),
                 ] {
-                    let cfg = EncoderConfig {
+                    let cfg = EncoderSessionConfig {
                         width: 128,
                         height,
                         bit_depth: depth,
@@ -146,7 +146,7 @@ fn packet_decoder_emits_strided_strips_matching_c() {
                         threads,
                         ..Default::default()
                     };
-                    let mut encoder = Encoder::new(cfg).unwrap();
+                    let mut encoder = EncoderSession::new(cfg).unwrap();
                     let mut modes = vec![(ProxyMode::Full, 0, false), (ProxyMode::Full, 0, true)];
                     let proxy_levels = vertical - u8::from(format == ColourFormat::Yuv420);
                     if proxy_levels >= 1 {
@@ -276,7 +276,7 @@ fn packet_decoder_emits_strided_strips_matching_c() {
 
 #[test]
 fn concatenated_frame_demux_preserves_packets_under_chunking_and_backpressure() {
-    let cfg = EncoderConfig {
+    let cfg = EncoderSessionConfig {
         width: 128,
         height: 97,
         bit_depth: 8,
@@ -286,7 +286,7 @@ fn concatenated_frame_demux_preserves_packets_under_chunking_and_backpressure() 
         threads: 1,
         ..Default::default()
     };
-    let mut encoder = Encoder::new(cfg).unwrap();
+    let mut encoder = EncoderSession::new(cfg).unwrap();
     let mut wire = Vec::new();
     let mut expected = Vec::new();
     for seed in [19, 23, 19] {
@@ -347,7 +347,7 @@ fn concatenated_frame_demux_preserves_packets_under_chunking_and_backpressure() 
 
 #[test]
 fn concatenated_lossless_frames_and_unspecified_lcod_preserve_framing() {
-    let mut encoder = Encoder::new(EncoderConfig {
+    let mut encoder = EncoderSession::new(EncoderSessionConfig {
         width: 128,
         height: 33,
         bit_depth: 10,
@@ -416,7 +416,7 @@ fn concatenated_lossless_frames_and_unspecified_lcod_preserve_framing() {
 
 #[test]
 fn marker_bytes_inside_comments_do_not_split_frames() {
-    let mut encoder = Encoder::new(EncoderConfig {
+    let mut encoder = EncoderSession::new(EncoderSessionConfig {
         width: 128,
         height: 33,
         bit_depth: 8,

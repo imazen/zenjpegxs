@@ -358,8 +358,8 @@ optimize-portability log:
     test ! -e '{{log}}'
     cd rust && TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 12G --jobs 4 -- bash -ec 'cargo clippy -p jpegxs --lib --no-default-features -- -D warnings; for target in wasm32-unknown-unknown wasm32-wasip1 aarch64-unknown-linux-gnu armv7-unknown-linux-gnueabihf i686-unknown-linux-gnu; do cargo check -p jpegxs --lib --target "$target"; done' 2>&1 | tee '{{log}}'
 
-profile-output-reuse binary output frames profile threads:
-    TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 12G --jobs 4 -- python3 tools/profile-output-reuse.py '{{binary}}' '{{output}}' --frames '{{frames}}' --profile '{{profile}}' --threads '{{threads}}'
+profile-output-reuse binary output frames profile threads api="native":
+    TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 12G --jobs 4 -- python3 tools/profile-output-reuse.py '{{binary}}' '{{output}}' --frames '{{frames}}' --profile '{{profile}}' --threads '{{threads}}' --api '{{api}}'
 
 allocation-matrix binary baseline output source flags="":
     TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 12G --jobs 4 -- python3 tools/measure-allocations.py '{{binary}}' '{{baseline}}' '{{output}}' --source-commit '{{source}}' {{flags}} 2>&1 | tee '{{output}}.log'
@@ -553,3 +553,13 @@ cli-workspace log:
 
 benchmark-report python="python3":
     TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 4G --jobs 2 -- '{{python}}' tools/render-benchmark-report.py benchmarks/i270_frame_calls_2026-11-09.json benchmarks/reports/i270_2026-11-09.html
+
+# Geometry-free native encoder API and the unchanged low-level/C contracts.
+encoder-api-test:
+    cd rust && cargo fmt -p jpegxs -p zenjpegxs-cref -p zenjpegxs-test-ffi -p jpegxs-cli --check
+    TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 6G --jobs 4 -- cargo test --manifest-path rust/Cargo.toml --workspace --all-targets --features avx512
+    TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 6G --jobs 4 -- cargo test --manifest-path rust/Cargo.toml -p jpegxs --lib --no-default-features encode_tests
+    TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 6G --jobs 4 -- cargo test --manifest-path rust/Cargo.toml --workspace --doc
+    TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 6G --jobs 4 -- cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets --features avx512 -- -D warnings
+    TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 6G --jobs 4 -- cargo check --manifest-path rust/Cargo.toml -p jpegxs --lib --no-default-features
+    TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 6G --jobs 4 -- cargo run --manifest-path rust/Cargo.toml -p jpegxs --example encode_rgb

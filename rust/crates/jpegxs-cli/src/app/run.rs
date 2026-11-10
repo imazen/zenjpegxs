@@ -4,7 +4,7 @@ use super::{
     io::{self, Packets, Pixels},
 };
 use archmage::{NeonToken, SimdToken, X64V3GfniCryptoToken, X64V3Token, X64V4Token};
-use jpegxs::{Decoder, DecoderConfig, EncodedFrame, Encoder, PacketDecoder, PacketKind};
+use jpegxs::{Decoder, DecoderConfig, EncodedFrame, EncoderSession, PacketDecoder, PacketKind};
 use std::{
     fs::File,
     io::{IsTerminal, Read, Seek, SeekFrom, Write},
@@ -135,7 +135,7 @@ fn encode_file(args: &Args, common: &Common) -> Result<()> {
     let mut cfg = args.encoder()?;
     let available_cpus = std::thread::available_parallelism().map_or(1, usize::from);
     cfg.threads = cfg.threads.min(available_cpus);
-    let mut encoder = Encoder::new(cfg.clone()).map_err(|e| Error::usage(format!("cannot create encoder: {e}; check dimensions and coding constraints, and increase --bpp if the frame/header budget is too small")))?;
+    let mut encoder = EncoderSession::new(cfg.clone()).map_err(|e| Error::usage(format!("cannot create encoder: {e}; check dimensions and coding constraints, and increase --bpp if the frame/header budget is too small")))?;
     let source = io::input(&common.input)?;
     let mut pixels = Pixels::new(encoder.layout(), io::packed(encoder.layout()))?;
     let frame_size = pixels.frame_bytes()?;
@@ -218,7 +218,7 @@ fn encode_file(args: &Args, common: &Common) -> Result<()> {
     stats.finish(common, "Encoded");
     Ok(())
 }
-fn bands(bytes: &[u8], cfg: &jpegxs::EncoderConfig) -> Result<()> {
+fn bands(bytes: &[u8], cfg: &jpegxs::EncoderSessionConfig) -> Result<()> {
     eprintln!(
         "Bands: {}x{} {:?}, H{}/V{}; WGT entries follow codestream band order:",
         cfg.width, cfg.height, cfg.format, cfg.decom_h, cfg.decom_v

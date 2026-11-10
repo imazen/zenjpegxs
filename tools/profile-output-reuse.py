@@ -10,6 +10,7 @@ import subprocess
 p = argparse.ArgumentParser()
 p.add_argument("binary", type=Path)
 p.add_argument("output", type=Path)
+p.add_argument("--api", choices=["native", "job"], default="native")
 p.add_argument("--frames", type=int, required=True)
 p.add_argument("--profile", type=int, choices=[0, 1], required=True)
 p.add_argument("--threads", type=int, choices=[0, 1, 4], required=True)

@@ -55,7 +55,7 @@ impl TestInput {
             }))
         }
     }
-    pub(crate) fn oracle(&self, cfg: &crate::EncoderConfig) -> Vec<u8> {
+    pub(crate) fn oracle(&self, cfg: &crate::EncoderSessionConfig) -> Vec<u8> {
         let raw: [Vec<u8>; 4] = if self.depth <= 8 {
             self.bytes.clone()
         } else {

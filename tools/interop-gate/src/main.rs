@@ -291,7 +291,7 @@ fn zen_encode_declared(
     v: u8,
     declaration: Option<(u16, u16)>,
 ) -> Res<Vec<u8>> {
-    let mut config = EncoderConfig {
+    let mut config = EncoderSessionConfig {
         width: c.width,
         height: c.height,
         bit_depth: c.bit_depths[0],
@@ -309,7 +309,7 @@ fn zen_encode_declared(
         config.profile_override = profile;
         config.level_override = level;
     }
-    let mut e = Encoder::new(config.clone()).map_err(|e| e.to_string())?;
+    let mut e = EncoderSession::new(config.clone()).map_err(|e| e.to_string())?;
     let mut b: [Vec<u8>; 4] =
         core::array::from_fn(|i| c.planes.get(i).map_or(Vec::new(), |p| p.data.clone()));
     let strides = core::array::from_fn(|i| {
