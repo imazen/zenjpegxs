@@ -1,5 +1,6 @@
 //! Container interoperability driver. Codec work stays in the safe Rust crate.
 #![forbid(unsafe_code)]
+use jpegxs::{Decoder, DecoderConfig, ImageLayout, PacketFramer, PacketKind};
 use std::error::Error;
 use std::io::{Read, Write};
 use std::sync::Arc;
@@ -10,7 +11,6 @@ use zencodec_media::container::{DemuxEvent, DemuxStage, Demuxer, MuxHint, Muxer}
 use zencodec_media::limits::MediaLimits;
 use zencodec_media::packet::{Packet, RandomAccess};
 use zencodec_media::track::{CodecId, CodecTag, TrackInfo, VideoTrackInfo};
-use jpegxs::{Decoder, DecoderConfig, ImageLayout, PacketFramer, PacketKind};
 mod fixture;
 mod ts;
 type Result<T> = std::result::Result<T, Box<dyn Error>>;

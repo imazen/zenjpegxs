@@ -1,10 +1,10 @@
 //! Deterministic changing-frame inputs and native decoded controls for frameworks.
 use crate::Result;
-use std::io::Write;
 use jpegxs::{
     ColourFormat, Decoder, DecoderConfig, EncodedFrame, Encoder, EncoderConfig, PlanesMut,
     PlanesRef,
 };
+use std::io::Write;
 
 pub fn generate(args: &[String]) -> Result<()> {
     if args.len() != 9 {
