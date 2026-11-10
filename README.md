@@ -26,40 +26,36 @@ the output allocation for another frame. Strides count samples, including for
 16-bit input:
 
 ```rust
-use jpegxs::{ColourFormat, Encoder, EncoderConfig, Error, PlanesRef};
+use jpegxs::{ColourFormat, EncoderConfig, Error, ImageRef};
 
 fn main() -> Result<(), Error> {
-    let config = EncoderConfig {
-        width: 64,
-        height: 64,
-        bit_depth: 8,
-        format: ColourFormat::Rgb,
-        bpp_numerator: 4,
-        color_transform: true,
-        threads: 1,
-        ..Default::default()
-    };
-    let mut encoder = Encoder::new(config)?;
+    let config = EncoderConfig::new()
+        .with_bpp(4, 1)
+        .with_color_transform(true)
+        .with_threads(1);
     let stride = 72;
-    let plane = vec![128u8; stride * 64];
-    let planes = PlanesRef::U8([
-        (&plane, stride),
-        (&plane, stride),
-        (&plane, stride),
-        (&[], 0),
-    ]);
-    let mut output = encoder.encode(planes)?;
-    assert!(!output.data.is_empty());
-    encoder.encode_into(planes, &mut output)?;
+    let plane = vec![128u8; stride * 63 + 64];
+    let image = ImageRef::from_u8(64, 64, ColourFormat::Rgb, [
+        (&plane, stride), (&plane, stride), (&plane, stride), (&[], 0),
+    ])?;
+    // A one-shot encode creates its own job and binds geometry at this call.
+    let first = config.clone().encode(image)?;
+    // A retained executor reuses native state for matching video frames.
+    let mut encoder = config.job().encoder();
+    let mut output = encoder.encode(image)?;
+    assert_eq!(output.data, first.data);
+    encoder.encode_into(image, &mut output)?;
+    assert_eq!(output.data, first.data);
     Ok(())
 }
 ```
 
 See the [complete example](rust/crates/zenjpegxs/examples/encode_rgb.rs),
 [output reuse](docs/ENCODER-OUTPUT-REUSE.md) and [packet API](docs/PACKET-API.md).
-The packet API has completed its initial API review. The native constructor
-currently binds a fixed-shape session; the [API contract review](docs/PIXEL-AND-ENCODER-CONTRACTS.md)
-explains the missing geometry-free config/job layer and pixel-cohort migration.
+Reusable `EncoderConfig` settings have no dimensions or pixel format. A job
+creates a lazy executor; each `ImageRef` supplies its own geometry and storage.
+See the [API guide and migration](docs/ENCODER-API.md) for one-shot, retained and
+packet encoding, and the scope of the zencodec design alignment.
 
 The [command-line tools](rust/crates/jpegxs-cli/README.md), `jpegxs-enc` and
 `jpegxs-dec`, accept SVT-style raw-frame/codestream arguments with helpful

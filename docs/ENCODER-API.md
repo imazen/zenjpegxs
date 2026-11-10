@@ -1,0 +1,110 @@
+# Encoder API and migration
+
+`EncoderConfig` contains reusable coding settings. `ImageRef` contains the
+borrowed input: dimensions, sampling, precision and a stride for every plane.
+Creating settings, a job or a lazy `Encoder` allocates no image storage and
+starts no worker threads. Validation that depends on image geometry happens
+when an image is admitted.
+
+## One image
+
+```rust
+use jpegxs::{ColourFormat, EncoderConfig, ImageRef};
+
+let plane = vec![128u8; 64 * 64];
+let image = ImageRef::from_u8(64, 64, ColourFormat::Rgb, [
+    (&plane, 64), (&plane, 64), (&plane, 64), (&[], 0),
+])?;
+let encoded = EncoderConfig::new().with_bpp(4, 1).encode(image)?;
+```
+
+Settings are owned, `Clone + Send + Sync`, and independent of any input lifetime.
+Clone them for separate operations. Defaults select 4 bits per luma pixel,
+H5/V2, 16-row slices, the LowLatency schedule and available worker parallelism.
+Use `with_threads(1)` for an explicit single-worker budget. BPP is a rational
+native rate target, not a calibrated perceptual quality score.
+
+Builders cover coding settings; the public fields also allow advanced callers
+to edit individual knobs. `EncoderConfig` is non-exhaustive; start with `new()`
+or `default()` rather than a struct literal. Invalid settings return the same
+native errors during encode; configuration-dependent restrictions remain in
+force, including the supported dimensions, wavelet levels and RCT schedules.
+
+## Repeated frames and output reuse
+
+```rust
+let mut encoder = settings.job().encoder();
+let mut output = jpegxs::EncodedFrame::default();
+for image in images {
+    encoder.encode_into(image, &mut output)?;
+    consume(&output.data);
+}
+```
+
+The executor is lazy. `layout()` returns `None` before the first admitted image.
+Matching frames reuse the native session, transform storage and workers. A change
+in geometry, sampling, precision or input bit alignment creates a new native
+session. Changed data pointers or strides do not require a new session.
+Failed admission preserves the previous session. Every `encode_into` error
+clears both output lengths while retaining their capacities.
+
+The executor has immutable coding settings. Create another job when those
+settings change. Its methods take `&mut self`, so independently timed operations
+use separate executors. This API is synchronous; a job is not a background queue.
+
+## Input storage
+
+`ImageRef::from_u8` declares 8-bit samples. `from_u16` takes explicit precision
+from 9 through 14 bits; u16 width alone does not imply source precision.
+High-depth input is native-endian and LSB-aligned by default. An explicit
+`with_msb_alignment(true)` declares MSB alignment, which lossless mode rejects.
+
+Strides count samples, including for packed three-channel input and u16 storage.
+Each active plane must contain `(rows - 1) * stride + row_samples` elements;
+padding after the last row is optional. Construction checks sizes and overflow
+without reading pixels, allocating or converting them. RGB plane order is
+R/G/B[/A]; subsampled YUV is Y/U/V[/A]. Unspecified component data stays
+unspecified. This API does not infer colour metadata or convert colour spaces.
+
+## Ordered packets
+
+`encoder.packets(image)` returns the existing borrowed `PacketEncoder`.
+Read `next_packet()` to release a header, then slices; holding a packet applies
+backpressure. Dropping the operation returns retained scratch for reuse.
+Input still consists of a complete borrowed image; packet output does not imply
+incremental input rows. See [packet semantics](PACKET-API.md).
+
+## Migrating the earlier unpublished API
+
+| Earlier name/call | Current equivalent |
+|---|---|
+| `EncoderConfig { width, height, bit_depth, format, ... }` | `EncoderConfig::new()` for coding settings; `ImageRef` for input declaration/storage |
+| `Encoder::new(fixed_config)?` | `settings.job().encoder()`; construction is now lazy and infallible |
+| `encoder.encode(planes)` | `encoder.encode(image)` |
+| `encoder.encode_into(planes, output)` | `encoder.encode_into(image, output)` |
+| `encoder.packets(planes)` | `encoder.packets(image)` |
+| Fixed-shape encoder and configuration | `EncoderSession` and `EncoderSessionConfig` retain the earlier explicit low-level behavior |
+
+The session API remains available for integration/oracle code that deliberately
+binds geometry during construction. The CLI continues using that route, with
+unchanged flags and output contracts. Existing decoder entry points are unchanged.
+
+## Relationship to zencodec
+
+The native API follows the Config → Job → Executor ownership and input-binding
+split in the inspected [zencodec design](https://github.com/imazen/zencodec/blob/1fb997bb88e7405e6a315bf1f0b22f71e99be272/docs/DESIGN.md).
+It does **not** implement the zencodec traits or canonical pixel/frame adapter.
+Metadata policies, resource-limit admission, Pulse and queue contracts remain
+separate implementation work. Native `ImageRef` deliberately borrows the codec's
+existing planar storage without introducing a conversion dependency. Do not
+advertise this refactor as completed generic zencodec-media integration.
+
+## Validation
+
+The [dated receipt](../benchmarks/encoder_api_2026-11-10.json) records native
+x86/ARM64 C byte controls, workspace tests, no_std API selection, Rust 1.89
+compilation, packet abort/retry and error/output recovery checks. Heaptrack
+records zero extra allocations across nine additional frames for both schedules
+at one/four workers. These are correctness/allocation checks, not new throughput
+or end-to-end latency measurements. The complete upstream case matrix was not
+rerun for this API-only refactor.

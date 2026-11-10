@@ -13,6 +13,14 @@ Do not weaken an existing gate to make the port pass. Enumerate missing coverage
 
 ## Known Bugs / incomplete translation
 
+2026-11-10 API validation: the complete no-default-features libtest selection
+cannot pass the existing packet-decoder batch-4 scenario: no_std normalizes the
+worker budget to one and rows_for_packets(4) returns BadParameter. The normal
+std workspace gate retains that assertion unchanged. The explicit no_std API
+gate runs encode_tests, while no_std product compilation is checked separately.
+Test-only std imports now allow these no_std tests to compile. This is not a
+claim that every pre-existing libtest supports no_std execution.
+
 Resolved 2026-11-10: CLI decoder replay could retry EOF indefinitely if its
 source became empty after a completed frame. Restarting at the origin without
 a complete frame now returns a clear error. The changing-file process regression

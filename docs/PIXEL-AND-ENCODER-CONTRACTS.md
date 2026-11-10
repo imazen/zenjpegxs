@@ -1,10 +1,15 @@
 # Pixel and encoder contract review, 2026-11-10
 
-The current native API is not a zencodec factory/job implementation. The product
-has no zenpixels dependency and uses its own `PlanesRef`/`PlanesMut` views.
-The separate media interoperability tool pins zenpixels and zencodec main together. The
-[media/control document](MEDIA-CONTROL-DESIGN.md) is a proposal, not an adapter
-that has already shipped.
+The native API now separates geometry-free `EncoderConfig`, owned `EncodeJob`,
+a lazy retained `Encoder`, and validated borrowed `ImageRef` input. Dimensions,
+sampling, precision, alignment and strides bind at encode time. The earlier
+fixed-shape route is explicitly named `EncoderSession` / `EncoderSessionConfig`.
+See the [API guide and migration](ENCODER-API.md).
+
+This resolves the native constructor naming and input-binding issue identified
+in the initial review. It does not implement the generic zencodec traits or a
+canonical zenpixels/frame adapter. The product retains its no_std borrowed-plane
+path without adding pixel/conversion dependencies.
 
 ## Dependency state
 
@@ -46,76 +51,30 @@ Sources: [pixel main](https://github.com/imazen/zenpixels/commit/3286169c7ef5b1e
 [encoder/input binding](https://github.com/imazen/zencodec/blob/1fb997bb88e7405e6a315bf1f0b22f71e99be272/src/traits/encoder.rs),
 and [encode declaration/planning](https://github.com/imazen/zencodec/blob/1fb997bb88e7405e6a315bf1f0b22f71e99be272/src/encode_plan.rs).
 
-## Why geometry is currently in EncoderConfig
-
-`Encoder::new` initializes a persistent fixed-shape SVT-style session. Width,
-height, sampling, precision and decomposition determine headers, slice/precinct
-layout, target bytes and retained transform/rate-control storage. That native
-session needs a geometry binding before encoding. Its scratch can then be
-reused across changed-content frames of the same configuration.
-
-The name `EncoderConfig` currently combines reusable coding choices with that
-session's input declaration. The reusable-settings layer should not require
-width/height/format. The existing media proposal referenced zencodec, but this
-native constructor did not implement its Config → Job → Executor split.
-
-## Correct higher-level boundary
+## Ownership and truthful capabilities
 
 | Layer | Owns / binds |
 |---|---|
-| Reusable options | Rational rate, quantization, lossless, slice/decomposition policy, CPU/worker budget, compatible tool choices |
-| Job and planning | Metadata/policy, Pulse, resource limits, actual destination access; an input declaration can be admitted here |
-| Encode / begin-declared | Pixel geometry, descriptor, interpretation and sample precision supplied by the actual input |
-| Retained native session | Validated fixed shape, headers, worker storage and reusable buffers, created after admission |
+| `EncoderConfig` | Geometry-free coding settings and worker budget |
+| `EncodeJob` | Owned settings for an independent operation |
+| `Encoder` | Lazy executor; retains the admitted native session |
+| `ImageRef` at encode/packets | Geometry, sampling, source precision/alignment and borrowed strided storage |
+| `EncoderSession` | Explicit fixed-shape native headers, rate budgets and reusable worker storage |
 
-The zencodec source explicitly supports geometry in `EncodeDeclaration` and
-pixel views. `EncodeJob::plan_encode` must not start workers, allocate native
-image state, read pixels or publish output. Creating the executor may therefore
-be lazy: bind its native session when `encode(pixels)` or `begin_declared`
-receives the admitted declaration, not when cloning reusable options.
+Creating settings, jobs or lazy executors starts no workers and allocates no
+image storage. Matching frames reuse the native session; changed image
+declarations are admitted through a replacement session before replacing the
+previous one. Errors clear reusable output lengths. Failed admission preserves
+the previous session.
 
-The intended image flow, **not implemented in jpegxs today**, is:
+The future trait adapter must retain metadata/policy, resource limits and Pulse,
+with limits before native admission and controlled terminal behavior. It must
+use canonical planar interpretation/sample contracts, not flatten subsampled
+YUV into an invented RGB `PixelSlice`. Generic planning must truthfully report
+whole-raster input. Native ordered packet output does not imply incremental row
+input or generic row-streaming capability.
 
-```text
-options.clone().job()
-    .with_pulse(control)
-    .with_limits(limits)
-    .encode(pixels_with_geometry_and_descriptor)
-```
-
-Planar video must use the canonical frame/plane interpretation and storage
-contracts; a subsampled YUV frame cannot be flattened into an interleaved
-`PixelSlice` with an invented RGB descriptor. Source precision and alignment
-come from the sample encoding, not merely a u16 container. Unknown colour stays
-unknown. Generic quality/effort mappings need actual support evidence; rational
-BPP should remain directly available.
-
-The retained video session may bind its fixed geometry once at preparation or
-its first admitted frame. This preserves session/output reuse without making
-geometry a reusable factory setting. A later incompatible frame must fail or
-start an explicit new configuration epoch.
-
-## Migration and honest capabilities
-
-Keep the existing native session route while preparing the higher-level API
-through review. An additive geometry-free options/factory avoids changing
-reviewed struct literals immediately. Making `EncoderConfig` the eventual
-geometry-free name and renaming its current session counterpart is a breaking
-API decision; this review does not silently make that change.
-
-Trait implementation requires the paired pixel/ICC cohort to compile, truthful
-metadata/fidelity/format capabilities, limits before native admission, retained
-Pulse handling and controlled terminal behavior. A wrapper that accepts settings
-but ignores those contracts is not a conforming adapter.
-
-Current encoding borrows a complete frame. Generic planning must report that
-whole-raster requirement; it cannot claim incremental row input. Native ordered
-packet output and decoded strips are separate capabilities. The generic
-whole-raster plan cannot be labelled row-streaming just because the native
-packet encoder exposes slices during computation. Preserve exact C bytes and
-pixels, row strides, errors and reusable storage through any API migration.
-
-The next implementation should use the existing zencodec traits and canonical
-pixel/frame types with the paired cohort, then run its conformance
-testkit plus the JPEG XS C parity gates. This review adds no parallel public job
-protocol and claims no completed adapter.
+The [media/control proposal](MEDIA-CONTROL-DESIGN.md) owns queue, cancellation
+and adapter plans. Their conformance testkit and JPEG XS C parity gates remain
+required before those capabilities can be claimed. No metadata or cancellation
+setter was added that would silently ignore its argument.

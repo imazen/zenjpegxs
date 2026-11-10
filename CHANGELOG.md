@@ -4,7 +4,7 @@
 
 ### QUEUED BREAKING CHANGES
 
-- None; the crate is unpublished and its initial API is under development.
+- Geometry-free `EncoderConfig` / `EncodeJob` / lazy `Encoder` take `ImageRef` at encode time. Previous fixed-shape types become `EncoderSessionConfig` / `EncoderSession`; migrate plane inputs to declared images or retain the explicit session route (4cd77ea7).
 
 ### Added
 

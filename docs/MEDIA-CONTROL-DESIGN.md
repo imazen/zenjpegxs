@@ -6,7 +6,8 @@ contracts inspected at zencodec commit 1fb997bb88e7405e6a315bf1f0b22f71e99be272.
 The earlier packet API review has merged. New public adapter/control signatures
 need their own API review. The [pixel and encoder contract review](PIXEL-AND-ENCODER-CONTRACTS.md)
 records the paired dependency update, the incompatible pixel-only update, and
-the missing reusable-config/job/input-binding split in the native API.
+the native geometry-free config/job/input-binding refactor. The latter follows
+the ownership split but does not implement these generic trait/control adapters.
 
 ## Packet, callback and queue responsibilities
 
