@@ -1,8 +1,8 @@
 //! Deterministic changing-frame inputs and native decoded controls for frameworks.
 use crate::Result;
 use jpegxs::{
-    ColourFormat, Decoder, DecoderConfig, EncodedFrame, EncoderSession, EncoderSessionConfig, PlanesMut,
-    PlanesRef,
+    ColourFormat, Decoder, DecoderConfig, EncodedFrame, EncoderSession, EncoderSessionConfig,
+    PlanesMut, PlanesRef,
 };
 use std::io::Write;
 

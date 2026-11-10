@@ -1,10 +1,10 @@
 //! Unpublished independent-codec assessment. Disagreements are retained, never skipped.
 #![forbid(unsafe_code)]
+use jpegxs::*;
 use oxideav_jpegxs::{Components, EncodeOptions, Plane};
 use serde_json::{Value, json};
 use std::fs;
 use std::path::Path;
-use jpegxs::*;
 #[path = "../../../rust/crates/zenjpegxs/src/oracle_config.rs"]
 mod oracle_config;
 type Res<T> = Result<T, String>;
