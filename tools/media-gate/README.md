@@ -7,11 +7,12 @@ Prepare the pinned source-only dependencies with `scripts/fetch-media-deps.sh`,
 then build with `just media-build`. Existing MP4/Matroska muxers come from
 [zenmp4](https://github.com/imazen/zenavif/tree/711326a295f3eea707e175dcca53ba047fe5e921/zenmp4)
 and [zenwebm](https://github.com/imazen/zenextras/tree/eda87e5a4c0d4b68cee25b13cbf0cb3ab5b51b28/zenwebm),
-using their shared [zencodec-media contracts](https://github.com/imazen/zencodec/tree/1816b4d082234c04c3805411b437b8396040f522/zencodec-media).
+using their shared [zencodec-media contracts](https://github.com/imazen/zencodec/tree/1fb997bb88e7405e6a315bf1f0b22f71e99be272/zencodec-media).
 The pins use compatible optional-call-control contracts and the reviewed
 [MP4 ready-fragment](https://github.com/imazen/zenavif/pull/83) and
 [Matroska cluster-publication](https://github.com/imazen/zenextras/pull/58) APIs.
-Those API reviews are still open.
+The media gate pins zencodec and zenpixels together; see the
+[contract review](../../docs/PIXEL-AND-ENCODER-CONTRACTS.md).
 No dependency checkout is edited by the tool.
 
 ```sh
@@ -63,3 +64,7 @@ All eight MP4/Matroska frame-boundary assertions pass for the four-frame YUV422
 10-bit control. The original 22-case FFmpeg/container matrix also passes with
 these muxers. See the [receipt](../../benchmarks/container_live_2026-11-09.json).
 This establishes buffering and correctness for those cases, not network latency.
+
+The [2026-11-10 paired dependency refresh](../../benchmarks/contracts_2026-11-10.json)
+passes the same 22 cases and eight open-pipe assertions with current inspected
+zenpixels/zencodec main pins.

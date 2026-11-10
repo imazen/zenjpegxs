@@ -1,0 +1,91 @@
+{
+  "date": "2026-11-10",
+  "scope": "Paired media dependency refresh and native macOS ARM64 CLI correctness; no new performance or network latency measurements.",
+  "dependency_commits": {
+    "zenpixels": "3286169c7ef5b1e66ac841c3d8204eb54e390f8c",
+    "zencodec": "1fb997bb88e7405e6a315bf1f0b22f71e99be272",
+    "zenmp4": "711326a295f3eea707e175dcca53ba047fe5e921",
+    "zenwebm": "eda87e5a4c0d4b68cee25b13cbf0cb3ab5b51b28"
+  },
+  "media_tests": {
+    "passed": 5,
+    "failed": 0,
+    "ignored": 0
+  },
+  "framework_cases": [
+    "rgb-8",
+    "rgb-10",
+    "rgb-12",
+    "rgb-14",
+    "420-8",
+    "420-10",
+    "420-12",
+    "420-14",
+    "422-8",
+    "422-10",
+    "422-12",
+    "422-14",
+    "444-8",
+    "444-10",
+    "444-12",
+    "444-14",
+    "444a-8",
+    "444a-10",
+    "444a-12",
+    "422a-8",
+    "422a-10",
+    "422a-12"
+  ],
+  "open_pipe_assertions": [
+    "mp4-frame-1",
+    "mp4-frame-2",
+    "mp4-frame-3",
+    "mp4-frame-4",
+    "mkv-frame-1",
+    "mkv-frame-2",
+    "mkv-frame-3",
+    "mkv-frame-4"
+  ],
+  "macos_arm64": {
+    "stage": "complete",
+    "completed_fixture_sets": 38,
+    "required_fixture_sets": 38,
+    "commands": 591,
+    "encoder_comparisons": 151,
+    "decoder_comparisons": 403,
+    "negative_cases": 9
+  },
+  "macos_source_match": {
+    "files": 75,
+    "scope": "All Rust crate .rs files plus workspace Cargo.toml and Cargo.lock; matched current sources by SHA-256."
+  },
+  "source_sha256": {
+    "tools/media-gate/Cargo.toml": "486d7513805a4a7713164cadcab20c1904392d6c08b39b239220141492a83083",
+    "tools/media-gate/Cargo.lock": "0069eed2bd22eab8fca439c04bb8efd233755139c33536210ffba61c2ba7ad03",
+    "tools/media-gate/src/main.rs": "bab923c03fece039b27eb6f69166a7e38b2f44d42cca58e05e11a2fe061e1f52",
+    "tools/media-gate/src/ts.rs": "e2b2b371c610e7489a015decbe4c82f96c2d4bb9f6737337b6595835176f660e",
+    "scripts/fetch-media-deps.sh": "d33fccbfdfb58461aebf04929f11c78126f39fa8a28a19bfae7c39d27020d56d",
+    "tools/test-framework-oracle.py": "93febcba9aab4be17bd3abbecf6b675258c11e1ab504c7b796fcd6cccd158dbc",
+    "tools/test-container-live.py": "ff9fadfa80545001a2cb32617c7bf140d7fc15109918aa0b49d56eba32847fd2"
+  },
+  "binary_sha256": {
+    "zenjpegxs-media-gate": "852a4dbb16631b743dea54fd8bb474c2ad51dd75ac16b69c6f16d836c002a9e1",
+    "ffmpeg": "b52b43b9964a17f4168be8fef5f337c92a60491a893aa376a1cd78124f709f58",
+    "ffprobe": "4dd3337ca12065fba349f7ae3c90b2caabc9c3f5e5b87aabc780ed5a07d49f28"
+  },
+  "artifact_root": "/mnt/v/output/zenjpegxs/contracts-20261110",
+  "resources": {
+    "media-main-test": "run-heavy: done rc=0 3s | peak-RSS 0.32GiB | min-avail 24673MiB | peak-load 1.19",
+    "media-main-build": "run-heavy: done rc=0 5s | peak-RSS 0.32GiB | min-avail 24342MiB | peak-load 1.76",
+    "media-main-clippy": "run-heavy: done rc=0 1s | peak-RSS 0.26GiB | min-avail 25155MiB | peak-load 1.39",
+    "framework-main": "run-heavy: done rc=0 2s | peak-RSS 0.03GiB | min-avail 25010MiB | peak-load 1.93",
+    "container-live-main": "run-heavy: done rc=0 1s | peak-RSS 0.02GiB | min-avail 25081MiB | peak-load 1.64",
+    "mac-local": "run-heavy: done rc=0 4s | peak-RSS 0.04GiB | min-avail 10086MiB | peak-load 1.66"
+  },
+  "limits": [
+    "Native codec still uses its own borrowed planes; this refresh does not implement zencodec factory/job traits.",
+    "Historical benchmark input-preparation tool retains its frozen published dependency cohort.",
+    "Framework C/Rust bridge is the unchanged prior binary; native media fixture encoder is the refreshed binary.",
+    "No new throughput measurements."
+  ]
+}

@@ -24,7 +24,7 @@ while read -r repo revision; do
     rm -f "$destination/.workongoing"
     trap - EXIT
 done <<'PINS'
-zencodec 1816b4d082234c04c3805411b437b8396040f522
+zencodec 1fb997bb88e7405e6a315bf1f0b22f71e99be272
 zenavif 711326a295f3eea707e175dcca53ba047fe5e921
 zenextras eda87e5a4c0d4b68cee25b13cbf0cb3ab5b51b28
 PINS
