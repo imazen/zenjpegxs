@@ -534,7 +534,19 @@ cli-check log:
 
 cli-c-apps source build log:
     test ! -e '{{build}}'
-    TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 6G --jobs 4 -- sh -ec 'cmake -S "$1" -B "$2" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_APPS=ON -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DNATIVE=OFF -DJPEGXS_LTO=OFF -DCMAKE_C_FLAGS=-fwrapv; cmake --build "$2" --parallel 4 --target SvtJpegxsEncApp SvtJpegxsDecApp' cli-c-apps '{{source}}' '{{build}}' > '{{log}}' 2>&1
+    TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 6G --jobs 4 -- sh -ec 'cmake -S "$1" -B "$2" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_APPS=ON -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DNATIVE=OFF -DJPEGXS_LTO=OFF -DCMAKE_C_FLAGS=-fwrapv "-DCMAKE_OUTPUT_DIRECTORY=$2/bin"; cmake --build "$2" --parallel 4 --target SvtJpegxsEncApp SvtJpegxsDecApp' cli-c-apps '{{source}}' '{{build}}' > '{{log}}' 2>&1
 
 cli-parity encoder decoder fixtures output c_encoder c_decoder reference:
     TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 6G --jobs 4 -- python3 tools/test-cli.py '{{encoder}}' '{{decoder}}' '{{fixtures}}' '{{output}}' --c-encoder '{{c_encoder}}' --c-decoder '{{c_decoder}}' --reference '{{reference}}'
+
+cli-native fixtures output log:
+    test ! -e '{{output}}'
+    TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 6G --jobs 4 -- sh -ec 'cargo clippy --locked --manifest-path rust/Cargo.toml -p jpegxs-cli --all-targets -- -D warnings; cargo test --locked --manifest-path rust/Cargo.toml -p jpegxs-cli --all-targets; cargo build --locked --manifest-path rust/Cargo.toml -p jpegxs-cli; python3 tools/test-cli.py rust/target/debug/jpegxs-enc rust/target/debug/jpegxs-dec "$1" "$2"' cli-native '{{fixtures}}' '{{output}}' > '{{log}}' 2>&1
+
+cli-release log:
+    test ! -e '{{log}}'
+    TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 8G --jobs 4 -- cargo build --locked --release --manifest-path rust/Cargo.toml -p jpegxs-cli > '{{log}}' 2>&1
+
+cli-workspace log:
+    test ! -e '{{log}}'
+    TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 8G --jobs 4 -- sh -ec 'cargo +1.89 check --locked --manifest-path rust/Cargo.toml -p jpegxs-cli; cargo check --locked --manifest-path rust/Cargo.toml -p jpegxs-cli --features avx512; cargo clippy --locked --manifest-path rust/Cargo.toml --workspace --all-targets -- -D warnings; cargo test --locked --manifest-path rust/Cargo.toml --workspace --all-targets; cargo test --locked --manifest-path rust/Cargo.toml --workspace --doc; cargo tree --locked --manifest-path rust/Cargo.toml -p jpegxs-cli --edges normal' > '{{log}}' 2>&1

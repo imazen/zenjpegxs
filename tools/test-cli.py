@@ -10,6 +10,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import platform
 import subprocess
 
 
@@ -134,6 +135,22 @@ def main():
             result['cases'].append({'name':name,'input_sha256':digest(raw_path),'stream_sha256':digest(golden)})
             result['completed_fixture_sets'] += 1
             save();print(f'PASS {name} ({result["completed_fixture_sets"]}/38)',flush=True)
+        # Every advertised CPU-ceiling spelling is exercised in a fresh
+        # process. ARM NEON is an explicit rejection on non-ARM hosts.
+        cpu_base=encode_args['rgb-rct']
+        cpu_golden=(a.fixtures/'rgb-rct'/'stream.jxs').read_bytes()
+        aliases=['c','mmx','sse','sse2','sse3','ssse3','sse4_1','sse4_2','avx','avx2','avx512','max',*[str(n) for n in range(12)],'neon']
+        for value in aliases:
+            supported=value!='neon' or platform.machine().lower() in ['aarch64','arm64']
+            out=a.output/('asm-'+value+'.jxs')
+            run(a.encoder,[*cpu_base,'-b',out,'--asm',value,'--lp',1],'asm-'+value,supported)
+            if supported:
+                assert out.read_bytes()==cpu_golden
+            result.setdefault('cpu_ceiling_controls',[]).append({'value':value,'accepted':supported})
+        # Check the actual zero-means-one CLI policy through its diagnostic.
+        worker_args=cpu_base.copy();worker_args[worker_args.index('-v')+1]=2
+        worker=run(a.encoder,[*worker_args,'--lp',0], 'worker-zero')
+        assert b'worker budget 1' in worker.stderr
         # Changed-content multi-frame state, explicit replay and pacing.
         first,second='v2-content0','v2-content1'
         assert (a.fixtures/first/'config.txt').read_bytes()==(a.fixtures/second/'config.txt').read_bytes()

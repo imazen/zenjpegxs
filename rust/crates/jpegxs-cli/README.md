@@ -40,7 +40,8 @@ status means it is not a complete successful result.
 `-n 0` processes every complete input frame once. A positive count processes
 exactly that many frames, replaying the file when necessary. Encoder trailing
 partial-frame bytes are reported and excluded from replay, matching the C file
-loop's complete-frame behavior. Decoder truncation is an error. File paths are
+loop's complete-frame behavior. Decoder truncation is an error. If the input becomes empty during replay,
+the decoder fails instead of retrying indefinitely. File paths are
 required; `-` is not a stdin/stdout transport option in this interface.
 
 ## Packets, workers and CPU ceilings

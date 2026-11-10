@@ -312,3 +312,63 @@ fn pacing_and_band_diagnostics() {
     assert!(start.elapsed() >= std::time::Duration::from_millis(40));
     assert!(String::from_utf8_lossy(&out.stderr).contains("band 0: gain="));
 }
+
+#[test]
+fn replay_fails_if_input_becomes_empty() {
+    use std::process::Stdio;
+    let r = root("changed-input");
+    let input = r.join("in.raw");
+    let stream = r.join("one.jxs");
+    let decoded = r.join("out.raw");
+    let raw = vec![60; 64 * 64 * 3];
+    fs::write(&input, &raw).unwrap();
+    ok(invoke(
+        true,
+        &enc_args(input.to_str().unwrap(), stream.to_str().unwrap()),
+    ));
+    let mut child = Command::new(env!("CARGO_BIN_EXE_jpegxs-dec"))
+        .args([
+            "-i",
+            stream.to_str().unwrap(),
+            "-o",
+            decoded.to_str().unwrap(),
+            "-n",
+            "3",
+            "--limit-fps",
+            "1",
+            "-v",
+            "0",
+        ])
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while fs::metadata(&decoded).map_or(0, |m| m.len()) < raw.len() as u64 {
+        if std::time::Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("first frame was not written before the test deadline");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&stream)
+        .unwrap()
+        .set_len(0)
+        .unwrap();
+    loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            assert!(!status.success());
+            assert_eq!(fs::read(&decoded).unwrap(), raw);
+            break;
+        }
+        if std::time::Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("decoder did not fail after the replay input became empty");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}

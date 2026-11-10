@@ -432,8 +432,10 @@ fn decode_file(args: &Args, common: &mut Common) -> Result<()> {
                 continue;
             }
             PacketResult::Eof => {
-                if stats.frames == 0 {
-                    return Err(Error::codec("input contains no complete JPEG XS frames"));
+                if stats.frames == 0 || start == origin {
+                    return Err(Error::codec(
+                        "input contains no complete JPEG XS frames at the requested restart; the file may have changed while replaying",
+                    ));
                 }
                 if common.frames != 0 {
                     reader.reset(origin)?;
