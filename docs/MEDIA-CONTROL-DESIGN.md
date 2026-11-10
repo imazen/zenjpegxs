@@ -1,5 +1,9 @@
 # Media sessions, control and encoding priorities
 
+Read the [budget/job/session proposal](ENCODER-API-DESIGN.md) for the updated
+public boundary. This document supplies the detailed control and streaming
+requirements for its media/native adapters.
+
 This is an implementation proposal, not a claim that the adapters or control
 hooks have shipped. It follows the current zencodec-media session and Pulse
 contracts inspected at zencodec commit 1fb997bb88e7405e6a315bf1f0b22f71e99be272.

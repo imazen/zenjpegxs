@@ -56,7 +56,10 @@ See the [complete example](rust/crates/zenjpegxs/examples/encode_rgb.rs),
 Reusable `EncoderConfig` settings have no dimensions or pixel format. A job
 creates a lazy executor; each `ImageRef` supplies its own geometry and storage.
 See the [API guide and migration](docs/ENCODER-API.md) for one-shot, retained and
-packet encoding, and the scope of the zencodec design alignment.
+packet encoding, and the scope of the zencodec design alignment. The
+[revised API proposal](docs/ENCODER-API-DESIGN.md) separates output budgets,
+fidelity, shared jobs and native/video sessions; those extensions are not yet
+implemented.
 
 The [command-line tools](rust/crates/jpegxs-cli/README.md), `jpegxs-enc` and
 `jpegxs-dec`, accept SVT-style raw-frame/codestream arguments with helpful

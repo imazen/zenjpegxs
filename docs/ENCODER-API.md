@@ -1,5 +1,9 @@
 # Encoder API and migration
 
+This page describes the implemented native API. The
+[revised budget/job/session proposal](ENCODER-API-DESIGN.md) describes the target
+shared API and explicitly marks unimplemented contracts.
+
 `EncoderConfig` contains reusable coding settings. `ImageRef` contains the
 borrowed input: dimensions, sampling, precision and a stride for every plane.
 Creating settings, a job or a lazy `Encoder` allocates no image storage and
