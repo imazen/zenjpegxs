@@ -65,7 +65,7 @@ impl Drop for CDecoder {
 #[allow(clippy::too_many_arguments)]
 pub(super) fn pipeline_latency(
     frames: &[PipelineFrame<'_>],
-    cfg: EncoderConfig,
+    cfg: EncoderSessionConfig,
     rounds: usize,
     shared: bool,
     calls: bool,
@@ -95,7 +95,7 @@ pub(super) fn pipeline_latency(
     assert_eq!(error, 0);
     assert!(!d.0.is_null());
     let mut cbytes = vec![0; capacity as usize];
-    let mut encoder = Encoder::new(cfg).unwrap();
+    let mut encoder = EncoderSession::new(cfg).unwrap();
     let layout = encoder.layout();
     let instrides = layout.planes.map(|p| p.width);
     let strides = layout.planes.map(|p| p.width + 7);

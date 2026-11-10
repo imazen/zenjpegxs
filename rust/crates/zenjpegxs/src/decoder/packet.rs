@@ -445,7 +445,7 @@ mod tests {
     use super::*;
     #[test]
     fn oversized_nominal_slice_height_does_not_allocate_nominal_rows() {
-        let mut encoder = crate::Encoder::new(crate::EncoderConfig {
+        let mut encoder = crate::EncoderSession::new(crate::EncoderSessionConfig {
             width: 128,
             height: 4,
             bit_depth: 8,

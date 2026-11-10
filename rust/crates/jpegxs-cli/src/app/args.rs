@@ -1,7 +1,7 @@
 use super::{Error, Result};
 use jpegxs::{
-    ColourFormat, CpuProfile, DecoderConfig, EncoderConfig, ProxyMode, QuantType, RateControl,
-    SignHandling, VerticalPrediction,
+    ColourFormat, CpuProfile, DecoderConfig, EncoderSessionConfig, ProxyMode, QuantType,
+    RateControl, SignHandling, VerticalPrediction,
 };
 use std::{collections::BTreeMap, ffi::OsString, path::PathBuf};
 
@@ -166,7 +166,7 @@ impl Args {
             .max(1)
             .min(std::thread::available_parallelism().map_or(1, usize::from)))
     }
-    pub(super) fn encoder(&self) -> Result<EncoderConfig> {
+    pub(super) fn encoder(&self) -> Result<EncoderSessionConfig> {
         for key in ["-w", "-h", "--colour-format", "--input-depth"] {
             self.required(key)?;
         }
@@ -231,7 +231,7 @@ impl Args {
                 ));
             }
         };
-        let cfg = EncoderConfig {
+        let cfg = EncoderSessionConfig {
             width: self.number("-w", 0)?,
             height: self.number("-h", 0)?,
             bit_depth: narrow(self.number("--input-depth", 0)?, "--input-depth")?,

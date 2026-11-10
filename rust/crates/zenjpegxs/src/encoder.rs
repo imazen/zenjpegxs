@@ -22,11 +22,17 @@ pub use packet::PacketEncoder;
 mod reuse_tests;
 
 #[cfg(test)]
+#[path = "encoder/wide_tests.rs"]
+mod wide_tests;
+
+#[cfg(test)]
 #[path = "encoder/stream_tests.rs"]
 mod stream_tests;
-/// JPEG XS encoder configuration, corresponding to the SVT public parameters.
+/// Low-level fixed-shape session parameters corresponding to the SVT interface.
+///
+/// Prefer [`crate::EncoderConfig`] and [`crate::ImageRef`] for new applications.
 #[derive(Clone, Debug)]
-pub struct EncoderConfig {
+pub struct EncoderSessionConfig {
     /// Luma width in pixels, from 4 through 65535. Subsampled formats require an even width.
     pub width: u32,
     /// Luma height in pixels, from 1 through 65535. YUV420 requires an even height.
@@ -65,7 +71,7 @@ pub struct EncoderConfig {
     pub msb_aligned: bool,
     /// Apply reversible RGB colour decorrelation; requires RGB and the LowLatency profile.
     pub color_transform: bool,
-    /// Encoder work scheduling. Zero vertical levels select LowLatency internally.
+    /// EncoderSession work scheduling. Zero vertical levels select LowLatency internally.
     pub cpu_profile: CpuProfile,
     /// Worker budget; zero chooses available native parallelism. no_std and wasm use one.
     pub threads: usize,
@@ -77,7 +83,7 @@ pub struct EncoderConfig {
     /// PIH level/sublevel codeword; 0xffff derives it, while zero means unrestricted.
     pub level_override: u16,
 }
-impl Default for EncoderConfig {
+impl Default for EncoderSessionConfig {
     fn default() -> Self {
         Self {
             width: 0,
@@ -108,7 +114,7 @@ impl Default for EncoderConfig {
     }
 }
 /// Encoded frame with optional packet boundaries (header, then slices).
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct EncodedFrame {
     /// Complete codestream, from SOC through EOC.
     pub data: Vec<u8>,
@@ -117,9 +123,10 @@ pub struct EncodedFrame {
     /// These ranges borrow no encoder storage and remain valid with this frame's bytes.
     pub packets: Vec<Range<usize>>,
 }
-/// Encoder with validated, reusable configuration.
-pub struct Encoder {
-    config: EncoderConfig,
+/// Fixed-shape native session with validated, reusable configuration.
+/// Prefer [`crate::Encoder`] to bind geometry from each admitted image.
+pub struct EncoderSession {
+    config: EncoderSessionConfig,
     pi: Pi,
     pe: PiEnc,
     header: Vec<u8>,
@@ -137,7 +144,7 @@ struct EncodeWorker {
     budgets: Vec<u32>,
 }
 impl EncodeWorker {
-    fn new(pi: &Pi, config: &EncoderConfig) -> Result<Self> {
+    fn new(pi: &Pi, config: &EncoderSessionConfig) -> Result<Self> {
         let latency = config.cpu_profile == CpuProfile::LowLatency;
         Ok(Self {
             dwt: if latency {
@@ -228,9 +235,16 @@ fn worst_case(pi: &Pi, raw: bool) -> u64 {
         + 6 * pi.slice_num as u64
         + 2
 }
-impl Encoder {
+impl EncoderSession {
     /// Validate parameters and construct the codestream's fixed header.
-    pub fn new(mut config: EncoderConfig) -> Result<Self> {
+    pub fn new(config: EncoderSessionConfig) -> Result<Self> {
+        Self::new_resolved(config, None, None)
+    }
+    pub(crate) fn new_resolved(
+        mut config: EncoderSessionConfig,
+        frame_bytes: Option<u32>,
+        declarations: Option<(u16, u16)>,
+    ) -> Result<Self> {
         let c = &mut config;
         if c.width < 4
             || c.width > 65535
@@ -265,12 +279,16 @@ impl Encoder {
         }
         let mut bytes = 0u64;
         if !c.lossless {
-            if c.bpp_denominator == 0 || c.bpp_numerator == 0 {
+            if frame_bytes.is_none() && (c.bpp_denominator == 0 || c.bpp_numerator == 0) {
                 return Err(Error::BadParameter);
             }
-            bytes = (c.width as u64 * c.height as u64 * c.bpp_numerator as u64
-                / c.bpp_denominator as u64)
-                .div_ceil(8);
+            bytes = if let Some(n) = frame_bytes {
+                u64::from(n)
+            } else {
+                (c.width as u64 * c.height as u64 * c.bpp_numerator as u64
+                    / c.bpp_denominator as u64)
+                    .div_ceil(8)
+            };
             if bytes == 0 || bytes > u32::MAX as u64 {
                 return Err(Error::BadParameter);
             }
@@ -318,6 +336,11 @@ impl Encoder {
             0,
             c.slice_height,
         )?;
+        // V0 packets can contain a full component line. Force the longer
+        // length fields before rate allocation computes packet overhead.
+        if pi.decom_v == 0 && pi.width * pi.comps_num >= 16376 {
+            pi.use_short_header = false;
+        }
         if c.lossless {
             bytes = worst_case(&pi, !c.raw_mode_disabled);
             if bytes > u32::MAX as u64 {
@@ -327,12 +350,16 @@ impl Encoder {
         crate::weights::calculate(&mut pi, c.format)?;
         let pe = PiEnc::new(&pi);
         let h = HeaderConst {
-            ppih: if c.profile_override != 0 {
+            ppih: if let Some((profile, _)) = declarations {
+                profile as u32
+            } else if c.profile_override != 0 {
                 c.profile_override as u32
             } else {
                 crate::profile::profile(c.format, c.bit_depth, c.lossless) as u32
             },
-            plev: if c.level_override != 0xffff {
+            plev: if let Some((_, level)) = declarations {
+                level as u32
+            } else if c.level_override != 0xffff {
                 c.level_override as u32
             } else {
                 crate::profile::level(
@@ -364,7 +391,11 @@ impl Encoder {
         header.truncate(size);
         let overhead = size as u32 + 2 + 6 * pi.slice_num;
         if overhead >= d.lcod {
-            return Err(Error::BadParameter);
+            return Err(if frame_bytes.is_some() {
+                Error::ImpossibleCompression
+            } else {
+                Error::BadParameter
+            });
         }
         let all = d.lcod - overhead;
         let last_count = pi.precincts_line_num - (pi.slice_num - 1) * pi.precincts_per_slice;
@@ -431,6 +462,9 @@ impl Encoder {
             frame_tag: 0,
             packet_scratch: Vec::new(),
         })
+    }
+    pub(crate) fn msb_aligned(&self) -> bool {
+        self.config.msb_aligned
     }
     /// Required input geometry.
     pub fn layout(&self) -> ImageLayout {

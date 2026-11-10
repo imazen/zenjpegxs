@@ -43,14 +43,14 @@ fn main() {
         .map(|x| x.parse::<usize>().unwrap())
         .unwrap_or(4096);
     assert!(["payload", "headers", "truncate"].contains(&mode));
-    let cfg = EncoderConfig {
+    let cfg = EncoderSessionConfig {
         width: 128,
         height: 32,
         bit_depth: 8,
         bpp_numerator: 8,
         ..Default::default()
     };
-    let mut enc = Encoder::new(cfg).unwrap();
+    let mut enc = EncoderSession::new(cfg).unwrap();
     let mut state = 0x789abc12u32;
     let p: [Vec<u8>; 3] = core::array::from_fn(|_| {
         (0..128 * 32)

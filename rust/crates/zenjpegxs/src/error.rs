@@ -19,6 +19,10 @@ pub enum Error {
     BitstreamTooShort,
     /// A later frame's constant header differs from the one the decoder was created for.
     ConfigChange,
+    /// A requested policy combination is not implemented; no output was published.
+    UnsupportedConfiguration(&'static str),
+    /// A required conformance declaration cannot describe this input or configuration.
+    ConformanceViolation(&'static str),
     /// An allocation failed.
     OutOfMemory,
 }
@@ -26,6 +30,7 @@ pub enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
+            Error::UnsupportedConfiguration(reason) | Error::ConformanceViolation(reason) => reason,
             Error::BadParameter => "bad parameter",
             Error::ImpossibleCompression => "rate target is too small for the headers",
             Error::EncodeFrame => "frame encoding failed",
@@ -37,7 +42,6 @@ impl fmt::Display for Error {
     }
 }
 
-#[cfg(feature = "std")]
-impl std::error::Error for Error {}
+impl core::error::Error for Error {}
 
 pub(crate) type Result<T> = core::result::Result<T, Error>;

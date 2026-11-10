@@ -4,8 +4,9 @@ The initial API review completed on 2026-11-10. Latency parity with C and
 framework latency remain unqualified; the earlier complete-frame measurements
 do not establish those results. See the [streaming assessment](VIDEO-STREAMING.md).
 
-`Encoder::packets(PlanesRef)` borrows an encoder and strided frame input for a
-packet session. `PacketEncoder::next_packet()` returns the header, then one
+`Encoder::packets(ImageRef)` borrows a lazy executor and declared strided image.
+The explicit fixed-shape route remains `EncoderSession::packets(PlanesRef)`.
+Both create a packet session. `PacketEncoder::next_packet()` returns the header, then one
 slice at a time, including EOC in the final slice. The returned bytes borrow the
 session until the next mutable call. Holding them applies backpressure. Dropping
 the session cancels that frame and returns retained scratch to its encoder.

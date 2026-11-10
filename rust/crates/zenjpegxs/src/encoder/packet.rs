@@ -5,7 +5,7 @@ use super::*;
 /// Slice work is prefetched in bounded batches of at most the configured workers.
 /// Dropping it cancels the current frame and returns scratch storage to the encoder.
 pub struct PacketEncoder<'a> {
-    encoder: &'a mut Encoder,
+    encoder: &'a mut EncoderSession,
     input: PlanesRef<'a>,
     scratch: Option<EncoderScratch>,
     packet: Vec<u8>,
@@ -15,7 +15,7 @@ pub struct PacketEncoder<'a> {
     batch_end: usize,
 }
 impl<'a> PacketEncoder<'a> {
-    pub(super) fn new(encoder: &'a mut Encoder, input: PlanesRef<'a>) -> Result<Self> {
+    pub(super) fn new(encoder: &'a mut EncoderSession, input: PlanesRef<'a>) -> Result<Self> {
         if encoder.config.lossless {
             return Err(Error::BadParameter);
         }

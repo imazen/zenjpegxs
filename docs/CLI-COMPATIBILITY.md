@@ -41,7 +41,7 @@ registered option. It is excluded from the 32-option count.
 | `--color-transform`, `--lossless` | `color_transform`, `lossless` |
 | `--stream-profile`, `--stream-level` | `profile_override`, `level_override`; CLI name/number parsing remains frontend work |
 | `--profile` | `cpu_profile` (`latency` / `cpu`) |
-| `--packetization-mode` | Frame packet ranges or incremental `Encoder::packets` |
+| `--packetization-mode` | Frame packet ranges or incremental `EncoderSession::packets` |
 
 These are **22 encoder option names backed by existing codec controls**. The
 remaining registered options are implemented in the frontend. Decoder `--proxy-mode`, `--output-msb-aligned` and

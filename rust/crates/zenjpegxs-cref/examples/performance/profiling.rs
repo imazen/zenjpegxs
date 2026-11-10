@@ -46,7 +46,7 @@ fn frames(control: &mut Control, n: usize, mut operation: impl FnMut()) {
 pub(super) fn run(
     arm: &str,
     args: &[String],
-    cfg: &EncoderConfig,
+    cfg: &EncoderSessionConfig,
     ccfg: &[u32; 25],
     input: &[Vec<u8>; 4],
 ) {
@@ -79,7 +79,7 @@ pub(super) fn run(
     let mut control = Control::new();
     match arm {
         "rust-encode" | "rust-encode-reused" => {
-            let mut encoder = Encoder::new(cfg.clone()).unwrap();
+            let mut encoder = EncoderSession::new(cfg.clone()).unwrap();
             let mut output = encoder.encode(src(input, w)).unwrap();
             assert_eq!(output.data, stream);
             frames(&mut control, n, || {

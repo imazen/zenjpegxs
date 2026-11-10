@@ -1,6 +1,6 @@
 use crate::{
     dwt,
-    encoder::EncoderConfig,
+    encoder::EncoderSessionConfig,
     error::Result,
     pi::Pi,
     pi_enc::PiEnc,
@@ -71,7 +71,7 @@ pub unsafe extern "C" fn xs_rust_dwt_frame(
                 PlanesRef::U16([(plane, stride as usize); 4])
             };
             let output = crate::output(dst, expected);
-            let cfg = EncoderConfig {
+            let cfg = EncoderSessionConfig {
                 width,
                 height,
                 bit_depth: depth,

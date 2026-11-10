@@ -1,6 +1,6 @@
 //! Dwt.c and GcStageProcess.c. Safe indices retain the C temporary layout and swaps.
 use crate::{
-    aligned::Aligned, encoder::EncoderConfig, error::Result, kernels, pi::*, pi_enc::PiEnc,
+    aligned::Aligned, encoder::EncoderSessionConfig, error::Result, kernels, pi::*, pi_enc::PiEnc,
     rc::Precinct, types::*,
 };
 
@@ -17,7 +17,7 @@ pub(crate) mod test_access {
         bw: u8,
     ) -> Result<[Vec<i32>; 3]> {
         let pi = Pi::compute(false, 3, 4, 8, width, 1, 0, 0, 0, &[1; 4], &[1; 4], 0, 1)?;
-        let cfg = EncoderConfig {
+        let cfg = EncoderSessionConfig {
             width,
             height: 1,
             bit_depth: depth,
@@ -443,7 +443,7 @@ impl DwtContext {
         c: usize,
         y: usize,
         pi: &Pi,
-        cfg: &EncoderConfig,
+        cfg: &EncoderSessionConfig,
         input: &PlanesRef<'_>,
         bw: u8,
     ) {
@@ -503,7 +503,7 @@ impl DwtContext {
         input: &PlanesRef<'_>,
         c: usize,
         y: usize,
-        cfg: &EncoderConfig,
+        cfg: &EncoderSessionConfig,
         bw: u8,
         dst: &mut [i32],
     ) {
@@ -536,7 +536,7 @@ impl DwtContext {
         &mut self,
         pi: &Pi,
         pe: &PiEnc,
-        cfg: &EncoderConfig,
+        cfg: &EncoderSessionConfig,
         input: &PlanesRef<'_>,
         idx: usize,
         first: bool,
@@ -706,7 +706,7 @@ impl LowCpuContext {
         &mut self,
         pi: &Pi,
         pe: &PiEnc,
-        cfg: &EncoderConfig,
+        cfg: &EncoderSessionConfig,
         input: &PlanesRef<'_>,
         c: usize,
         idx: usize,

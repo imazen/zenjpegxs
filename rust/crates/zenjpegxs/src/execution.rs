@@ -124,7 +124,7 @@ mod tests {
     #[test]
     fn sessions_retain_send_sync_and_unwind_contracts() {
         fn contract<T: Send + Sync + core::panic::UnwindSafe + core::panic::RefUnwindSafe>() {}
-        contract::<crate::Encoder>();
+        contract::<crate::EncoderSession>();
         contract::<crate::Decoder>();
     }
 

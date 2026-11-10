@@ -1,18 +1,21 @@
 # Reusable encoder output
 
-The additive method, approved on 2026-11-07, reuses the caller's frame buffers:
+The method approved on 2026-11-07 reuses the caller's frame buffers. The
+geometry-free executor uses the same native body:
 
 ```rust
 pub fn encode_into(
     &mut self,
-    input: PlanesRef<'_>,
+    input: ImageRef<'_>,
     output: &mut EncodedFrame,
 ) -> Result<(), Error>
 ```
 
 The existing `encode` method remains available and calls the same implementation.
-No new public type, feature or constructor is required. `PlanesRef` already
-carries strided input; `EncodedFrame` already owns both output vectors.
+The geometry-free executor takes an `ImageRef` with strided input and its
+declaration. The explicitly fixed-shape `EncoderSession` retains the earlier
+`PlanesRef` signature. `EncodedFrame` owns both output vectors; `default()`
+creates empty reusable buffers. See the [migration guide](ENCODER-API.md).
 
 The method grows capacities fallibly when needed and retains initialized storage
 for reuse. Successful bytes and packet ranges have the same
@@ -79,3 +82,10 @@ frames; each keeps the independent C byte/pixel checks. This covers the frozen
 RGB8 grid, not every codec option. The original owned `encode` still returns
 two owned vectors. See [the optimization record](../benchmarks/optimization_2026-11-06.md)
 for exact source/binary identities and current memory scope.
+
+The geometry-free job executor has a separate
+[2026-11-10 allocation refresh](../benchmarks/encoder_api_2026-11-10.json):
+all four RGB8 schedule/worker pairs add zero allocation calls across nine extra
+frames after warmup, with independent C byte checks. This uses the extended
+`profile-output-reuse` recipe with its explicit `job` API selector. Historical
+cold totals above describe their original binaries and test harnesses.

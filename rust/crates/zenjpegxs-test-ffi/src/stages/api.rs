@@ -1,8 +1,9 @@
 //! Blocking fixture transport around the actual reusable Rust sessions. C++
 //! handles C queue-shaped test plumbing; this module owns every codec operation.
 use crate::{
-    ColourFormat, CpuProfile, Decoder, DecoderConfig, EncodedFrame, Encoder, EncoderConfig, Error,
-    ImageLayout, PlanesMut, PlanesRef, QuantType, RateControl, SignHandling, VerticalPrediction,
+    ColourFormat, CpuProfile, Decoder, DecoderConfig, EncodedFrame, EncoderSession,
+    EncoderSessionConfig, Error, ImageLayout, PlanesMut, PlanesRef, QuantType, RateControl,
+    SignHandling, VerticalPrediction,
 };
 use core::ffi::c_void;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -53,13 +54,13 @@ fn format_code(f: ColourFormat) -> u32 {
         ColourFormat::PackedYuv444OrRgb => 21,
     }
 }
-fn config(p: &[u32]) -> Result<EncoderConfig, Error> {
+fn config(p: &[u32]) -> Result<EncoderSessionConfig, Error> {
     for i in [12, 14, 15, 16, 17, 18, 21] {
         if p[i] > 1 {
             return Err(Error::BadParameter);
         }
     }
-    Ok(EncoderConfig {
+    Ok(EncoderSessionConfig {
         width: p[0],
         height: p[1],
         bit_depth: p[2].try_into().map_err(|_| Error::BadParameter)?,
@@ -133,7 +134,7 @@ fn layout_words(layout: ImageLayout) -> [u32; 13] {
     result
 }
 struct EncodeSession {
-    encoder: Encoder,
+    encoder: EncoderSession,
     frame: EncodedFrame,
 }
 struct DecodeSession {
@@ -165,7 +166,7 @@ pub unsafe extern "C" fn xs_rust_encoder_new(
     // SAFETY: the fixture provides initialized descriptors and disjoint outputs.
     unsafe {
         let created = config(crate::input(params, 25))
-            .and_then(Encoder::new)
+            .and_then(EncoderSession::new)
             .and_then(|encoder| {
                 crate::output(layout, 13).copy_from_slice(&layout_words(encoder.layout()));
                 handle(EncodeSession {
@@ -663,7 +664,7 @@ pub extern "C" fn xs_rust_level(w: u32, h: u32, num: u32, den: u32, lossless: u3
 #[unsafe(no_mangle)]
 pub extern "C" fn xs_rust_alignment_defaults() -> u32 {
     crate::called();
-    u32::from(EncoderConfig::default().msb_aligned)
+    u32::from(EncoderSessionConfig::default().msb_aligned)
         | (u32::from(DecoderConfig::default().msb_aligned) << 1)
 }
 

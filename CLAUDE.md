@@ -13,6 +13,32 @@ Do not weaken an existing gate to make the port pass. Enumerate missing coverage
 
 ## Known Bugs / incomplete translation
 
+Resolved on the API-review branch, 2026-11-10: the new shared adapter could
+continue requesting rows after cancellation inside sink begin, label externally
+specified narrow RGB as full range, and attach a grayscale ICC to RGB samples.
+Failing-first controls now preserve the original timeout, retain signal range
+and refuse incompatible source color before native decoding. Controlled decode
+suspends before reconstruction/sink effects and accounts retained compressed
+copies; native workspace accounting and full progress reporting remain open.
+See docs/SHARED-CODEC-API.md and benchmarks/shared_contracts_2026-11-10.json.
+
+
+Resolved on the API-review branch, 2026-11-10: wide V0 sign-coded packets could
+truncate short length fields, producing an undecodable frame. Encoder admission
+now selects long fields before rate allocation; packing rejects unrepresentable
+packet/precinct lengths. The new 8192x4 strided RGB8 lossless control fails before
+and passes with exact independent C-decoder pixels after the fix (b7c9217e).
+The checked factory has independent profile/level admission; the explicit raw
+native/CLI compatibility route retains its existing declaration behavior.
+
+2026-11-10 API validation: the complete no-default-features libtest selection
+cannot pass the existing packet-decoder batch-4 scenario: no_std normalizes the
+worker budget to one and rows_for_packets(4) returns BadParameter. The normal
+std workspace gate retains that assertion unchanged. The explicit no_std API
+gate runs encode_tests, while no_std product compilation is checked separately.
+Test-only std imports now allow these no_std tests to compile. This is not a
+claim that every pre-existing libtest supports no_std execution.
+
 Resolved 2026-11-10: CLI decoder replay could retry EOF indefinitely if its
 source became empty after a completed frame. Restarting at the origin without
 a complete frame now returns a clear error. The changing-file process regression
