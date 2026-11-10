@@ -116,5 +116,7 @@ Translated upstream code retains the
 [BSD-2-Clause-Patent notice](LICENSE-UPSTREAM-BSD-2-Clause-Patent.md).
 Public release requires a separate decision.
 
-You are solely responsible for determining if your use of JPEG XS requires any additional licenses.
-Imazen is not responsible for obtaining any such licenses, nor liable for any licensing fees due, in connection with your use of JPEG XS.
+## Notice
+
+You are solely responsible for determining if your use of jpeg-xs requires any additional licenses.
+Intel is not responsible for obtaining any such licenses, nor liable for any licensing fees due, in connection with your use of jpeg-xs.
