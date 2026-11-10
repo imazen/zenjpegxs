@@ -550,3 +550,6 @@ cli-release log:
 cli-workspace log:
     test ! -e '{{log}}'
     TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 8G --jobs 4 -- sh -ec 'cargo +1.89 check --locked --manifest-path rust/Cargo.toml -p jpegxs-cli; cargo check --locked --manifest-path rust/Cargo.toml -p jpegxs-cli --features avx512; cargo clippy --locked --manifest-path rust/Cargo.toml --workspace --all-targets -- -D warnings; cargo test --locked --manifest-path rust/Cargo.toml --workspace --all-targets; cargo test --locked --manifest-path rust/Cargo.toml --workspace --doc; cargo tree --locked --manifest-path rust/Cargo.toml -p jpegxs-cli --edges normal' > '{{log}}' 2>&1
+
+benchmark-report python="python3":
+    TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 4G --jobs 2 -- '{{python}}' tools/render-benchmark-report.py benchmarks/i270_frame_calls_2026-11-09.json benchmarks/reports/i270_2026-11-09.html

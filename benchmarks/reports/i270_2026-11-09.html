@@ -1,0 +1,99 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>jpegxs · i270 frame calls</title><style>
+:root{color-scheme:light;font:15px/1.55 system-ui,sans-serif;color:#18334a;background:#f3f6fa}body{max-width:1080px;margin:40px auto;padding:0 22px}header{margin-bottom:24px}.eyebrow{font-size:12px;letter-spacing:.13em;text-transform:uppercase;color:#0f766e;font-weight:700}h1{font-size:34px;line-height:1.15;margin:10px 0}h2{font-size:20px;margin-top:0}.sub{color:#52677c;max-width:850px}.panel{background:white;border:1px solid #dce4ed;border-radius:14px;padding:24px;margin:18px 0;box-shadow:0 4px 20px #102f4610}.callout{border-left:4px solid #d19b34;padding:12px 16px;background:#fff9eb;border-radius:5px}.chips{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0}.chips span{background:#e6f0ef;color:#245c57;border-radius:20px;padding:5px 12px;font-size:13px}.plot svg{display:block;width:100%;height:auto}.caption,footer{color:#52677c;font-size:13px}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:13px}th{text-align:left;background:#f4f7fa}td,th{padding:10px;border-bottom:1px solid #e5eaf0}td:nth-child(n+4){text-align:right}a{color:#0f766e}details summary{cursor:pointer;font-weight:600}.scroll{overflow:auto}code{overflow-wrap:anywhere}@media(max-width:640px){body{margin:24px auto;padding:0 12px}h1{font-size:27px}.panel{padding:16px}}
+</style><header><div class="eyebrow">jpegxs · measured 9 November 2026</div><h1>JPEG XS frame calls on i270</h1><p class="sub">Rust and SVT-JPEG-XS C on the same Intel Core Ultra 7 270K Plus. Reusable buffers, runtime dispatch, one or four physical P-cores. This report presents an existing audited measurement; it does not add new timings.</p><div class="chips"><span>12 real images</span><span>47 geometries</span><span>468 byte/pixel checks passed</span><span>30 rounds per arm</span></div></header>
+<section class="panel"><h2>Largest prepared image from each source</h2><p class="sub">Original dimensions capped at a 4096-pixel long edge, with even dimensions and no upscaling. The geometries vary by source; these are not fixed 1080p or 4K video rates. Values are geometric means over the same qualified configurations on both sides.</p><div class="plot"><svg xmlns:xlink="http://www.w3.org/1999/xlink" width="734.4pt" height="252pt" viewBox="0 0 734.4 252" xmlns="http://www.w3.org/2000/svg" version="1.1"><metadata><rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><cc:Work><dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/><dc:format>image/svg+xml</dc:format><dc:creator><cc:Agent><dc:title>jpegxs benchmark receipt renderer</dc:title></cc:Agent></dc:creator></cc:Work></rdf:RDF></metadata><defs><style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style></defs><g id="figure_1"><g id="patch_1"><path d="M 0 252
+L 734.4 252
+L 734.4 0
+L 0 0
+z
+" style="fill: #ffffff"/></g><g id="axes_1"><g id="patch_2"><path d="M 52.328365 217.998979
+L 363.528 217.998979
+L 363.528 28.878209
+L 52.328365 28.878209
+z
+" style="fill: #ffffff"/></g><g id="matplotlib.axis_1"><g id="xtick_1"><g id="line2d_1"><path d="M 52.328365 217.998979
+L 52.328365 28.878209
+" clip-path="url(#p514b0d2a32)" style="fill: none; stroke: #b0b0b0; stroke-opacity: 0.18; stroke-width: 0.8; stroke-linecap: square"/></g><g id="line2d_2"><defs><path id="m47bdbb3c9a" d="M 0 0
+L 0 3.5
+" style="stroke: #64748b; stroke-width: 0.8"/></defs><g><use xlink:href="#m47bdbb3c9a" x="52.328365" y="217.998979" style="fill: #64748b; stroke: #64748b; stroke-width: 0.8"/></g></g><g id="text_1"><text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #64748b" x="52.328365" y="232.596635" transform="rotate(-0 52.328365 232.596635)">0</text></g></g><g id="xtick_2"><g id="line2d_3"><path d="M 119.98046 217.998979
+L 119.98046 28.878209
+" clip-path="url(#p514b0d2a32)" style="fill: none; stroke: #b0b0b0; stroke-opacity: 0.18; stroke-width: 0.8; stroke-linecap: square"/></g><g id="line2d_4"><g><use xlink:href="#m47bdbb3c9a" x="119.98046" y="217.998979" style="fill: #64748b; stroke: #64748b; stroke-width: 0.8"/></g></g><g id="text_2"><text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #64748b" x="119.98046" y="232.596635" transform="rotate(-0 119.98046 232.596635)">200</text></g></g><g id="xtick_3"><g id="line2d_5"><path d="M 187.632554 217.998979
+L 187.632554 28.878209
+" clip-path="url(#p514b0d2a32)" style="fill: none; stroke: #b0b0b0; stroke-opacity: 0.18; stroke-width: 0.8; stroke-linecap: square"/></g><g id="line2d_6"><g><use xlink:href="#m47bdbb3c9a" x="187.632554" y="217.998979" style="fill: #64748b; stroke: #64748b; stroke-width: 0.8"/></g></g><g id="text_3"><text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #64748b" x="187.632554" y="232.596635" transform="rotate(-0 187.632554 232.596635)">400</text></g></g><g id="xtick_4"><g id="line2d_7"><path d="M 255.284649 217.998979
+L 255.284649 28.878209
+" clip-path="url(#p514b0d2a32)" style="fill: none; stroke: #b0b0b0; stroke-opacity: 0.18; stroke-width: 0.8; stroke-linecap: square"/></g><g id="line2d_8"><g><use xlink:href="#m47bdbb3c9a" x="255.284649" y="217.998979" style="fill: #64748b; stroke: #64748b; stroke-width: 0.8"/></g></g><g id="text_4"><text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #64748b" x="255.284649" y="232.596635" transform="rotate(-0 255.284649 232.596635)">600</text></g></g><g id="xtick_5"><g id="line2d_9"><path d="M 322.936743 217.998979
+L 322.936743 28.878209
+" clip-path="url(#p514b0d2a32)" style="fill: none; stroke: #b0b0b0; stroke-opacity: 0.18; stroke-width: 0.8; stroke-linecap: square"/></g><g id="line2d_10"><g><use xlink:href="#m47bdbb3c9a" x="322.936743" y="217.998979" style="fill: #64748b; stroke: #64748b; stroke-width: 0.8"/></g></g><g id="text_5"><text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #64748b" x="322.936743" y="232.596635" transform="rotate(-0 322.936743 232.596635)">800</text></g></g><g id="text_6"><text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #41546a" x="207.928182" y="246.597416" transform="rotate(-0 207.928182 246.597416)">Megapixels per second · higher is faster</text></g></g><g id="matplotlib.axis_2"><g id="ytick_1"><g id="line2d_11"/><g id="text_7"><text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #18334a" x="48.828365" y="74.173233" transform="rotate(-0 48.828365 74.173233)">1 P-core</text></g></g><g id="ytick_2"><g id="line2d_12"/><g id="text_8"><text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #18334a" x="48.828365" y="180.301611" transform="rotate(-0 48.828365 180.301611)">4 P-cores</text></g></g></g><g id="patch_3"><path d="M 52.328365 73.558256
+L 129.671946 73.558256
+L 129.671946 103.274202
+L 52.328365 103.274202
+z
+" clip-path="url(#p514b0d2a32)" style="fill: #94a3b8"/></g><g id="patch_4"><path d="M 52.328365 37.474607
+L 110.683375 37.474607
+L 110.683375 67.190553
+L 52.328365 67.190553
+z
+" clip-path="url(#p514b0d2a32)" style="fill: #0f766e"/></g><g id="patch_5"><path d="M 52.328365 179.686634
+L 173.249274 179.686634
+L 173.249274 209.40258
+L 52.328365 209.40258
+z
+" clip-path="url(#p514b0d2a32)" style="fill: #94a3b8"/></g><g id="patch_6"><path d="M 52.328365 143.602986
+L 256.676308 143.602986
+L 256.676308 173.318932
+L 52.328365 173.318932
+z
+" clip-path="url(#p514b0d2a32)" style="fill: #0f766e"/></g><g id="patch_7"><path d="M 52.328365 217.998979
+L 363.528 217.998979
+" style="fill: none; stroke: #cbd5e1; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/></g><g id="text_9"><text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #18334a" x="133.731072" y="91.013885" transform="rotate(-0 133.731072 91.013885)">228.7</text></g><g id="text_10"><text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #18334a" x="114.742501" y="54.930237" transform="rotate(-0 114.742501 54.930237)">172.5</text></g><g id="text_11"><text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #18334a" x="177.308399" y="197.142263" transform="rotate(-0 177.308399 197.142263)">357.5</text></g><g id="text_12"><text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #18334a" x="260.735433" y="161.058615" transform="rotate(-0 260.735433 161.058615)">604.1</text></g><g id="text_13"><text style="font-weight: 700; font-size: 13px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #18334a" x="52.328365" y="12.878209" transform="rotate(-0 52.328365 12.878209)">Encode</text></g><g id="legend_1"><g id="patch_8"><path d="M 249.578 206.596635
+L 269.578 206.596635
+L 269.578 199.596635
+L 249.578 199.596635
+z
+" style="fill: #94a3b8"/></g><g id="text_14"><text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #18334a" x="277.578" y="206.596635" transform="rotate(-0 277.578 206.596635)">C</text></g><g id="patch_9"><path d="M 304.560812 206.596635
+L 324.560812 206.596635
+L 324.560812 199.596635
+L 304.560812 199.596635
+z
+" style="fill: #0f766e"/></g><g id="text_15"><text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #18334a" x="332.560812" y="206.596635" transform="rotate(-0 332.560812 206.596635)">Rust</text></g></g></g><g id="axes_2"><g id="patch_10"><path d="M 420.200125 217.998979
+L 731.39976 217.998979
+L 731.39976 28.878209
+L 420.200125 28.878209
+z
+" style="fill: #ffffff"/></g><g id="matplotlib.axis_3"><g id="xtick_6"><g id="line2d_13"><path d="M 420.200125 217.998979
+L 420.200125 28.878209
+" clip-path="url(#pef093395ea)" style="fill: none; stroke: #b0b0b0; stroke-opacity: 0.18; stroke-width: 0.8; stroke-linecap: square"/></g><g id="line2d_14"><g><use xlink:href="#m47bdbb3c9a" x="420.200125" y="217.998979" style="fill: #64748b; stroke: #64748b; stroke-width: 0.8"/></g></g><g id="text_16"><text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #64748b" x="420.200125" y="232.596635" transform="rotate(-0 420.200125 232.596635)">0</text></g></g><g id="xtick_7"><g id="line2d_15"><path d="M 487.85222 217.998979
+L 487.85222 28.878209
+" clip-path="url(#pef093395ea)" style="fill: none; stroke: #b0b0b0; stroke-opacity: 0.18; stroke-width: 0.8; stroke-linecap: square"/></g><g id="line2d_16"><g><use xlink:href="#m47bdbb3c9a" x="487.85222" y="217.998979" style="fill: #64748b; stroke: #64748b; stroke-width: 0.8"/></g></g><g id="text_17"><text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #64748b" x="487.85222" y="232.596635" transform="rotate(-0 487.85222 232.596635)">200</text></g></g><g id="xtick_8"><g id="line2d_17"><path d="M 555.504314 217.998979
+L 555.504314 28.878209
+" clip-path="url(#pef093395ea)" style="fill: none; stroke: #b0b0b0; stroke-opacity: 0.18; stroke-width: 0.8; stroke-linecap: square"/></g><g id="line2d_18"><g><use xlink:href="#m47bdbb3c9a" x="555.504314" y="217.998979" style="fill: #64748b; stroke: #64748b; stroke-width: 0.8"/></g></g><g id="text_18"><text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #64748b" x="555.504314" y="232.596635" transform="rotate(-0 555.504314 232.596635)">400</text></g></g><g id="xtick_9"><g id="line2d_19"><path d="M 623.156409 217.998979
+L 623.156409 28.878209
+" clip-path="url(#pef093395ea)" style="fill: none; stroke: #b0b0b0; stroke-opacity: 0.18; stroke-width: 0.8; stroke-linecap: square"/></g><g id="line2d_20"><g><use xlink:href="#m47bdbb3c9a" x="623.156409" y="217.998979" style="fill: #64748b; stroke: #64748b; stroke-width: 0.8"/></g></g><g id="text_19"><text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #64748b" x="623.156409" y="232.596635" transform="rotate(-0 623.156409 232.596635)">600</text></g></g><g id="xtick_10"><g id="line2d_21"><path d="M 690.808503 217.998979
+L 690.808503 28.878209
+" clip-path="url(#pef093395ea)" style="fill: none; stroke: #b0b0b0; stroke-opacity: 0.18; stroke-width: 0.8; stroke-linecap: square"/></g><g id="line2d_22"><g><use xlink:href="#m47bdbb3c9a" x="690.808503" y="217.998979" style="fill: #64748b; stroke: #64748b; stroke-width: 0.8"/></g></g><g id="text_20"><text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #64748b" x="690.808503" y="232.596635" transform="rotate(-0 690.808503 232.596635)">800</text></g></g><g id="text_21"><text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #41546a" x="575.799943" y="246.597416" transform="rotate(-0 575.799943 246.597416)">Megapixels per second · higher is faster</text></g></g><g id="matplotlib.axis_4"><g id="ytick_3"><g id="line2d_23"/><g id="text_22"><text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #18334a" x="416.700125" y="74.173233" transform="rotate(-0 416.700125 74.173233)">1 P-core</text></g></g><g id="ytick_4"><g id="line2d_24"/><g id="text_23"><text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #18334a" x="416.700125" y="180.301611" transform="rotate(-0 416.700125 180.301611)">4 P-cores</text></g></g></g><g id="patch_11"><path d="M 420.200125 73.558256
+L 512.240723 73.558256
+L 512.240723 103.274202
+L 420.200125 103.274202
+z
+" clip-path="url(#pef093395ea)" style="fill: #94a3b8"/></g><g id="patch_12"><path d="M 420.200125 37.474607
+L 502.307598 37.474607
+L 502.307598 67.190553
+L 420.200125 67.190553
+z
+" clip-path="url(#pef093395ea)" style="fill: #0f766e"/></g><g id="patch_13"><path d="M 420.200125 179.686634
+L 630.521887 179.686634
+L 630.521887 209.40258
+L 420.200125 209.40258
+z
+" clip-path="url(#pef093395ea)" style="fill: #94a3b8"/></g><g id="patch_14"><path d="M 420.200125 143.602986
+L 687.451928 143.602986
+L 687.451928 173.318932
+L 420.200125 173.318932
+z
+" clip-path="url(#pef093395ea)" style="fill: #0f766e"/></g><g id="patch_15"><path d="M 420.200125 217.998979
+L 731.39976 217.998979
+" style="fill: none; stroke: #cbd5e1; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/></g><g id="text_24"><text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #18334a" x="516.299848" y="91.013885" transform="rotate(-0 516.299848 91.013885)">272.1</text></g><g id="text_25"><text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #18334a" x="506.366724" y="54.930237" transform="rotate(-0 506.366724 54.930237)">242.7</text></g><g id="text_26"><text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #18334a" x="634.581013" y="197.142263" transform="rotate(-0 634.581013 197.142263)">621.8</text></g><g id="text_27"><text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #18334a" x="691.511054" y="161.058615" transform="rotate(-0 691.511054 161.058615)">790.1</text></g><g id="text_28"><text style="font-weight: 700; font-size: 13px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #18334a" x="420.200125" y="12.878209" transform="rotate(-0 420.200125 12.878209)">Decode</text></g></g></g><defs><clipPath id="p514b0d2a32"><rect x="52.328365" y="28.878209" width="311.199635" height="189.12077"/></clipPath><clipPath id="pef093395ea"><rect x="420.200125" y="28.878209" width="311.199635" height="189.12077"/></clipPath></defs></svg>
+</div><p class="caption">Encode: 66/72 qualified stages at one core and 68/72 at four cores. Decode: 71/72 and 70/72. Single-core calls remain slower in this set; four-core results reflect different worker pipelines.</p></section>
+<section class="panel"><h2>Values and qualification</h2><div class="scroll"><table><thead><tr><th>Scope</th><th>P-cores</th><th>Stage</th><th>Rust MP/s</th><th>C MP/s</th><th>Rust/C time</th><th>Qualified</th></tr></thead><tbody><tr><td>Largest geometry per source</td><td>1</td><td>Encode</td><td>172.5</td><td>228.7</td><td>1.325</td><td>66/72</td></tr><tr><td>Largest geometry per source</td><td>1</td><td>Decode</td><td>242.7</td><td>272.1</td><td>1.121</td><td>71/72</td></tr><tr><td>Largest geometry per source</td><td>4</td><td>Encode</td><td>604.1</td><td>357.5</td><td>0.592</td><td>68/72</td></tr><tr><td>Largest geometry per source</td><td>4</td><td>Decode</td><td>790.1</td><td>621.8</td><td>0.787</td><td>70/72</td></tr><tr><td>All prepared sizes</td><td>1</td><td>Encode</td><td>122.6</td><td>129.1</td><td>1.053</td><td>224/234</td></tr><tr><td>All prepared sizes</td><td>1</td><td>Decode</td><td>187.6</td><td>204.5</td><td>1.090</td><td>232/234</td></tr><tr><td>All prepared sizes</td><td>4</td><td>Encode</td><td>296.5</td><td>157.1</td><td>0.530</td><td>228/234</td></tr><tr><td>All prepared sizes</td><td>4</td><td>Decode</td><td>492.3</td><td>431.0</td><td>0.875</td><td>229/234</td></tr></tbody></table></div><p class="caption">Rust/C elapsed-time ratios below 1 favor Rust. All-size means include smaller images; they are not interchangeable with the largest-image means above.</p><details><summary>How stages qualify</summary><p>Every one of a stage’s 30 rounds must be marked gate_clean. Overall, 913/936 stages qualify; the other 23 remain in the original receipt and artifacts. Qualification is based on load, not speed. These are descriptive fixed-set means, without a population confidence interval.</p></details></section>
+<section class="panel"><h2>What this comparison covers</h2><p>C is SVT-JPEG-XS 0.10 plus three explicit reconstruction corrections, with NATIVE=OFF and LTO=OFF. Rust uses thin LTO and runtime dispatch, without target-cpu=native. Both reuse output buffers. The input is RGB8 at 2/4/8 bpp, two presets, and H5/V2; tiny images use 8 bpp only.</p><div class="callout"><strong>Historical binary, explicit limits.</strong> The timing binary precedes the package rename, stable SIMD dependency update and later explicit C wrapping flag. Current-build timing has not been remeasured. These frame-call results do not establish streaming deadlines, network/display latency, subsampled/high-depth video rates or performance against current C main.</div><p class="caption">Original benchmark resource receipt: rc=0, 1760s, peak RSS 0.85 GiB. Artifact/input audit: rc=0, peak RSS 0.06 GiB. These are recorded run scopes, not isolated codec memory.</p></section>
+<footer><p><a href="../i270_frame_calls_2026-11-09.md">Full measurement notes</a> · <a href="../i270_frame_calls_2026-11-09.json">Source receipt</a> · <a href="../README.md">Protocol and other cohorts</a></p><p>Source JSON SHA-256: <code>c768ff4491de6e167b6fad9f94c126e07a28794888d12d94969ef7ace8524429</code>. Regenerate with <code>tools/render-benchmark-report.py</code>. No original samples or timing groups were discarded to make this view.</p></footer></html>
