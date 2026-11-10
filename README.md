@@ -52,6 +52,7 @@ fn main() -> Result<(), Error> {
 
 See the [complete example](rust/crates/zenjpegxs/examples/encode_rgb.rs),
 [output reuse](docs/ENCODER-OUTPUT-REUSE.md) and [packet API](docs/PACKET-API.md).
+`with_bpp(4.0)` is a short alias for `with_target_bits_per_pixel(4.0)`.
 Reusable `EncoderConfig` settings have no dimensions or pixel format. A job
 creates a lazy executor; each `ImageRef` supplies its own geometry and storage.
 See the [API guide and migration](docs/ENCODER-API.md) for one-shot, retained and

@@ -114,3 +114,8 @@ records zero extra allocations across nine additional frames for both schedules
 at one/four workers. These are correctness/allocation checks, not new throughput
 or end-to-end latency measurements. The complete upstream case matrix was not
 rerun for this API-only refactor.
+
+The [numeric-rate refresh](../benchmarks/encoder_rate_api_2026-11-10.json)
+records the explicit rate name, floating-point alias, exact-ratio builder and
+conversion/error controls: 51 product units in the Linux workspace gate, seven
+no_std API tests, two focused native macOS ARM64 rate tests, and Rust 1.89 checks.
