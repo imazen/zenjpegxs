@@ -59,8 +59,9 @@ creates a lazy executor; each `ImageRef` supplies its own geometry and storage.
 See the [API guide and migration](docs/ENCODER-API.md) for one-shot, retained and
 packet encoding, and the scope of the zencodec design alignment. The
 [revised API proposal](docs/ENCODER-API-DESIGN.md) separates output budgets,
-fidelity, shared jobs and native/video sessions; those extensions are not yet
-implemented.
+fidelity, shared jobs and native/video sessions; the shared image/media integration is described in the
+[shared API guide](docs/SHARED-CODEC-API.md). Remaining coding extensions stay
+tracked separately.
 
 The [command-line tools](rust/crates/jpegxs-cli/README.md), `jpegxs-enc` and
 `jpegxs-dec`, accept SVT-style raw-frame/codestream arguments with helpful
@@ -115,9 +116,9 @@ remain unqualified.
 The [interoperability audit](docs/INTEROPERABILITY.md) records tests against
 oxideav-jpegxs 0.0.9 and ticoraw 0.2.0, including a profile-signalling defect in
 49/133 of our/SVT default configurations. Explicit profile/level controls pass
-45/45 with unmodified OxideAV at 8/10/12-bit fixed rate. The proposed
-[media session, queue and cancellation controls](docs/MEDIA-CONTROL-DESIGN.md)
-are not implemented yet.
+45/45 with unmodified OxideAV at 8/10/12-bit fixed rate. Optional shared image jobs and bounded media sessions now implement the
+[shared contracts](docs/SHARED-CODEC-API.md), including cancellation boundaries.
+The [media design](docs/MEDIA-CONTROL-DESIGN.md) retains broader scheduling goals.
 
 ## Licence
 

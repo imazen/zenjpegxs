@@ -1,0 +1,92 @@
+# Shared codec and media contracts
+
+The `zencodec` feature implements the shared encoder traits on `jpegxs::EncoderConfig`
+and provides `jpegxs::codec::DecoderConfig`. The `media` feature also provides bounded
+complete-frame video sessions. This initial integration pins zencodec main at
+`1fb997bb` and its paired zenpixels revision; it is part of the open API review.
+The native planar and packet APIs remain usable without these dependencies.
+
+```rust,ignore
+use jpegxs::EncoderConfig;
+use zencodec::{encode::EncodeJob, decode::DecoderConfig as _};
+
+let settings = EncoderConfig::new().with_lossless(true);
+let encoded = settings.shared_job().encode(pixels)?;
+// No-transform JPEG XS does not identify R/G/B component roles. This assertion
+// must come from the application or enclosing container, never a format guess.
+let decoded = jpegxs::codec::DecoderConfig::default()
+    .with_rgb_components()
+    .decode(encoded.data())?;
+```
+
+## Image interpretation and admission
+
+The shared packed route accepts RGB8 and straight RGBA8, including padded rows.
+It returns unknown transfer/primaries by default: a raw codestream does not carry
+ICC, CICP, EXIF or XMP. `with_source_color` attaches externally established facts
+without converting samples. An untransformed three/four-component stream needs
+`with_rgb_components`; transformed RGB is identified from its header.
+Other sampling and 9–14-bit component codes use the native or media route.
+
+`shared_job` retains Pulse and resource limits. Width, height, pixels, frame count,
+total pixels, input bytes and completed encoded-output limits are checked.
+Sequential policy selects one native worker. A requested memory cap is explicitly
+refused: native workspace accounting is not qualified. No memory-bound capability
+is advertised. Allocations controlled by the adapter are fallible.
+
+Best-effort metadata setters do not create absent carriers. Orientation is baked
+into samples. Checked retention accepts an empty filtered record and refuses
+fields the codestream cannot carry; later conflicting setters fail before output.
+Explicit stored-orientation preservation refuses a nonidentity orientation.
+`plan_encode` reports complete-raster acquisition, output at finish, absent color
+carriers and the actual spatial transform. It does not promise a metric score or
+that a fixed bit budget is feasible for every small image.
+
+## Incremental decoding
+
+`DecodeJob::dyn_incremental_decoder` uses native slice reconstruction for fixed-rate
+streams. Header geometry is admitted before native frame allocation. Only a bounded
+header/slice packet and reconstruction scratch are retained on this route. Exact
+lossless currently retains the complete compressed frame and uses the native frame
+decoder. Both routes preserve one-shot pixels, support arbitrary byte chunks and
+write final rows through caller-owned, strided sink buffers. The packet bound is
+64 MiB. Whole-frame transforms may defer rows until the final slice.
+
+Cancellation is checked around native calls and adapter row/buffer boundaries,
+including after successful sink callbacks. A single native call is not preempted.
+Errors retain their original native cause, and erased incremental sessions enforce
+terminal failure and stable completion. This is functional cancellation evidence,
+not a measured wall-clock responsiveness or streaming-latency claim.
+
+## Video sessions
+
+`codec::media::VideoEncoder` and `VideoDecoder` implement zencodec-media send/receive.
+An immutable `FrameInterpretation` supplies the epoch's geometry, component roles,
+sampling, code depth/placement and color facts. Each submitted frame/header must
+agree. Supported routes include planar RGB/RGBA and YUV420/422/444 at 8–14 bits;
+unsupported layouts refuse explicitly. High-depth input codes are normalized from
+their declared placement; output restores that placement exactly.
+
+Sessions retain native execution state, publish at most one queued result, and
+return `ReceivePending` without taking another input when output is waiting.
+Packets are independently decodable, with unchanged timestamps/durations and no
+lookahead. Retained frame owners remain valid across reset and decoder drop.
+Use the shared fused session wrappers for terminal-error policy. These are
+complete-frame sessions: slice-packet publication remains the native API.
+No container I/O, audio codec or alternate-codec transcode is added here.
+
+## Qualification
+
+`just shared-contract-test` runs the current image and media testkits. Image
+checks cover pixel/cross-path equivalence, orientation, metadata privacy,
+capability/fidelity honesty, color context, typed errors, truncation, incremental
+chunking/cancellation and a sink-triggered timeout regression. A larger fixture
+admits the unchanged fidelity checks: the testkit's 40x24 RGBA image cannot always
+fit the codec's fixed 4-bpp default. Unsupported HDR/gain-map/animation capabilities
+remain false; successful applicability checks do not establish those features.
+
+The video matrix exercises 16 combinations: RGB, RGBA, YUV422 and YUV420 at
+8/10/12/14 bits, with padded rows and high-bit code placement. Both session
+contract checks run, and all 48 explicit changing-frame encodes are independently
+C-decoded and compared to source component codes. This does not measure latency,
+refresh the upstream external-media suite, or qualify every malformed stream.

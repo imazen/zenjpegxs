@@ -74,3 +74,7 @@ pub mod native {
         PlanesRef,
     };
 }
+
+/// Shared image contracts; native frame sessions remain available independently.
+#[cfg(feature = "zencodec")]
+pub mod codec;

@@ -17,3 +17,7 @@ debug = "line-tables-only"
 # Differential runs compare output, so arithmetic stays wrapping and fast.
 [profile.test]
 opt-level = 2
+
+# Paired shared-contract cohort; remove when these revisions are published.
+[patch.crates-io]
+zenpixels = { git = "https://github.com/imazen/zenpixels", rev = "fde59b96632557592cffa9b7301acd8db96ed078" }

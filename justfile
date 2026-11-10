@@ -563,3 +563,7 @@ encoder-api-test:
     TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 6G --jobs 4 -- cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets --features avx512 -- -D warnings
     TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 6G --jobs 4 -- cargo check --manifest-path rust/Cargo.toml -p jpegxs --lib --no-default-features
     TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 6G --jobs 4 -- cargo run --manifest-path rust/Cargo.toml -p jpegxs --example encode_rgb
+
+# Shared contracts pinned to zencodec main; serializes with the upstream lane.
+shared-contract-test:
+    flock "$HOME/tmp/jpegxs-20261110-heavy.lock" {{heavy_runner}} --mem 6G --jobs 4 -- cargo test --manifest-path rust/Cargo.toml -p jpegxs --features media --test shared_contracts --test media_contracts

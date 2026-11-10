@@ -1,0 +1,617 @@
+//! Shared image jobs. Raw codestreams carry no transfer function, primaries,
+//! ICC, EXIF or XMP. Decoding leaves color unknown unless the caller supplies
+//! container/source facts with [`DecoderConfig::with_source_color`].
+//! The shared image route supports 8-bit RGB/RGBA; native planes retain their
+//! broader precision/sampling support. Image encoding requires a complete frame.
+use alloc::{borrow::Cow, boxed::Box, vec::Vec};
+use zencodec::decode::{DecodeCapabilities, DecodeOutput, OutputInfo, SourceColor};
+use zencodec::encode::{EncodeCapabilities, EncodeOutput};
+use zencodec::enough::Stop;
+use zencodec::{
+    CodecError, ErrorCategory, ImageError, ImageFormat, ImageFormatDefinition, ImageInfo,
+    InvalidKind, Metadata, RequestError, ResourceError, ResourceLimits, SharedPulse, Unsupported,
+    UnsupportedOperation,
+};
+use zenpixels::{PixelBuffer, PixelDescriptor, PixelSlice};
+
+/// Raw JPEG XS codestream registration (containers register separately).
+pub static FORMAT: ImageFormatDefinition = ImageFormatDefinition::new(
+    "jpegxs",
+    None,
+    "JPEG XS",
+    "jxs",
+    &["jxs"],
+    "image/jxs",
+    &["image/jxs"],
+    true,
+    false,
+    true,
+    true,
+    2,
+    |b| b.starts_with(&[0xff, 0x10]),
+);
+const FORMAT_ID: ImageFormat = ImageFormat::Custom(&FORMAT);
+const DESCRIPTORS: &[PixelDescriptor] = &[PixelDescriptor::RGB8, PixelDescriptor::RGBA8];
+static ENCODE_CAPS: EncodeCapabilities = EncodeCapabilities::new()
+    .with_lossless(true)
+    .with_lossy(true)
+    .with_native_alpha(true)
+    .with_stop(true)
+    .with_enforces_max_pixels(true);
+static DECODE_CAPS: DecodeCapabilities = DecodeCapabilities::new()
+    .with_cheap_probe(true)
+    .with_incremental(true)
+    .with_native_alpha(true)
+    .with_stop(true)
+    .with_enforces_max_pixels(true)
+    .with_enforces_max_input_bytes(true);
+
+pub(crate) fn native_error(e: crate::Error) -> CodecError {
+    let c = match e {
+        crate::Error::InvalidBitstream => ErrorCategory::Image(ImageError::Malformed),
+        crate::Error::BitstreamTooShort => ErrorCategory::Image(ImageError::UnexpectedEof),
+        crate::Error::OutOfMemory => ErrorCategory::Resource(ResourceError::OutOfMemory),
+        _ => ErrorCategory::Request(RequestError::Invalid(InvalidKind::Parameters)),
+    };
+    CodecError::from_parts(Some("jpegxs"), c, Box::new(e))
+}
+fn unsupported(op: UnsupportedOperation) -> CodecError {
+    CodecError::from_parts(
+        Some("jpegxs"),
+        ErrorCategory::Request(RequestError::Unsupported(op)),
+        Box::new(op),
+    )
+}
+fn invalid() -> CodecError {
+    native_error(crate::Error::BadParameter)
+}
+fn limit(e: zencodec::LimitExceeded) -> CodecError {
+    CodecError::from_parts(
+        Some("jpegxs"),
+        ErrorCategory::Resource(ResourceError::Limits(e.kind())),
+        Box::new(e),
+    )
+}
+fn zeroes(n: usize) -> Result<Vec<u8>, CodecError> {
+    let mut v = Vec::new();
+    v.try_reserve_exact(n)
+        .map_err(|_| native_error(crate::Error::OutOfMemory))?;
+    v.resize(n, 0);
+    Ok(v)
+}
+#[derive(Clone, Default)]
+struct Control {
+    pulse: Option<SharedPulse>,
+    limits: ResourceLimits,
+}
+impl Control {
+    fn check(&self) -> Result<(), CodecError> {
+        if let Some(p) = &self.pulse {
+            p.check()
+                .map_err(|r| CodecError::new(Some("jpegxs"), ErrorCategory::Stopped(r)))?;
+        }
+        Ok(())
+    }
+    fn dimensions(&self, w: u32, h: u32) -> Result<(), CodecError> {
+        self.check()?;
+        if !(4..=65535).contains(&w) || !(1..=65535).contains(&h) {
+            return Err(invalid());
+        }
+        self.limits.check_dimensions(w, h).map_err(limit)?;
+        self.limits.check_frames(1).map_err(limit)?;
+        self.limits
+            .check_total_pixels(u64::from(w) * u64::from(h))
+            .map_err(limit)?;
+        // A backend scratch accounting model is not yet qualified. Refuse a cap
+        // instead of accepting it without enforcement.
+        if self.limits.max_memory_bytes.is_some() {
+            return Err(native_error(crate::Error::UnsupportedConfiguration(
+                "shared JPEG XS memory accounting is not qualified; omit max_memory_bytes and bound image dimensions instead",
+            )));
+        }
+        Ok(())
+    }
+}
+
+/// Per-operation shared encoder controls. Construct through the shared trait.
+pub struct EncodeJob {
+    config: crate::EncoderConfig,
+    control: Control,
+    metadata: Metadata,
+    required_metadata: Option<Metadata>,
+    orientation: zencodec::encode::EncodeOrientation,
+}
+/// One shared image encode, with limits and cancellation retained from its job.
+pub struct Encoder {
+    job: EncodeJob,
+}
+impl zencodec::encode::EncoderConfig for crate::EncoderConfig {
+    type Error = CodecError;
+    type Job = EncodeJob;
+    fn format() -> ImageFormat {
+        FORMAT_ID
+    }
+    fn supported_descriptors() -> &'static [PixelDescriptor] {
+        DESCRIPTORS
+    }
+    fn capabilities() -> &'static EncodeCapabilities {
+        &ENCODE_CAPS
+    }
+    fn with_lossless(self, v: bool) -> Self {
+        crate::EncoderConfig::with_lossless(self, v)
+    }
+    fn is_lossless(&self) -> Option<bool> {
+        Some(crate::EncoderConfig::is_lossless(self))
+    }
+    fn job(self) -> EncodeJob {
+        EncodeJob {
+            config: self,
+            control: Control::default(),
+            metadata: Metadata::none(),
+            required_metadata: None,
+            orientation: zencodec::encode::EncodeOrientation::Bake,
+        }
+    }
+}
+impl zencodec::encode::EncodeJob for EncodeJob {
+    type Error = CodecError;
+    type Enc = Encoder;
+    type AnimationFrameEnc = ();
+    fn with_pulse(mut self, p: SharedPulse) -> Self {
+        self.control.pulse = Some(p);
+        self
+    }
+    fn with_limits(mut self, l: ResourceLimits) -> Self {
+        self.control.limits = l;
+        self
+    }
+    fn with_metadata(mut self, m: Metadata) -> Self {
+        self.metadata = m;
+        self
+    }
+    fn try_set_orientation_mode(
+        &mut self,
+        mode: zencodec::encode::EncodeOrientation,
+    ) -> Result<(), UnsupportedOperation> {
+        match mode {
+            zencodec::encode::EncodeOrientation::Bake => {}
+            zencodec::encode::EncodeOrientation::PreserveStored
+                if self.metadata.orientation.is_identity() => {}
+            _ => return Err(UnsupportedOperation::EncodeOrientation),
+        }
+        self.orientation = mode;
+        Ok(())
+    }
+    fn try_set_metadata_policy(
+        &mut self,
+        meta: Metadata,
+        policy: zencodec::MetadataPolicy,
+    ) -> Result<(), zencodec::decode::BoxedError> {
+        let filtered = zenmeta::metadata::filter(&meta, &policy);
+        // The codestream carries no metadata. A checked retention request may
+        // clear all metadata, but cannot promise an absent carrier. Baking an
+        // orientation is authorized separately through the orientation mode.
+        if filtered != Metadata::none() {
+            return Err(Box::new(UnsupportedOperation::MetadataRetention));
+        }
+        self.metadata = filtered.clone();
+        self.required_metadata = Some(filtered);
+        Ok(())
+    }
+    fn plan_encode(
+        &self,
+        declaration: &zencodec::encode::EncodeDeclaration<'_>,
+    ) -> Result<zencodec::encode::EncodePlan, zencodec::decode::BoxedError> {
+        self.validate()?;
+        self.control
+            .dimensions(declaration.width, declaration.height)?;
+        let d = declaration.descriptor;
+        if !d.layout_compatible(PixelDescriptor::RGB8)
+            && !d.layout_compatible(PixelDescriptor::RGBA8)
+        {
+            return Err(Box::new(unsupported(UnsupportedOperation::PixelFormat)));
+        }
+        if declaration.exact_depth.is_some() {
+            return Err(Box::new(unsupported(UnsupportedOperation::PixelFormat)));
+        }
+        let mut plan = zencodec::encode::EncodePlan::whole_raster()
+            .with_carriers(zencodec::encode::ColorCarriers::default());
+        plan.orientation = Some(zencodec::encode::OrientationPlan::baked(
+            self.metadata.orientation,
+        ));
+        Ok(plan)
+    }
+    fn encoder(self) -> Result<Encoder, CodecError> {
+        self.validate()?;
+        self.control.check()?;
+        self.config.clone().job().encoder().map_err(native_error)?;
+        Ok(Encoder { job: self })
+    }
+    fn animation_frame_encoder(self) -> Result<(), CodecError> {
+        Err(unsupported(UnsupportedOperation::AnimationEncode))
+    }
+}
+impl EncodeJob {
+    fn validate(&self) -> Result<(), CodecError> {
+        if self
+            .required_metadata
+            .as_ref()
+            .is_some_and(|m| m != &self.metadata)
+        {
+            return Err(unsupported(UnsupportedOperation::MetadataRetention));
+        }
+        if matches!(
+            self.orientation,
+            zencodec::encode::EncodeOrientation::PreserveStored
+        ) && !self.metadata.orientation.is_identity()
+        {
+            return Err(unsupported(UnsupportedOperation::EncodeOrientation));
+        }
+        Ok(())
+    }
+}
+impl crate::EncoderConfig {
+    /// Start a shared image job carrying metadata, Pulse and resource limits.
+    /// The native [`crate::EncoderConfig::job`] remains allocation-free and
+    /// accepts codec-native planar images independently of this feature.
+    pub fn shared_job(self) -> EncodeJob {
+        zencodec::encode::EncoderConfig::job(self)
+    }
+}
+impl zencodec::encode::Encoder for Encoder {
+    type Error = CodecError;
+    fn reject(op: UnsupportedOperation) -> CodecError {
+        unsupported(op)
+    }
+    fn encode(self, pixels: PixelSlice<'_>) -> Result<EncodeOutput, CodecError> {
+        encode_pixels(self.job, pixels)
+    }
+}
+fn encode_pixels(job: EncodeJob, p: PixelSlice<'_>) -> Result<EncodeOutput, CodecError> {
+    let d = p.descriptor();
+    let channels = if d.layout_compatible(PixelDescriptor::RGB8) {
+        3
+    } else if d.layout_compatible(PixelDescriptor::RGBA8) {
+        4
+    } else {
+        return Err(unsupported(UnsupportedOperation::PixelFormat));
+    };
+    // Alpha association is sample interpretation, not just byte layout.
+    if channels == 4 && d.alpha != PixelDescriptor::RGBA8.alpha {
+        return Err(unsupported(UnsupportedOperation::PixelFormat));
+    }
+    let orientation = job.metadata.orientation;
+    let (w, h) = orientation.output_dimensions(p.width(), p.rows());
+    job.control.dimensions(w, h)?;
+    let n = (w as usize).checked_mul(h as usize).ok_or_else(invalid)?;
+    let mut planes = [Vec::new(), Vec::new(), Vec::new(), Vec::new()];
+    for plane in planes.iter_mut().take(channels) {
+        *plane = zeroes(n)?;
+    }
+    for y in 0..p.rows() {
+        job.control.check()?;
+        let row = p.row(y);
+        for x in 0..p.width() {
+            let (dx, dy) = orientation.forward_map(x, y, p.width(), p.rows());
+            let at = dy as usize * w as usize + dx as usize;
+            for c in 0..channels {
+                planes[c][at] = row[x as usize * channels + c];
+            }
+        }
+    }
+    let image = crate::ImageRef::from_u8(
+        w,
+        h,
+        if channels == 4 {
+            crate::ColourFormat::Rgba
+        } else {
+            crate::ColourFormat::Rgb
+        },
+        core::array::from_fn(|i| (planes[i].as_slice(), w as usize)),
+    )
+    .map_err(native_error)?;
+    let mut config = job.config;
+    if !job.control.limits.threading.is_parallel() {
+        config = config.with_threads(1);
+    }
+    // Preserve the selected transform. With no RCT, component roles must be
+    // supplied externally to the decoder; colorimetry is always external.
+    let out = config.encode(image).map_err(native_error)?;
+    job.control.check()?;
+    job.control
+        .limits
+        .check_output_size(out.data.len() as u64)
+        .map_err(limit)?;
+    Ok(EncodeOutput::new(out.data, FORMAT_ID))
+}
+
+/// Shared-image decoder settings. Default color is unknown, as in the codestream.
+#[derive(Clone, Default)]
+pub struct DecoderConfig {
+    native: crate::DecoderConfig,
+    source: SourceColor,
+    rgb_components: bool,
+}
+impl DecoderConfig {
+    /// Supply native scheduling/resolution settings.
+    pub fn new(native: crate::DecoderConfig) -> Self {
+        Self {
+            native,
+            source: SourceColor::default(),
+            rgb_components: false,
+        }
+    }
+    /// Declare that untransformed full-resolution components are ordered R/G/B[/A].
+    /// This assertion must come from the container or application; it is not
+    /// inferred from a preference list or from three/four-component sampling.
+    pub fn with_rgb_components(mut self) -> Self {
+        self.rgb_components = true;
+        self
+    }
+    /// Attach externally established container/source color facts without conversion.
+    pub fn with_source_color(mut self, source: SourceColor) -> Self {
+        self.source = source;
+        self
+    }
+}
+/// Per-image shared decode controls.
+#[derive(Clone)]
+pub struct DecodeJob {
+    config: DecoderConfig,
+    control: Control,
+}
+/// Deferred shared decode; admission happens before native frame allocation.
+pub struct Decoder<'a> {
+    job: DecodeJob,
+    data: Cow<'a, [u8]>,
+    info: ImageInfo,
+    desc: PixelDescriptor,
+}
+impl zencodec::decode::DecoderConfig for DecoderConfig {
+    type Error = CodecError;
+    type Job<'a> = DecodeJob;
+    fn formats() -> &'static [ImageFormat] {
+        &[FORMAT_ID]
+    }
+    fn supported_descriptors() -> &'static [PixelDescriptor] {
+        DESCRIPTORS
+    }
+    fn capabilities() -> &'static DecodeCapabilities {
+        &DECODE_CAPS
+    }
+    fn job<'a>(self) -> Self::Job<'a> {
+        DecodeJob {
+            config: self,
+            control: Control::default(),
+        }
+    }
+}
+impl DecodeJob {
+    fn admission(&self, data: &[u8]) -> Result<(ImageInfo, PixelDescriptor), CodecError> {
+        self.control.check()?;
+        self.control
+            .limits
+            .check_input_size(data.len() as u64)
+            .map_err(limit)?;
+        if data.is_empty() {
+            return Err(native_error(crate::Error::BitstreamTooShort));
+        }
+        let f = crate::probe_frame(data, true, self.config.native.proxy).map_err(native_error)?;
+        let l = f
+            .layout
+            .ok_or_else(|| unsupported(UnsupportedOperation::PixelFormat))?;
+        self.control.dimensions(l.width, l.height)?;
+        if l.bit_depth != 8
+            || !(matches!(
+                l.format,
+                crate::ColourFormat::Rgb | crate::ColourFormat::Rgba
+            ) || self.config.rgb_components
+                && matches!(
+                    l.format,
+                    crate::ColourFormat::Yuv444 | crate::ColourFormat::FourComponents
+                ))
+        {
+            return Err(unsupported(UnsupportedOperation::PixelFormat));
+        }
+        let d = if l.plane_count == 4 {
+            PixelDescriptor::RGBA8
+        } else {
+            PixelDescriptor::RGB8
+        };
+        let mut info = ImageInfo::new(l.width, l.height, FORMAT_ID)
+            .with_alpha(l.plane_count == 4)
+            .with_bit_depth(8)
+            .with_channel_count(l.plane_count)
+            .with_source_color(self.config.source.clone());
+        // The raw format has no default transfer/primaries. Only explicit source
+        // facts authorize a color label; the legacy helper assumes sRGB otherwise.
+        let desc = if self.config.source.cicp.is_some() || self.config.source.icc_profile.is_some()
+        {
+            zencodec::helpers::descriptor_for_decoded_pixels_v2(
+                if l.plane_count == 4 {
+                    zenpixels::PixelFormat::Rgba8
+                } else {
+                    zenpixels::PixelFormat::Rgb8
+                },
+                &self.config.source,
+                None,
+            )
+        } else {
+            d
+        };
+        info.source_color.bit_depth = Some(8);
+        info.source_color.channel_count = Some(l.plane_count);
+        Ok((info, desc))
+    }
+}
+impl<'a> zencodec::decode::DecodeJob<'a> for DecodeJob {
+    type Error = CodecError;
+    type Dec = Decoder<'a>;
+    type StreamDec = Unsupported<CodecError>;
+    type AnimationFrameDec = Unsupported<CodecError>;
+    fn with_pulse(mut self, p: SharedPulse) -> Self {
+        self.control.pulse = Some(p);
+        self
+    }
+    fn with_limits(mut self, l: ResourceLimits) -> Self {
+        self.control.limits = l;
+        self
+    }
+    fn probe(&self, data: &[u8]) -> Result<ImageInfo, CodecError> {
+        self.admission(data).map(|v| v.0)
+    }
+    fn output_info(&self, data: &[u8]) -> Result<OutputInfo, CodecError> {
+        let (i, d) = self.admission(data)?;
+        Ok(OutputInfo::full_decode(i.width, i.height, d))
+    }
+    fn decoder(
+        self,
+        data: Cow<'a, [u8]>,
+        _preferred: &[PixelDescriptor],
+    ) -> Result<Decoder<'a>, CodecError> {
+        let (info, desc) = self.admission(&data)?;
+        Ok(Decoder {
+            job: self,
+            data,
+            info,
+            desc,
+        })
+    }
+    fn push_decoder(
+        self,
+        data: Cow<'a, [u8]>,
+        sink: &mut dyn zencodec::decode::DecodeRowSink,
+        preferred: &[PixelDescriptor],
+    ) -> Result<OutputInfo, CodecError> {
+        use zencodec::decode::Decode;
+        let control = self.control.clone();
+        let output = self.decoder(data, preferred)?.decode()?;
+        let pixels = output.pixels();
+        let wrap = |e| {
+            CodecError::from_parts(
+                Some("jpegxs"),
+                ErrorCategory::Internal(zencodec::InternalKind::Dependency),
+                e,
+            )
+        };
+        control.check()?;
+        sink.begin(pixels.width(), pixels.rows(), pixels.descriptor())
+            .map_err(wrap)?;
+        control.check()?;
+        let mut at = 0;
+        while at < pixels.rows() {
+            control.check()?;
+            let rows = sink.max_buffer_rows().get().min(pixels.rows() - at);
+            let mut dst = sink
+                .provide_next_buffer(at, rows, pixels.width(), pixels.descriptor())
+                .map_err(wrap)?;
+            if dst.width() != pixels.width()
+                || dst.rows() != rows
+                || dst.descriptor() != pixels.descriptor()
+            {
+                return Err(invalid());
+            }
+            control.check()?;
+            for y in 0..rows {
+                dst.row_mut(y).copy_from_slice(pixels.row(at + y));
+            }
+            at += rows;
+        }
+        control.check()?;
+        sink.finish().map_err(wrap)?;
+        control.check()?;
+        Ok(OutputInfo::full_decode(
+            pixels.width(),
+            pixels.rows(),
+            pixels.descriptor(),
+        ))
+    }
+    fn dyn_incremental_decoder(
+        self,
+        _preferred: &[PixelDescriptor],
+    ) -> Result<Box<zencodec::decode::DynIncrementalDecoder>, zencodec::decode::BoxedError> {
+        self.control.check()?;
+        Ok(zencodec::decode::erase_incremental(
+            incremental::Incremental::new(self),
+        ))
+    }
+    fn streaming_decoder(
+        self,
+        _data: Cow<'a, [u8]>,
+        _preferred: &[PixelDescriptor],
+    ) -> Result<Self::StreamDec, CodecError> {
+        Err(unsupported(UnsupportedOperation::RowLevelDecode))
+    }
+    fn animation_frame_decoder(
+        self,
+        _data: Cow<'a, [u8]>,
+        _preferred: &[PixelDescriptor],
+    ) -> Result<Self::AnimationFrameDec, CodecError> {
+        Err(unsupported(UnsupportedOperation::AnimationDecode))
+    }
+}
+impl zencodec::decode::Decode for Decoder<'_> {
+    type Error = CodecError;
+    fn decode(self) -> Result<DecodeOutput, CodecError> {
+        self.job.control.check()?;
+        let mut config = self.job.config.native;
+        if !self.job.control.limits.threading.is_parallel() {
+            config.threads = 1;
+        }
+        let mut decoder = crate::Decoder::new(&self.data, config).map_err(native_error)?;
+        let l = decoder.layout();
+        let n = (l.width as usize)
+            .checked_mul(l.height as usize)
+            .ok_or_else(invalid)?;
+        let mut a = zeroes(n)?;
+        let mut b = zeroes(n)?;
+        let mut c = zeroes(n)?;
+        let mut d = if l.plane_count == 4 {
+            zeroes(n)?
+        } else {
+            Vec::new()
+        };
+        let decoded = decoder
+            .decode(
+                &self.data,
+                crate::PlanesMut::U8([
+                    (&mut a, l.width as usize),
+                    (&mut b, l.width as usize),
+                    (&mut c, l.width as usize),
+                    (&mut d, l.width as usize),
+                ]),
+            )
+            .map_err(native_error)?;
+        if decoded.bytes_consumed != self.data.len() {
+            return Err(native_error(crate::Error::InvalidBitstream));
+        }
+        self.job.control.check()?;
+        let channels = l.plane_count as usize;
+        let mut bytes = zeroes(n.checked_mul(channels).ok_or_else(invalid)?)?;
+        let planes = [a, b, c, d];
+        for y in 0..l.height as usize {
+            self.job.control.check()?;
+            for x in 0..l.width as usize {
+                let i = y * l.width as usize + x;
+                for c in 0..channels {
+                    bytes[i * channels + c] = planes[c][i];
+                }
+            }
+        }
+        let mut pixels =
+            PixelBuffer::from_vec(bytes, l.width, l.height, self.desc).map_err(|_| invalid())?;
+        if self.job.config.source.icc_profile.is_some() || self.job.config.source.cicp.is_some() {
+            pixels = pixels.with_color_context(alloc::sync::Arc::new(
+                self.job.config.source.to_color_context(),
+            ));
+        }
+        self.job.control.check()?;
+        Ok(DecodeOutput::new(pixels, self.info))
+    }
+}
+
+/// Bounded complete-frame video sessions on the shared media contracts.
+#[cfg(feature = "media")]
+pub mod media;
+
+mod incremental;
