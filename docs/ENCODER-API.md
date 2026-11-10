@@ -95,6 +95,46 @@ The session API remains available for integration/oracle code that deliberately
 binds geometry during construction. The CLI continues using that route, with
 unchanged flags and output contracts. Existing decoder entry points are unchanged.
 
+## Rate semantics and future extension points
+
+The current lossy BPP setters select a **fixed codestream size**, including
+headers and padding, rounded to bytes. They are not a maximum-size request.
+Lossless mode ignores BPP and emits the actual size. Application allocation or
+output limits are separate from a compression rate target.
+
+Future extensions should preserve these distinctions rather than silently
+changing the existing setters:
+
+- **Output budget:** fixed BPP, exact bytes per frame, an upper byte bound, and
+  unconstrained output are distinct policies. Only fixed BPP and the existing
+  lossless variable-size path are implemented. An upper-bound mode needs rate
+  allocation/packing support and correct header lengths; stripping trailing
+  zero bytes is not a valid implementation.
+- **Fidelity:** losslessness and transform/sample precision are separate from
+  output budgeting. An unconstrained budget alone must not claim exact pixels.
+  An explicit byte ceiling is an error boundary, not permission to change a
+  requested fidelity contract.
+- **Latency and layout:** rate-allocation buffer allowance in lines is distinct
+  from thread count and CPU scheduling. Future column geometry and existing
+  slice height belong to coding/layout controls, with truthful latency and
+  resource admission.
+- **Band weighting:** visual/PSNR policies and explicit per-band gains/priorities
+  need a dedicated validated setting. The current coefficient quantizer choice
+  is not a generic quality scale.
+- **Input and transform capabilities:** expanded precision, monochrome encoding,
+  Bayer/CFA transforms and nonlinear transforms need explicit capability and
+  interpretation validation. Some related decoding tools
+  already exist; that does not establish encoding support.
+- **Temporal sessions:** future temporal coding needs persistent frame history,
+  refresh/reset behavior and configuration epochs through the media session
+  contracts. Reusing workers for independent images does not provide temporal
+  coding. Automatic geometry replacement in the current image executor must
+  not silently carry dependent-frame history across a configuration change.
+
+These are design extension points, not new API signatures or implemented modes.
+When adding a typed output-budget setting, keep one authoritative rate policy;
+do not leave conflicting floating-point, rational and byte targets active.
+
 ## Relationship to zencodec
 
 The native API follows the Config → Job → Executor ownership and input-binding
