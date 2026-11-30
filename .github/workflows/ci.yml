@@ -112,29 +112,27 @@ jobs:
         run: cargo check --locked -p jpegxs --lib --no-default-features
 
   i686:
-    name: fixtures (i686-unknown-linux-gnu, cross)
+    name: fixtures (i686-unknown-linux-gnu)
     needs: oracle
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
-      - uses: taiki-e/install-action@v2
         with:
-          tool: cross
+          targets: i686-unknown-linux-gnu
+      - name: Install 32-bit linker support
+        run: sudo apt-get update && sudo apt-get install -y gcc-multilib
       - uses: actions/download-artifact@v8
         with:
           name: c-fixtures
           path: fixtures
       - name: C fixtures, 1 and 4 workers
-        working-directory: tools/wasm-gate
-        env:
-          ZENJPEGXS_RUNTIME_FIXTURES: ${{ github.workspace }}/fixtures
         run: |
-          cross run --locked --target i686-unknown-linux-gnu -- "$ZENJPEGXS_RUNTIME_FIXTURES" 1
-          cross run --locked --target i686-unknown-linux-gnu -- "$ZENJPEGXS_RUNTIME_FIXTURES" 4
+          cargo run --locked --manifest-path tools/wasm-gate/Cargo.toml --target i686-unknown-linux-gnu -- "$GITHUB_WORKSPACE/fixtures" 1
+          cargo run --locked --manifest-path tools/wasm-gate/Cargo.toml --target i686-unknown-linux-gnu -- "$GITHUB_WORKSPACE/fixtures" 4
       - name: CLI tests
         working-directory: rust
-        run: cross test --locked --target i686-unknown-linux-gnu -p jpegxs-cli --all-targets
+        run: cargo test --locked --target i686-unknown-linux-gnu -p jpegxs-cli --all-targets
 
   wasm:
     name: fixtures (wasm32-wasip1, wasmtime)
