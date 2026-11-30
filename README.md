@@ -123,7 +123,6 @@ are not implemented yet.
 Code is available under AGPL-3.0-only or an Imazen commercial licence.
 Translated upstream code retains the
 [BSD-2-Clause-Patent notice](LICENSE-UPSTREAM-BSD-2-Clause-Patent.md).
-Public release requires a separate decision.
 
 ## Notice
 
