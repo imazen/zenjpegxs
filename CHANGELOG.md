@@ -8,6 +8,8 @@
 
 ### Added
 
+- Automatic GitHub Actions CI: full C-oracle suite on Linux x86-64/ARM64 and macOS ARM64; C byte/pixel fixture replay on Windows x86-64/ARM64, i686 (cross) and wasm32-wasip1; MSRV 1.89, package-size gate and coverage. `jpegxs` now packages with an exclude list instead of an include list.
+
 - Safe Rust `jpegxs-enc`/`jpegxs-dec` raw-file applications with SVT-style options, incremental packet output/strip decoding, CPU/worker controls, helpful diagnostics and C CLI process comparisons. Alternate-codec transcoding remains deferred.
 
 - Native Windows x86-64/macOS ARM64 fixture execution at workers 1/4, bounded native Windows runtime tooling, and explicit platform qualification scope.

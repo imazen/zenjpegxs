@@ -8,7 +8,11 @@ license.workspace = true
 repository.workspace = true
 publish = false
 readme = "../../../README.md"
-include = ["src/**", "examples/encode_rgb.rs", "Cargo.toml", "README.md", "LICENSE-*"]
+exclude = [
+    "/tests/**", "/benches/**", "/examples/**", "/fuzz/**", "/docs/**",
+    "/benchmarks/**", "/scripts/**", "/tools/**", "/testdata/**",
+    "/justfile", "/CLAUDE.md", "/*.log", "/*.sh", "/*.py",
+]
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(zenjpegxs_internal_tests)"] }

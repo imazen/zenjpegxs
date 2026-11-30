@@ -553,3 +553,7 @@ cli-workspace log:
 
 benchmark-report python="python3":
     TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 4G --jobs 2 -- '{{python}}' tools/render-benchmark-report.py benchmarks/i270_frame_calls_2026-11-09.json benchmarks/reports/i270_2026-11-09.html
+
+# Package jpegxs the way crates.io builds it, and print the file list and size.
+package:
+    cd rust && cargo package --locked -p jpegxs && cargo package --list -p jpegxs && ls -l target/package/jpegxs-*.crate
