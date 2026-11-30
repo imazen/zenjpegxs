@@ -30,7 +30,7 @@ jobs:
           workspaces: rust
       - name: Install build tools (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y ninja-build cmake patch
+        run: sudo apt-get update && sudo apt-get install -y ninja-build cmake patch nasm
       - name: Install build tools (macOS)
         if: runner.os == 'macOS'
         run: brew install ninja
@@ -199,7 +199,7 @@ jobs:
         with:
           tool: cargo-llvm-cov
       - name: Install build tools
-        run: sudo apt-get update && sudo apt-get install -y ninja-build cmake patch
+        run: sudo apt-get update && sudo apt-get install -y ninja-build cmake patch nasm
       - name: Fetch pinned SVT-JPEG-XS reference
         run: |
           sha=$(tr -d '\n\r' < reference/upstream-revision.txt)

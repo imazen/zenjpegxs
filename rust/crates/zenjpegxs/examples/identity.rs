@@ -1,4 +1,6 @@
 //! Whole-frame differential gate. Arguments select explicit suites/cells, never silently skip failures.
+// Index loops mirror the C reference loops; clippy 1.100 flags them.
+#![allow(clippy::needless_range_loop)]
 use jpegxs::*;
 #[derive(Clone, Debug)]
 struct Cell {
