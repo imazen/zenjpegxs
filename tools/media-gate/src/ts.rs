@@ -1,6 +1,6 @@
 //! Single-program JPEG XS MPEG-TS transport for interoperability controls.
 //! Stream-type/descriptor mapping follows the pinned SVT FFmpeg integration.
-use jpegxs::{ColourFormat, Decoder, DecoderConfig, ImageLayout};
+use jpeg_xs::{ColourFormat, Decoder, DecoderConfig, ImageLayout};
 use zencodec_media::container::{MuxFinish, MuxHint, MuxTiming, Muxer};
 use zencodec_media::packet::Packet;
 use zencodec_media::session::SessionError;

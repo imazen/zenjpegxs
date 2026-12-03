@@ -253,7 +253,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"
 
 [[package]]
-name = "jpegxs"
+name = "jpeg-xs"
 version = "0.0.1"
 dependencies = [
  "archmage",
@@ -268,7 +268,7 @@ name = "jpegxs-cli"
 version = "0.0.1"
 dependencies = [
  "archmage",
- "jpegxs",
+ "jpeg-xs",
  "same-file",
 ]
 
@@ -904,7 +904,7 @@ name = "zenjpegxs-cref"
 version = "0.0.1"
 dependencies = [
  "coz",
- "jpegxs",
+ "jpeg-xs",
  "rayon-core",
  "y4m",
  "zenbench",

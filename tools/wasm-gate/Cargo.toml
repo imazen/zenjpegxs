@@ -7,4 +7,4 @@ publish = false
 [workspace]
 
 [dependencies]
-jpegxs = { path = "../../rust/crates/zenjpegxs" }
+jpeg-xs = { path = "../../rust/crates/zenjpegxs" }

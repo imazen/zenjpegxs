@@ -7,7 +7,7 @@ publish = false
 [workspace]
 
 [dependencies]
-jpegxs = { path = "../../rust/crates/zenjpegxs", features = ["std"] }
+jpeg-xs = { path = "../../rust/crates/zenjpegxs", features = ["std"] }
 zencodec = { path = "../../reference/media-deps/zencodec", default-features = false }
 zencodec-media = { path = "../../reference/media-deps/zencodec/zencodec-media" }
 zencodec-io = { path = "../../reference/media-deps/zencodec/zencodec-io", features = ["std"] }

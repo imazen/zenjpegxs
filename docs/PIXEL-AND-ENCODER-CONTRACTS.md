@@ -74,7 +74,7 @@ image state, read pixels or publish output. Creating the executor may therefore
 be lazy: bind its native session when `encode(pixels)` or `begin_declared`
 receives the admitted declaration, not when cloning reusable options.
 
-The intended image flow, **not implemented in jpegxs today**, is:
+The intended image flow, **not implemented in jpeg-xs today**, is:
 
 ```text
 options.clone().job()

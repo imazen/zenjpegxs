@@ -1,5 +1,5 @@
 [package]
-name = "jpegxs"
+name = "jpeg-xs"
 version = "0.0.1"
 description = "JPEG XS encoder and decoder in safe Rust, built on SVT-JPEG-XS"
 edition.workspace = true

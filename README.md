@@ -1,4 +1,4 @@
-# jpegxs
+# jpeg-xs
 
 JPEG XS encoding and decoding in safe Rust, built on
 [SVT-JPEG-XS](https://github.com/OpenVisualCloud/SVT-JPEG-XS) 0.10.0.
@@ -13,12 +13,12 @@ through archmage/magetypes 0.9.31.
 
 ## Use
 
-The package and Rust import are named `jpegxs`. Rust 1.89 or newer is required.
+The package is named `jpeg-xs`; Rust code imports it as `jpeg_xs`. Rust 1.89 or newer is required.
 `std` is enabled by default; `--no-default-features` builds with `no_std + alloc`
 and one worker. Check the library from this checkout with:
 
 ```sh
-cargo check --manifest-path rust/Cargo.toml -p jpegxs
+cargo check --manifest-path rust/Cargo.toml -p jpeg-xs
 ```
 
 This example encodes three planar RGB channels with padded rows, then reuses
@@ -26,7 +26,7 @@ the output allocation for another frame. Strides count samples, including for
 16-bit input:
 
 ```rust
-use jpegxs::{ColourFormat, Encoder, EncoderConfig, Error, PlanesRef};
+use jpeg_xs::{ColourFormat, Encoder, EncoderConfig, Error, PlanesRef};
 
 fn main() -> Result<(), Error> {
     let config = EncoderConfig {
@@ -108,7 +108,7 @@ records first-row timing and the remaining latency gap; the
 
 Separate [integration test tools](docs/FRAMEWORK-INTEGRATION.md) cover
 FFmpeg, GStreamer, MTL and MP4/Matroska/MPEG-TS interoperability. Container muxers
-are not part of the `jpegxs` library. Transport stalls and framework latency
+are not part of the `jpeg-xs` library. Transport stalls and framework latency
 remain unqualified.
 
 The [interoperability audit](docs/INTEROPERABILITY.md) records tests against

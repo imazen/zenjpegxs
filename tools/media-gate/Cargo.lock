@@ -94,7 +94,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "jpegxs"
+name = "jpeg-xs"
 version = "0.0.1"
 dependencies = [
  "archmage",
@@ -239,7 +239,7 @@ dependencies = [
 name = "zenjpegxs-media-gate"
 version = "0.0.0"
 dependencies = [
- "jpegxs",
+ "jpeg-xs",
  "zencodec",
  "zencodec-io",
  "zencodec-media",

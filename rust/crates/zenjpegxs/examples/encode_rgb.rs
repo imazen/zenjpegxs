@@ -1,5 +1,5 @@
 //! Reuse encoded output while reading three borrowed planes with padded rows.
-use jpegxs::{ColourFormat, Encoder, EncoderConfig, Error, PlanesRef};
+use jpeg_xs::{ColourFormat, Encoder, EncoderConfig, Error, PlanesRef};
 
 fn main() -> Result<(), Error> {
     let config = EncoderConfig {

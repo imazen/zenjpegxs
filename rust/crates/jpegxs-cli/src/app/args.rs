@@ -1,5 +1,5 @@
 use super::{Error, Result};
-use jpegxs::{
+use jpeg_xs::{
     ColourFormat, CpuProfile, DecoderConfig, EncoderConfig, ProxyMode, QuantType, RateControl,
     SignHandling, VerticalPrediction,
 };

@@ -7,7 +7,7 @@ publish = false
 [workspace]
 
 [dependencies]
-jpegxs = { path = "../../rust/crates/zenjpegxs" }
+jpeg-xs = { path = "../../rust/crates/zenjpegxs" }
 zenjpegxs-cref = { path = "../../rust/crates/zenjpegxs-cref" }
 oxideav-jpegxs = { version = "=0.0.9", default-features = false }
 ticoraw = { version = "=0.2.0", default-features = false }
