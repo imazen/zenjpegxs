@@ -4,15 +4,21 @@
 //! The shared image route supports 8-bit RGB/RGBA; native planes retain their
 //! broader precision/sampling support. Image encoding requires a complete frame.
 use alloc::{borrow::Cow, boxed::Box, vec::Vec};
-use zencodec::decode::{DecodeCapabilities, DecodeOutput, OutputInfo, SourceColor};
-use zencodec::encode::{EncodeCapabilities, EncodeOutput};
+use zencodec::advanced::{ImageFormatDefinition, Unsupported};
+use zencodec::decode::{
+    BatchMeta, DecodeCapabilities, DecodeOutput, OutputInfo, RowMetadata, SourceColor,
+    StripDimensions,
+};
+use zencodec::encode::{EncodeCapabilities, EncodeOutput, Fidelity};
 use zencodec::enough::Stop;
+use zencodec::errors::{ImageError, InternalKind, InvalidKind, RequestError, ResourceError};
 use zencodec::{
-    CodecError, ErrorCategory, ImageError, ImageFormat, ImageFormatDefinition, ImageInfo,
-    InvalidKind, Metadata, RequestError, ResourceError, ResourceLimits, SharedPulse, Unsupported,
+    CodecError, ErrorCategory, ImageFormat, ImageInfo, Metadata, ResourceLimits, SharedPulse,
     UnsupportedOperation,
 };
-use zenpixels::{PixelBuffer, PixelDescriptor, PixelSlice};
+use zenpixels::{
+    AlphaMode, IccColorSpace, PixelBuf, PixelFormat, PixelView, SampleLayout, SignalRange,
+};
 
 /// Raw JPEG XS codestream registration (containers register separately).
 pub static FORMAT: ImageFormatDefinition = ImageFormatDefinition::new(
@@ -31,7 +37,14 @@ pub static FORMAT: ImageFormatDefinition = ImageFormatDefinition::new(
     |b| b.starts_with(&[0xff, 0x10]),
 );
 const FORMAT_ID: ImageFormat = ImageFormat::Custom(&FORMAT);
-const DESCRIPTORS: &[PixelDescriptor] = &[PixelDescriptor::RGB8, PixelDescriptor::RGBA8];
+const RAW_RGB8: PixelFormat = zencodec::helpers::codec_spec(SampleLayout::RGB8);
+const RAW_RGBA8: PixelFormat = zencodec::helpers::codec_spec(SampleLayout::RGBA8);
+static FORMATS: [PixelFormat; 4] = [
+    PixelFormat::RGB8_SRGB,
+    PixelFormat::RGBA8_SRGB,
+    RAW_RGB8,
+    RAW_RGBA8,
+];
 static ENCODE_CAPS: EncodeCapabilities = EncodeCapabilities::new()
     .with_lossless(true)
     .with_lossy(true)
@@ -132,17 +145,21 @@ impl zencodec::encode::EncoderConfig for crate::EncoderConfig {
     fn format() -> ImageFormat {
         FORMAT_ID
     }
-    fn supported_descriptors() -> &'static [PixelDescriptor] {
-        DESCRIPTORS
+    fn supported_pixel_formats() -> &'static [PixelFormat] {
+        &FORMATS
     }
     fn capabilities() -> &'static EncodeCapabilities {
         &ENCODE_CAPS
     }
-    fn with_lossless(self, v: bool) -> Self {
-        crate::EncoderConfig::with_lossless(self, v)
+    fn with_fidelity(self, fidelity: Fidelity) -> Self {
+        crate::EncoderConfig::with_lossless(self, matches!(fidelity, Fidelity::Lossless))
     }
-    fn is_lossless(&self) -> Option<bool> {
-        Some(crate::EncoderConfig::is_lossless(self))
+    fn resolved_target_fidelity(&self) -> Option<Fidelity> {
+        if crate::EncoderConfig::is_lossless(self) {
+            Some(Fidelity::Lossless)
+        } else {
+            None
+        }
     }
     fn job(self) -> EncodeJob {
         EncodeJob {
@@ -158,7 +175,8 @@ impl zencodec::encode::EncoderConfig for crate::EncoderConfig {
 impl zencodec::encode::EncodeJob for EncodeJob {
     type Error = CodecError;
     type Enc = Encoder;
-    type AnimationFrameEnc = ();
+    type RowEnc = Unsupported<CodecError>;
+    type AnimationFrameEnc = Unsupported<CodecError>;
     fn with_pulse(mut self, p: SharedPulse) -> Self {
         self.control.pulse = Some(p);
         self
@@ -167,7 +185,7 @@ impl zencodec::encode::EncodeJob for EncodeJob {
         self.control.limits = l;
         self
     }
-    fn with_metadata(mut self, m: Metadata) -> Self {
+    fn with_unfiltered_metadata(mut self, m: Metadata) -> Self {
         self.metadata = m;
         self
     }
@@ -209,7 +227,7 @@ impl zencodec::encode::EncodeJob for EncodeJob {
     }
     fn plan_encode(
         &self,
-        declaration: &zencodec::encode::EncodeDeclaration<'_>,
+        declaration: &zencodec::encode::EncodeDeclaration,
     ) -> Result<zencodec::encode::EncodePlan, zencodec::decode::BoxedError> {
         self.validate()?;
         let (width, height) = self
@@ -217,9 +235,10 @@ impl zencodec::encode::EncodeJob for EncodeJob {
             .orientation
             .output_dimensions(declaration.width, declaration.height);
         self.control.dimensions(width, height)?;
-        let d = declaration.descriptor;
-        if !d.layout_compatible(PixelDescriptor::RGB8)
-            && !d.layout_compatible(PixelDescriptor::RGBA8)
+        let layout = declaration.pixel_format.layout();
+        let alpha = declaration.pixel_format.color().alpha();
+        if !((layout == SampleLayout::RGB8 && alpha == AlphaMode::None)
+            || (layout == SampleLayout::RGBA8 && alpha == AlphaMode::Straight))
         {
             return Err(Box::new(unsupported(UnsupportedOperation::PixelFormat)));
         }
@@ -239,7 +258,13 @@ impl zencodec::encode::EncodeJob for EncodeJob {
         self.config.clone().job().encoder().map_err(native_error)?;
         Ok(Encoder { job: self })
     }
-    fn animation_frame_encoder(self) -> Result<(), CodecError> {
+    fn row_encoder(
+        self,
+        _declaration: &zencodec::encode::EncodeDeclaration,
+    ) -> Result<Self::RowEnc, CodecError> {
+        Err(unsupported(UnsupportedOperation::RowLevelEncode))
+    }
+    fn animation_frame_encoder(self) -> Result<Self::AnimationFrameEnc, CodecError> {
         Err(unsupported(UnsupportedOperation::AnimationEncode))
     }
 }
@@ -275,36 +300,33 @@ impl zencodec::encode::Encoder for Encoder {
     fn reject(op: UnsupportedOperation) -> CodecError {
         unsupported(op)
     }
-    fn encode(self, pixels: PixelSlice<'_>) -> Result<EncodeOutput, CodecError> {
+    fn encode(self, pixels: PixelView<'_>) -> Result<EncodeOutput, CodecError> {
         encode_pixels(self.job, pixels)
     }
 }
-fn encode_pixels(job: EncodeJob, p: PixelSlice<'_>) -> Result<EncodeOutput, CodecError> {
-    let d = p.descriptor();
-    let channels = if d.layout_compatible(PixelDescriptor::RGB8) {
+fn encode_pixels(job: EncodeJob, p: PixelView<'_>) -> Result<EncodeOutput, CodecError> {
+    let layout = p.format().layout();
+    let alpha = p.format().color().alpha();
+    let channels = if layout == SampleLayout::RGB8 && alpha == AlphaMode::None {
         3
-    } else if d.layout_compatible(PixelDescriptor::RGBA8) {
+    } else if layout == SampleLayout::RGBA8 && alpha == AlphaMode::Straight {
         4
     } else {
         return Err(unsupported(UnsupportedOperation::PixelFormat));
     };
-    // Alpha association is sample interpretation, not just byte layout.
-    if channels == 4 && d.alpha != PixelDescriptor::RGBA8.alpha {
-        return Err(unsupported(UnsupportedOperation::PixelFormat));
-    }
     let orientation = job.metadata.orientation;
-    let (w, h) = orientation.output_dimensions(p.width(), p.rows());
+    let (w, h) = orientation.output_dimensions(p.width(), p.height());
     job.control.dimensions(w, h)?;
     let n = (w as usize).checked_mul(h as usize).ok_or_else(invalid)?;
     let mut planes = [Vec::new(), Vec::new(), Vec::new(), Vec::new()];
     for plane in planes.iter_mut().take(channels) {
         *plane = zeroes(n)?;
     }
-    for y in 0..p.rows() {
+    for y in 0..p.height() {
         job.control.check()?;
         let row = p.row(y);
         for x in 0..p.width() {
-            let (dx, dy) = orientation.forward_map(x, y, p.width(), p.rows());
+            let (dx, dy) = orientation.map_pixel_coordinates((x, y), (p.width(), p.height()));
             let at = dy as usize * w as usize + dx as usize;
             for c in 0..channels {
                 planes[c][at] = row[x as usize * channels + c];
@@ -377,7 +399,7 @@ pub struct Decoder<'a> {
     job: DecodeJob,
     data: Cow<'a, [u8]>,
     info: ImageInfo,
-    desc: PixelDescriptor,
+    desc: PixelFormat,
 }
 impl zencodec::decode::DecoderConfig for DecoderConfig {
     type Error = CodecError;
@@ -385,8 +407,8 @@ impl zencodec::decode::DecoderConfig for DecoderConfig {
     fn formats() -> &'static [ImageFormat] {
         &[FORMAT_ID]
     }
-    fn supported_descriptors() -> &'static [PixelDescriptor] {
-        DESCRIPTORS
+    fn supported_pixel_formats() -> &'static [PixelFormat] {
+        &FORMATS
     }
     fn capabilities() -> &'static DecodeCapabilities {
         &DECODE_CAPS
@@ -399,7 +421,7 @@ impl zencodec::decode::DecoderConfig for DecoderConfig {
     }
 }
 impl DecodeJob {
-    fn admission(&self, data: &[u8]) -> Result<(ImageInfo, PixelDescriptor), CodecError> {
+    fn admission(&self, data: &[u8]) -> Result<(ImageInfo, PixelFormat), CodecError> {
         self.control.check()?;
         self.control
             .limits
@@ -425,23 +447,25 @@ impl DecodeJob {
         {
             return Err(unsupported(UnsupportedOperation::PixelFormat));
         }
-        let context = self.config.source.to_color_context();
-        if context.icc.as_ref().is_some_and(|icc| {
-            zenpixels::ColorModel::from_icc(icc) != Some(zenpixels::ColorModel::Rgb)
-        }) || context.icc.is_none()
-            && context
-                .cicp
-                .is_some_and(|c| !matches!(c.matrix_coefficients, 0 | 2))
+        let source = &self.config.source;
+        if source
+            .icc_profile
+            .as_deref()
+            .is_some_and(|icc| IccColorSpace::from_icc(icc) != Some(IccColorSpace::Rgb))
+            || source.icc_profile.is_none()
+                && source
+                    .cicp
+                    .is_some_and(|c| !matches!(c.matrix_coefficients, 0 | 2))
         {
             return Err(CodecError::new(
                 Some("jpegxs"),
                 ErrorCategory::Request(RequestError::CmsRequired),
             ));
         }
-        let d = if l.plane_count == 4 {
-            PixelDescriptor::RGBA8
+        let raw = if l.plane_count == 4 {
+            RAW_RGBA8
         } else {
-            PixelDescriptor::RGB8
+            RAW_RGB8
         };
         let mut info = ImageInfo::new(l.width, l.height, FORMAT_ID)
             .with_alpha(l.plane_count == 4)
@@ -449,23 +473,23 @@ impl DecodeJob {
             .with_channel_count(l.plane_count)
             .with_source_color(self.config.source.clone());
         // The raw format has no default transfer/primaries. Only explicit source
-        // facts authorize a color label; the legacy helper assumes sRGB otherwise.
-        let mut desc =
-            if self.config.source.cicp.is_some() || self.config.source.icc_profile.is_some() {
-                zencodec::helpers::descriptor_for_decoded_pixels_v2(
-                    if l.plane_count == 4 {
-                        zenpixels::PixelFormat::Rgba8
-                    } else {
-                        zenpixels::PixelFormat::Rgb8
-                    },
-                    &self.config.source,
-                    None,
-                )
-            } else {
-                d
-            };
-        if context.icc.is_none() && context.cicp.is_some_and(|c| !c.full_range) {
-            desc = desc.with_signal_range(zenpixels::SignalRange::Narrow);
+        // facts authorize a color label; the helper assumes sRGB otherwise.
+        let mut desc = if source.cicp.is_some() || source.icc_profile.is_some() {
+            zencodec::helpers::pixel_format_for_decoded_pixels(raw.layout(), source, None).map_err(
+                |_| {
+                    CodecError::new(
+                        Some("jpegxs"),
+                        ErrorCategory::Request(RequestError::CmsRequired),
+                    )
+                },
+            )?
+        } else {
+            raw
+        };
+        if source.icc_profile.is_none() && source.cicp.is_some_and(|c| !c.full_range) {
+            desc = desc
+                .with_range(SignalRange::Narrow)
+                .map_err(|_| invalid())?;
         }
         info.source_color.bit_depth = Some(8);
         info.source_color.channel_count = Some(l.plane_count);
@@ -492,10 +516,17 @@ impl<'a> zencodec::decode::DecodeJob<'a> for DecodeJob {
         let (i, d) = self.admission(data)?;
         Ok(OutputInfo::full_decode(i.width, i.height, d))
     }
+    fn wrap_sink_error(e: zencodec::decode::SinkError) -> CodecError {
+        CodecError::from_parts(
+            Some("jpegxs"),
+            ErrorCategory::Internal(InternalKind::Dependency),
+            e,
+        )
+    }
     fn decoder(
         self,
         data: Cow<'a, [u8]>,
-        _preferred: &[PixelDescriptor],
+        _preferred: &[PixelFormat],
     ) -> Result<Decoder<'a>, CodecError> {
         let (info, desc) = self.admission(&data)?;
         Ok(Decoder {
@@ -509,34 +540,33 @@ impl<'a> zencodec::decode::DecodeJob<'a> for DecodeJob {
         self,
         data: Cow<'a, [u8]>,
         sink: &mut dyn zencodec::decode::DecodeRowSink,
-        preferred: &[PixelDescriptor],
+        preferred: &[PixelFormat],
     ) -> Result<OutputInfo, CodecError> {
         use zencodec::decode::Decode;
         let control = self.control.clone();
         let output = self.decoder(data, preferred)?.decode()?;
         let pixels = output.pixels();
-        let wrap = |e| {
-            CodecError::from_parts(
-                Some("jpegxs"),
-                ErrorCategory::Internal(zencodec::InternalKind::Dependency),
-                e,
-            )
-        };
+        let width = pixels.width();
+        let height = pixels.height();
+        let fmt = pixels.format().clone();
+        let meta = RowMetadata::from_view(&pixels);
         control.check()?;
-        sink.begin(pixels.width(), pixels.rows(), pixels.descriptor())
-            .map_err(wrap)?;
+        sink.begin(width, height, fmt.clone())
+            .map_err(Self::wrap_sink_error)?;
         control.check()?;
         let mut at = 0;
-        while at < pixels.rows() {
+        while at < height {
             control.check()?;
-            let rows = sink.max_buffer_rows().get().min(pixels.rows() - at);
+            let rows = sink.max_buffer_rows().get().min(height - at);
             let mut dst = sink
-                .provide_next_buffer(at, rows, pixels.width(), pixels.descriptor())
-                .map_err(wrap)?;
-            if dst.width() != pixels.width()
-                || dst.rows() != rows
-                || dst.descriptor() != pixels.descriptor()
-            {
+                .provide_buffer_with_metadata(
+                    BatchMeta::final_rows(at),
+                    StripDimensions::new(width, rows),
+                    &fmt,
+                    &meta,
+                )
+                .map_err(Self::wrap_sink_error)?;
+            if dst.width() != width || dst.height() != rows || dst.format() != &fmt {
                 return Err(invalid());
             }
             control.check()?;
@@ -546,17 +576,13 @@ impl<'a> zencodec::decode::DecodeJob<'a> for DecodeJob {
             at += rows;
         }
         control.check()?;
-        sink.finish().map_err(wrap)?;
+        sink.finish().map_err(Self::wrap_sink_error)?;
         control.check()?;
-        Ok(OutputInfo::full_decode(
-            pixels.width(),
-            pixels.rows(),
-            pixels.descriptor(),
-        ))
+        Ok(OutputInfo::full_decode(width, height, fmt))
     }
     fn dyn_controlled_decoder(
         self,
-        _preferred: &[PixelDescriptor],
+        _preferred: &[PixelFormat],
         storage: zencodec::storage::StorageBudget,
     ) -> Result<Box<zencodec::decode::DynControlledDecoder>, zencodec::decode::BoxedError> {
         self.control.check()?;
@@ -566,7 +592,7 @@ impl<'a> zencodec::decode::DecodeJob<'a> for DecodeJob {
     }
     fn dyn_incremental_decoder(
         self,
-        _preferred: &[PixelDescriptor],
+        _preferred: &[PixelFormat],
     ) -> Result<Box<zencodec::decode::DynIncrementalDecoder>, zencodec::decode::BoxedError> {
         self.control.check()?;
         Ok(zencodec::decode::erase_incremental(
@@ -576,23 +602,23 @@ impl<'a> zencodec::decode::DecodeJob<'a> for DecodeJob {
     fn streaming_decoder(
         self,
         _data: Cow<'a, [u8]>,
-        _preferred: &[PixelDescriptor],
+        _preferred: &[PixelFormat],
     ) -> Result<Self::StreamDec, CodecError> {
         Err(unsupported(UnsupportedOperation::RowLevelDecode))
     }
     fn animation_frame_decoder(
         self,
         _data: Cow<'a, [u8]>,
-        _preferred: &[PixelDescriptor],
+        _preferred: &[PixelFormat],
     ) -> Result<Self::AnimationFrameDec, CodecError> {
         Err(unsupported(UnsupportedOperation::AnimationDecode))
     }
 }
 impl zencodec::decode::Decode for Decoder<'_> {
     type Error = CodecError;
-    fn prepare_output(&mut self) -> Result<Option<PixelDescriptor>, CodecError> {
+    fn prepare_output(&mut self) -> Result<Option<PixelFormat>, CodecError> {
         self.job.control.check()?;
-        Ok(Some(self.desc))
+        Ok(Some(self.desc.clone()))
     }
     fn decode(self) -> Result<DecodeOutput, CodecError> {
         self.job.control.check()?;
@@ -641,11 +667,9 @@ impl zencodec::decode::Decode for Decoder<'_> {
             }
         }
         let mut pixels =
-            PixelBuffer::from_vec(bytes, l.width, l.height, self.desc).map_err(|_| invalid())?;
+            PixelBuf::from_bytes(bytes, l.width, l.height, self.desc).map_err(|_| invalid())?;
         if self.job.config.source.icc_profile.is_some() || self.job.config.source.cicp.is_some() {
-            pixels = pixels.with_color_context(alloc::sync::Arc::new(
-                self.job.config.source.to_color_context(),
-            ));
+            pixels = pixels.with_origin(self.job.config.source.color_origin());
         }
         self.job.control.check()?;
         Ok(DecodeOutput::new(pixels, self.info))

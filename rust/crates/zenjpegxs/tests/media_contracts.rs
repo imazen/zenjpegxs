@@ -1,81 +1,96 @@
 #![cfg(feature = "media")]
 use jpeg_xs::codec::media::{VideoDecoder as Dec, VideoEncoder as Enc};
+use std::num::NonZeroU8;
 use std::sync::Arc;
 use zencodec::{
     ResourceLimits,
     time::{TimeBase, Timestamp},
 };
 use zencodec_media::{
-    frame::{
-        Frame, FrameGeometry, FrameInterpretation, FrameTiming, OwnedPlane, OwnedPlanes,
-        Presentation,
-    },
+    frame::{Frame, FrameGeometry, FrameInterpretation, FrameTiming, OwnedPlanes, Presentation},
     limits::MediaLimits,
     packet::Packet,
     session::{Receive, SendStatus, VideoDecoder, VideoEncoder},
 };
 use zenpixels::{
-    ChannelType,
-    plane::{PlanarLayout, PlaneBuf, PlaneEncoding, PlaneRole, PlaneSpec},
-    sample::{ChromaSiting, ChromaSubsampling as Sub, SampleEncoding},
+    BitPacking, ChromaSiting, ChromaSubsampling as Sub, PlanarLayout, PlaneBuf, PlaneFormat,
+    PlaneRole, SampleStride, SampleType,
 };
 fn interpretation(depth: u8, shift: u8, roles: &[PlaneRole], sub: Sub) -> Arc<FrameInterpretation> {
-    let code = SampleEncoding::new(
-        if depth == 8 {
-            ChannelType::U8
-        } else {
-            ChannelType::U16
-        },
-        depth,
-        shift,
-    )
-    .unwrap();
-    Arc::new(FrameInterpretation::new(
-        FrameGeometry::full(64, 32),
-        PlanarLayout::new(
-            roles
-                .iter()
-                .map(|&r| PlaneSpec::new(r, PlaneEncoding::Code(code)))
-                .collect(),
-            sub,
-            ChromaSiting::Left,
-        )
-        .unwrap(),
-    ))
+    let sample = if depth == 8 {
+        SampleType::U8
+    } else {
+        SampleType::U16
+    };
+    let packing = if depth == 8 {
+        BitPacking::Full
+    } else if shift == 0 {
+        BitPacking::Lsb {
+            bits: NonZeroU8::new(depth).unwrap(),
+        }
+    } else if depth + shift == 16 {
+        BitPacking::Msb {
+            bits: NonZeroU8::new(depth).unwrap(),
+        }
+    } else {
+        BitPacking::Shifted {
+            bits: NonZeroU8::new(depth).unwrap(),
+            shift: NonZeroU8::new(shift).unwrap(),
+        }
+    };
+    let specs: Vec<PlaneFormat> = roles
+        .iter()
+        .map(|&r| {
+            let (hx, vy) = match sub {
+                Sub::Yuv444 => (1, 1),
+                Sub::Yuv422 if r.is_chroma() => (2, 1),
+                Sub::Yuv420 if r.is_chroma() => (2, 2),
+                _ => (1, 1),
+            };
+            PlaneFormat::new(r, sample)
+                .try_with_packing(packing)
+                .unwrap()
+                .with_subsampling(hx, vy)
+        })
+        .collect();
+    let layout = PlanarLayout::new(&specs, sub, ChromaSiting::Left).unwrap();
+    let has_alpha = layout.has_alpha();
+    let mut interp = FrameInterpretation::new(FrameGeometry::full(64, 32), layout);
+    if has_alpha {
+        interp = interp.with_alpha_mode(zenpixels::AlphaMode::Straight);
+    }
+    Arc::new(interp)
 }
 fn frame(i: Arc<FrameInterpretation>, seed: u16) -> Frame {
     let enc = i.uniform_code_encoding().unwrap();
     let mask = (1u16 << enc.code_bits()) - 1;
     let p = (0..i.layout.planes().len())
         .map(|c| {
-            let (w, h) = i.layout.plane_size(c, 64, 32).unwrap();
+            let (w, h) = i.layout.plane_dimensions(c, 64, 32).unwrap();
             let stride = w as usize + 7;
-            if enc.storage() == ChannelType::U8 {
-                OwnedPlane::U8(
-                    PlaneBuf::new(
-                        (0..stride * h as usize)
-                            .map(|x| (x as u16 * 17 + seed + c as u16 * 39) as u8)
-                            .collect(),
-                        w as usize,
-                        h as usize,
-                        stride,
-                    )
-                    .unwrap(),
+            let plane_fmt = i.layout.planes()[c];
+            if enc.storage() == SampleType::U8 {
+                PlaneBuf::from_samples_strided(
+                    (0..stride * h as usize)
+                        .map(|x| (x as u16 * 17 + seed + c as u16 * 39) as u8)
+                        .collect(),
+                    w,
+                    h,
+                    SampleStride(stride),
+                    plane_fmt,
                 )
+                .unwrap()
             } else {
-                OwnedPlane::U16(
-                    PlaneBuf::new(
-                        (0..stride * h as usize)
-                            .map(|x| {
-                                ((x as u16 * 17 + seed + c as u16 * 39) & mask) << enc.bit_shift()
-                            })
-                            .collect(),
-                        w as usize,
-                        h as usize,
-                        stride,
-                    )
-                    .unwrap(),
+                PlaneBuf::from_samples_strided(
+                    (0..stride * h as usize)
+                        .map(|x| ((x as u16 * 17 + seed + c as u16 * 39) & mask) << enc.bit_shift())
+                        .collect(),
+                    w,
+                    h,
+                    SampleStride(stride),
+                    plane_fmt,
                 )
+                .unwrap()
             }
         })
         .collect();
@@ -86,7 +101,7 @@ fn frame(i: Arc<FrameInterpretation>, seed: u16) -> Frame {
     ));
     time.duration_ticks = Some(1001);
     Frame::new(
-        Arc::new(OwnedPlanes::new(p, enc).unwrap()),
+        Arc::new(OwnedPlanes::new(p)),
         i,
         time,
         Presentation::default(),
@@ -124,12 +139,17 @@ fn codes(f: &Frame) -> Vec<Vec<u16>> {
     (0..m.plane_count())
         .map(|c| {
             let p = m.plane(c).unwrap();
-            let code = zenpixels::sample::CodePlane::new(
+            let code = zenpixels::sample::CodePlane::from_plane_view(
                 p,
+                0,
                 f.interpretation().uniform_code_encoding().unwrap(),
             )
             .unwrap();
-            let (w, h) = f.interpretation().layout.plane_size(c, 64, 32).unwrap();
+            let (w, h) = f
+                .interpretation()
+                .layout
+                .plane_dimensions(c, 64, 32)
+                .unwrap();
             (0..h as usize)
                 .flat_map(|y| (0..w as usize).map(move |x| code.code(x, y).unwrap()))
                 .collect()
@@ -141,10 +161,10 @@ fn media_testkits_and_independent_pixels() {
     use PlaneRole::*;
     for depth in [8, 10, 12, 14] {
         for (roles, sub) in [
-            (&[Red, Green, Blue][..], Sub::Yuv444),
-            (&[Red, Green, Blue, Alpha][..], Sub::Yuv444),
-            (&[Luma, Cb, Cr][..], Sub::Yuv422),
-            (&[Luma, Cb, Cr][..], Sub::Yuv420),
+            (&[R, G, B][..], Sub::Yuv444),
+            (&[R, G, B, Alpha][..], Sub::Yuv444),
+            (&[Y, Cb, Cr][..], Sub::Yuv422),
+            (&[Y, Cb, Cr][..], Sub::Yuv420),
         ] {
             let i = interpretation(depth, if depth == 8 { 0 } else { 16 - depth }, roles, sub);
             let frames = [
@@ -207,7 +227,7 @@ fn media_pulse_testkit() {
     let i = interpretation(
         10,
         6,
-        &[PlaneRole::Luma, PlaneRole::Cb, PlaneRole::Cr],
+        &[PlaneRole::Y, PlaneRole::Cb, PlaneRole::Cr],
         Sub::Yuv422,
     );
     let f = frame(i.clone(), 19);
@@ -272,7 +292,7 @@ fn direct_session_errors_are_terminal_until_decoder_reset() {
     let i = interpretation(
         8,
         0,
-        &[PlaneRole::Red, PlaneRole::Green, PlaneRole::Blue],
+        &[PlaneRole::R, PlaneRole::G, PlaneRole::B],
         Sub::Yuv444,
     );
     let f = frame(i.clone(), 0);
@@ -287,7 +307,7 @@ fn direct_session_errors_are_terminal_until_decoder_reset() {
         Err(SessionError::Finished)
     ));
     assert!(matches!(e.receive(None), Err(SessionError::Finished)));
-    assert!(matches!(e.end_input(), Err(SessionError::Finished)));
+    assert!(matches!(e.end_input(None), Err(SessionError::Finished)));
     let mut e = enc(i.clone());
     let config = e.output_config().unwrap().clone();
     e.send(&f, None).unwrap();
@@ -306,7 +326,7 @@ fn direct_session_errors_are_terminal_until_decoder_reset() {
         d.send(&mut packet, None),
         Err(SessionError::Finished)
     ));
-    d.reset().unwrap();
+    d.reset(None).unwrap();
     assert_eq!(d.send(&mut packet, None).unwrap(), SendStatus::Accepted);
     assert!(matches!(d.receive(None), Ok(Receive::Ready(_))));
 }

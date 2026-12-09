@@ -4,8 +4,9 @@ use super::*;
 use zencodec::Pulse;
 use zencodec::decode::{
     BatchMeta, Decode, DecodeDetails, DecodeJob as _, DecodeRowSink, Event, IncrementalDecode,
-    Input, InputRequest, MetadataUpdate, Progress, StepError,
+    Input, InputRequest, MetadataUpdate, Progress, RowMetadata, StepError, StripDimensions,
 };
+use zencodec::errors::LimitKind;
 type Result<T> = core::result::Result<T, StepError<CodecError>>;
 const MAX_PACKET: usize = 64 * 1024 * 1024;
 fn native<T>(r: core::result::Result<T, crate::Error>) -> Result<T> {
@@ -49,7 +50,7 @@ impl Bytes {
                 let mut next = budget.bytes(wanted).map_err(|e| {
                     CodecError::from_parts(
                         Some("jpegxs"),
-                        ErrorCategory::Resource(ResourceError::Limits(zencodec::LimitKind::Memory)),
+                        ErrorCategory::Resource(ResourceError::Limits(LimitKind::Memory)),
                         Box::new(e),
                     )
                 })?;
@@ -89,7 +90,7 @@ pub(super) struct Incremental {
     framer: Option<crate::PacketFramer>,
     decoder: Option<crate::PacketDecoder>,
     info: Option<ImageInfo>,
-    desc: Option<PixelDescriptor>,
+    desc: Option<PixelFormat>,
     full: Option<Bytes>,
     storage: Option<zencodec::storage::StorageBudget>,
     controlled: bool,
@@ -217,7 +218,7 @@ impl Incremental {
                             DecodeBoundary::new(InterpretationFacts::new(
                                 info.width,
                                 info.height,
-                                Some(desc),
+                                Some(desc.clone()),
                                 InterpretationState::Final,
                             ))
                             .map_err(StepError::Control)?,
@@ -254,7 +255,7 @@ impl Incremental {
                     native(f.feed(&self.header[taken..]))?;
                     self.framer = Some(f);
                     self.header = Bytes::new(self.storage.clone());
-                    sink.begin(info.width, info.height, desc)
+                    sink.begin(info.width, info.height, desc.clone())
                         .map_err(StepError::Sink)?;
                     check(&self.job.control, p)?;
                     self.info = Some(info);
@@ -277,20 +278,26 @@ impl Incremental {
         sink: &mut dyn DecodeRowSink,
         p: Option<&dyn Pulse>,
         first: u32,
-        pixels: PixelSlice<'_>,
+        pixels: PixelView<'_>,
     ) -> Result<()> {
         let mut at = 0;
         let max = sink.max_buffer_rows().get();
-        while at < pixels.rows() {
+        let height = pixels.height();
+        let width = pixels.width();
+        let fmt = pixels.format();
+        let meta = RowMetadata::from_view(&pixels);
+        while at < height {
             check(&self.job.control, p)?;
-            let rows = max.min(pixels.rows() - at);
+            let rows = max.min(height - at);
             let mut dst = sink
-                .provide_next_buffer(first + at, rows, pixels.width(), pixels.descriptor())
+                .provide_buffer_with_metadata(
+                    BatchMeta::final_rows(first + at),
+                    StripDimensions::new(width, rows),
+                    fmt,
+                    &meta,
+                )
                 .map_err(StepError::Sink)?;
-            if dst.width() != pixels.width()
-                || dst.rows() != rows
-                || dst.descriptor() != pixels.descriptor()
-            {
+            if dst.width() != width || dst.height() != rows || dst.format() != fmt {
                 return Err(StepError::Codec(invalid()));
             }
             check(&self.job.control, p)?;
@@ -330,7 +337,7 @@ impl Incremental {
                 Event::Done(OutputInfo::full_decode(
                     i.width,
                     i.height,
-                    self.desc.unwrap(),
+                    self.desc.clone().unwrap(),
                 )),
             ));
         }
@@ -406,11 +413,16 @@ impl Incremental {
                 }
                 return self.need(used, input);
             }
-            let pixels = PixelBuffer::from_vec(packed, layout.width, height, self.desc.unwrap())
-                .map_err(|_| StepError::Codec(invalid()))?;
+            let mut pixels =
+                PixelBuf::from_bytes(packed, layout.width, height, self.desc.clone().unwrap())
+                    .map_err(|_| StepError::Codec(invalid()))?;
+            if self.job.config.source.icc_profile.is_some() || self.job.config.source.cicp.is_some()
+            {
+                pixels = pixels.with_origin(self.job.config.source.color_origin());
+            }
             (rows[0].start, pixels)
         };
-        self.rows(sink, p, first, pixels.as_slice())?;
+        self.rows(sink, p, first, pixels.as_view())?;
         self.complete = last;
         Ok(Progress::new(
             used,
@@ -443,9 +455,6 @@ impl IncrementalDecode for Incremental {
     fn info(&self) -> Option<&ImageInfo> {
         self.info.as_ref()
     }
-    fn output_descriptor(&self) -> Option<PixelDescriptor> {
-        self.desc
-    }
     fn take_details(&mut self) -> Option<DecodeDetails> {
         self.details.take()
     }
@@ -464,14 +473,14 @@ impl zencodec::decode::ControlledIncrementalDecode for Incremental {
                 zencodec::decode::ControlError::NotControlled,
             ));
         }
-        if let Some(boundary) = self.boundary {
+        if let Some(boundary) = self.boundary.clone() {
             return Ok(zencodec::decode::ControlledProgress::Suspended {
                 consumed: 0,
                 boundary,
             });
         }
         let progress = self.step_inner(input, sink, p)?;
-        Ok(if let Some(boundary) = self.boundary {
+        Ok(if let Some(boundary) = self.boundary.clone() {
             zencodec::decode::ControlledProgress::Suspended {
                 consumed: progress.consumed,
                 boundary,
@@ -487,7 +496,7 @@ impl zencodec::decode::ControlledIncrementalDecode for Incremental {
         p: Option<&dyn Pulse>,
     ) -> Result<()> {
         check(&self.job.control, p)?;
-        let boundary = self.boundary.ok_or(StepError::Control(
+        let boundary = self.boundary.as_ref().ok_or(StepError::Control(
             zencodec::decode::ControlError::InvalidReply,
         ))?;
         if boundary.id() != id || !action.permits(boundary.facts()) {

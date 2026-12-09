@@ -6,7 +6,7 @@ use alloc::{sync::Arc, vec::Vec};
 use zencodec::time::TimeBase;
 use zencodec::{CodecError, Pulse, ResourceLimits};
 use zencodec_media::{
-    frame::{Frame, FrameInterpretation, FrameTiming, OwnedPlane, OwnedPlanes, Presentation},
+    frame::{Frame, FrameInterpretation, FrameTiming, OwnedPlanes, Presentation},
     limits::MediaLimits,
     packet::{Packet, RandomAccess},
     session::{
@@ -16,8 +16,7 @@ use zencodec_media::{
     track::{CodecId, CodecTag, VideoTrackInfo},
 };
 use zenpixels::{
-    ChannelType,
-    plane::{AnyPlane, PlaneBuf, PlaneRole},
+    ChromaSubsampling, PlaneBuf, PlaneRole, SampleType,
     sample::{CodePlane, SampleEncoding},
 };
 type Result<T> = core::result::Result<T, SessionError<CodecError>>;
@@ -38,16 +37,16 @@ fn native<T>(r: core::result::Result<T, crate::Error>) -> Result<T> {
 }
 fn format(i: &FrameInterpretation) -> Result<ColourFormat> {
     let roles: Vec<_> = i.layout.planes().iter().map(|p| p.role()).collect();
+    use ChromaSubsampling as S;
     use PlaneRole::*;
-    use zenpixels::sample::ChromaSubsampling as S;
     Ok(match (roles.as_slice(), i.layout.subsampling()) {
-        ([Red, Green, Blue], S::Yuv444) => ColourFormat::Rgb,
-        ([Red, Green, Blue, Alpha], S::Yuv444) => ColourFormat::Rgba,
-        ([Luma, Cb, Cr], S::Yuv444) => ColourFormat::Yuv444,
-        ([Luma, Cb, Cr, Alpha], S::Yuv444) => ColourFormat::FourComponents,
-        ([Luma, Cb, Cr], S::Yuv422) => ColourFormat::Yuv422,
-        ([Luma, Cb, Cr, Alpha], S::Yuv422) => ColourFormat::Yuv422Alpha,
-        ([Luma, Cb, Cr], S::Yuv420) => ColourFormat::Yuv420,
+        ([R, G, B], S::Yuv444) => ColourFormat::Rgb,
+        ([R, G, B, Alpha], S::Yuv444) => ColourFormat::Rgba,
+        ([Y, Cb, Cr], S::Yuv444) => ColourFormat::Yuv444,
+        ([Y, Cb, Cr, Alpha], S::Yuv444) => ColourFormat::FourComponents,
+        ([Y, Cb, Cr], S::Yuv422) => ColourFormat::Yuv422,
+        ([Y, Cb, Cr, Alpha], S::Yuv422) => ColourFormat::Yuv422Alpha,
+        ([Y, Cb, Cr], S::Yuv420) => ColourFormat::Yuv420,
         _ => return Err(unsupported()),
     })
 }
@@ -63,9 +62,9 @@ fn admit(i: &FrameInterpretation, l: ResourceLimits) -> Result<SampleEncoding> {
     .dimensions(g.coded_width, g.coded_height)
     .map_err(SessionError::Codec)?;
     let e = i.uniform_code_encoding().ok_or_else(unsupported)?;
-    if !matches!(e.storage(), ChannelType::U8 | ChannelType::U16)
+    if !matches!(e.storage(), SampleType::U8 | SampleType::U16)
         || !(8..=14).contains(&e.code_bits())
-        || (e.storage() == ChannelType::U8) != (e.code_bits() == 8)
+        || (e.storage() == SampleType::U8) != (e.code_bits() == 8)
     {
         return Err(unsupported());
     }
@@ -174,21 +173,21 @@ impl VideoEncoder {
         let fmt = format(&self.interpretation)?;
         let count = self.interpretation.layout.planes().len();
         let mut frame_out = crate::EncodedFrame::default();
-        if encoding.storage() == ChannelType::U8 {
+        if encoding.storage() == SampleType::U8 {
             let planes: Vec<_> = (0..count)
                 .map(|c| mapped.plane(c).ok_or_else(unsupported))
                 .collect::<Result<_>>()?;
             self.interpretation
                 .layout
-                .check(&planes, g.coded_width, g.coded_height)
+                .validate_views(&planes, g.coded_width, g.coded_height)
                 .map_err(|_| unsupported())?;
             let mut refs = [(&[][..], 0); 4];
             for c in 0..count {
-                let AnyPlane::U8(p) = planes[c] else {
-                    return Err(unsupported());
-                };
-                let stride = p.stride();
-                refs[c] = (p.into_strided_samples(), stride);
+                let (samples, stride) = planes[c]
+                    .as_strided_samples::<u8>()
+                    .map_err(|_| unsupported())?
+                    .ok_or_else(unsupported)?;
+                refs[c] = (samples, stride);
             }
             let image = native(crate::ImageRef::from_u8(
                 g.coded_width,
@@ -202,11 +201,11 @@ impl VideoEncoder {
             let mut storage: [Vec<u16>; 4] = core::array::from_fn(|_| Vec::new());
             for c in 0..count {
                 let p = mapped.plane(c).ok_or_else(unsupported)?;
-                let code = CodePlane::new(p, encoding).map_err(|_| unsupported())?;
+                let code = CodePlane::from_plane_view(p, 0, encoding).map_err(|_| unsupported())?;
                 let (w, h) = self
                     .interpretation
                     .layout
-                    .plane_size(c, g.coded_width, g.coded_height)
+                    .plane_dimensions(c, g.coded_width, g.coded_height)
                     .ok_or_else(unsupported)?;
                 storage[c]
                     .try_reserve_exact(w as usize * h as usize)
@@ -225,7 +224,7 @@ impl VideoEncoder {
                     storage[c].as_slice(),
                     self.interpretation
                         .layout
-                        .plane_size(c, g.coded_width, g.coded_height)
+                        .plane_dimensions(c, g.coded_width, g.coded_height)
                         .map_or(0, |v| v.0 as usize),
                 )
             });
@@ -268,7 +267,8 @@ impl VideoEncoder {
             None => Receive::NeedInput,
         })
     }
-    fn end_input_inner(&mut self) -> Result<()> {
+    fn end_input_inner(&mut self, pulse: Option<&dyn Pulse>) -> Result<()> {
+        check(pulse)?;
         self.ended = true;
         Ok(())
     }
@@ -340,7 +340,7 @@ impl VideoDecoder {
         }
         let mut i = (*self.interpretation).clone();
         i.config_epoch = config.epoch;
-        if let Some(video) = config.video {
+        if let Some(ref video) = config.video {
             if video.coded_width != i.geometry.coded_width
                 || video.coded_height != i.geometry.coded_height
                 || video
@@ -402,7 +402,7 @@ impl VideoDecoder {
         planes
             .try_reserve_exact(layout.plane_count as usize)
             .map_err(|_| bad())?;
-        if encoding.storage() == ChannelType::U8 {
+        if encoding.storage() == SampleType::U8 {
             let mut v: [Vec<u8>; 4] = core::array::from_fn(|_| Vec::new());
             for c in 0..layout.plane_count as usize {
                 let p = layout.planes[c];
@@ -428,10 +428,10 @@ impl VideoDecoder {
             }
             for (c, v) in v.into_iter().enumerate().take(layout.plane_count as usize) {
                 let p = layout.planes[c];
-                planes.push(OwnedPlane::U8(
-                    PlaneBuf::new(v, p.width as usize, p.height as usize, p.width as usize)
-                        .map_err(|_| bad())?,
-                ));
+                let plane_fmt = self.interpretation.layout.planes()[c];
+                planes.push(
+                    PlaneBuf::from_samples(v, p.width, p.height, plane_fmt).map_err(|_| bad())?,
+                );
             }
         } else {
             let mut v: [Vec<u16>; 4] = core::array::from_fn(|_| Vec::new());
@@ -466,14 +466,14 @@ impl VideoDecoder {
                     *value <<= encoding.bit_shift();
                 }
                 let p = layout.planes[c];
-                planes.push(OwnedPlane::U16(
-                    PlaneBuf::new(v, p.width as usize, p.height as usize, p.width as usize)
-                        .map_err(|_| bad())?,
-                ));
+                let plane_fmt = self.interpretation.layout.planes()[c];
+                planes.push(
+                    PlaneBuf::from_samples(v, p.width, p.height, plane_fmt).map_err(|_| bad())?,
+                );
             }
         }
         check(pulse)?;
-        let planes = OwnedPlanes::new(planes, encoding).map_err(|_| bad())?;
+        let planes = OwnedPlanes::new(planes);
         let mut timing =
             FrameTiming::default().with_packet(packet.ordinal(), packet.input_offset());
         timing.pts = packet.pts();
@@ -497,11 +497,13 @@ impl VideoDecoder {
             None => Receive::NeedInput,
         })
     }
-    fn end_input_inner(&mut self) -> Result<()> {
+    fn end_input_inner(&mut self, pulse: Option<&dyn Pulse>) -> Result<()> {
+        check(pulse)?;
         self.ended = true;
         Ok(())
     }
-    fn reset_inner(&mut self) -> Result<()> {
+    fn reset_inner(&mut self, pulse: Option<&dyn Pulse>) -> Result<()> {
+        check(pulse)?;
         self.pending = None;
         self.decoder = None;
         self.ended = false;
@@ -530,8 +532,8 @@ impl zencodec_media::session::VideoEncoder for VideoEncoder {
     fn receive(&mut self, pulse: Option<&dyn Pulse>) -> Result<Receive<Packet>> {
         self.guarded(|s| s.receive_inner(pulse))
     }
-    fn end_input(&mut self) -> Result<()> {
-        self.guarded(Self::end_input_inner)
+    fn end_input(&mut self, pulse: Option<&dyn Pulse>) -> Result<()> {
+        self.guarded(|s| s.end_input_inner(pulse))
     }
     fn output_config(&self) -> Option<&CodecConfig> {
         self.output_config_inner()
@@ -561,11 +563,11 @@ impl zencodec_media::session::VideoDecoder for VideoDecoder {
     fn receive(&mut self, pulse: Option<&dyn Pulse>) -> Result<Receive<Frame>> {
         self.guarded(|s| s.receive_inner(pulse))
     }
-    fn end_input(&mut self) -> Result<()> {
-        self.guarded(Self::end_input_inner)
+    fn end_input(&mut self, pulse: Option<&dyn Pulse>) -> Result<()> {
+        self.guarded(|s| s.end_input_inner(pulse))
     }
-    fn reset(&mut self) -> Result<()> {
-        let result = self.reset_inner();
+    fn reset(&mut self, pulse: Option<&dyn Pulse>) -> Result<()> {
+        let result = self.reset_inner(pulse);
         self.failed = result.is_err();
         result
     }

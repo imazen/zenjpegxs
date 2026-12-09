@@ -45,7 +45,14 @@ fn raw_color_is_unknown() {
         .with_rgb_components()
         .decode(bytes.data())
         .unwrap();
-    assert_eq!(output.descriptor(), zenpixels::PixelDescriptor::RGB8);
+    assert_eq!(
+        output.pixel_format(),
+        &zencodec::helpers::codec_spec(zenpixels::SampleLayout::RGB8)
+    );
+    assert_eq!(
+        output.pixel_format().color().transfer(),
+        Some(zenpixels::Transfer::Unknown)
+    );
     assert!(output.info().source_color.cicp.is_none());
 }
 #[test]
@@ -60,7 +67,7 @@ fn shared_error_and_prefix_testkits() {
         decoder(),
         bytes.data(),
         zencodec::decode::DecodePolicy::none(),
-        zencodec::decode::DecodePolicy::strict(),
+        zencodec::decode::DecodePolicy::untrusted_minimal(),
         false,
         &zencodec::Metadata::none().with_cicp(Cicp::SRGB),
     )
@@ -116,22 +123,15 @@ fn cancellation_from_sink_begin_stops_before_rows() {
         finish: usize,
     }
     impl DecodeRowSink for Sink {
-        fn begin(
-            &mut self,
-            _w: u32,
-            _h: u32,
-            _d: zenpixels::PixelDescriptor,
-        ) -> Result<(), SinkError> {
+        fn begin(&mut self, _w: u32, _h: u32, _d: zenpixels::PixelFormat) -> Result<(), SinkError> {
             self.flag.store(true, Ordering::SeqCst);
             Ok(())
         }
         fn provide_next_buffer(
             &mut self,
-            _y: u32,
-            _h: u32,
-            _w: u32,
-            _d: zenpixels::PixelDescriptor,
-        ) -> Result<zenpixels::PixelSliceMut<'_>, SinkError> {
+            _strip: zencodec::decode::RowStrip,
+            _d: &zenpixels::PixelFormat,
+        ) -> Result<zenpixels::PixelViewMut<'_>, SinkError> {
             self.rows += 1;
             Err("rows must not be requested after a stop".into())
         }
@@ -164,7 +164,7 @@ fn cancellation_from_sink_begin_stops_before_rows() {
 #[test]
 fn checked_operation_boundary_and_storage() {
     use zencodec::decode::{BoundaryAction, ControlledProgress, DecodeJob, Event, StepError};
-    use zencodec::operation::DecodeRequest;
+    use zencodec::operation::DecodeOptions;
     use zencodec::storage::StorageBudget;
     let image = zencodec_testkit::TestImage::rgb8_gradient(128, 64);
     for lossless in [false, true] {
@@ -175,7 +175,7 @@ fn checked_operation_boundary_and_storage() {
             .encode(image.as_slice())
             .unwrap();
         let codecs = zencodec::CodecSet::new().with_decoder(decoder());
-        let request = DecodeRequest::new().with_output(zenpixels::PixelDescriptor::RGB8_SRGB);
+        let request = DecodeOptions::new().require_pixel_format(zenpixels::PixelFormat::RGB8_SRGB);
         let budget = StorageBudget::new(1 << 20, 256);
         let mut dec = request.start_controlled(&codecs, budget.clone()).unwrap();
         let mut sink = zencodec_io::CollectSink::new();
@@ -191,8 +191,8 @@ fn checked_operation_boundary_and_storage() {
         assert_eq!(sink.rows_written(), 0);
         assert_eq!(sink.width(), 0);
         assert_eq!(
-            boundary.facts().descriptor,
-            Some(zenpixels::PixelDescriptor::RGB8_SRGB)
+            boundary.facts().pixel_format,
+            Some(zenpixels::PixelFormat::RGB8_SRGB)
         );
         assert!(budget.reserved_bytes() > 0);
         let ControlledProgress::Suspended {
@@ -235,7 +235,10 @@ fn checked_operation_boundary_and_storage() {
         assert_eq!(sink.rows_written(), 64);
         assert_eq!(first_rows.unwrap() < bytes.len(), !lossless);
         let output = decoder().decode(bytes.data()).unwrap();
-        assert_eq!(sink.bytes(), output.pixels().as_contiguous_bytes().unwrap());
+        assert_eq!(
+            sink.bytes(),
+            output.pixels().to_contiguous_bytes().unwrap().as_ref()
+        );
         assert!(dec.take_details().is_some());
         assert!(dec.take_details().is_none());
         drop(dec);
@@ -285,7 +288,7 @@ fn checked_metadata_limits_and_spatial_planning() {
         .plan_encode(&EncodeDeclaration::new(
             64,
             32,
-            zenpixels::PixelDescriptor::RGB8,
+            zencodec::helpers::codec_spec(zenpixels::SampleLayout::RGB8),
         ))
         .unwrap();
     assert_eq!(plan.input, InputRequirement::WholeRaster);
@@ -298,7 +301,7 @@ fn checked_metadata_limits_and_spatial_planning() {
         Some(OrientationPlan::baked(zencodec::Orientation::Identity))
     );
     let error = job
-        .with_metadata(Metadata::none().with_xmp([4]))
+        .with_unfiltered_metadata(Metadata::none().with_xmp([4]))
         .encoder()
         .err()
         .unwrap();
@@ -310,7 +313,9 @@ fn checked_metadata_limits_and_spatial_planning() {
     job.try_set_orientation_mode(EncodeOrientation::PreserveStored)
         .unwrap();
     let error = job
-        .with_metadata(Metadata::none().with_orientation(zencodec::Orientation::Rotate90))
+        .with_unfiltered_metadata(
+            Metadata::none().with_orientation(zencodec::Orientation::Rotate90),
+        )
         .encoder()
         .err()
         .unwrap();
@@ -326,7 +331,7 @@ fn checked_metadata_limits_and_spatial_planning() {
         .unwrap_err();
     assert_eq!(
         error.limit_exceeded().unwrap().kind(),
-        zencodec::LimitKind::Width
+        zencodec::errors::LimitKind::Width
     );
     let bytes = encoder().shared_job().encode(img.as_slice()).unwrap();
     use zencodec::decode::DecodeJob;
@@ -338,7 +343,7 @@ fn checked_metadata_limits_and_spatial_planning() {
         .unwrap();
     assert_eq!(
         error.limit_exceeded().unwrap().kind(),
-        zencodec::LimitKind::InputSize
+        zencodec::errors::LimitKind::InputSize
     );
 }
 
@@ -353,13 +358,13 @@ fn strided_packed_pixels_match_independent_decoder() {
             let bytes: Vec<u8> = (0..stride * h)
                 .map(|i| ((i * 13 + (i / stride) * 17) ^ 0xa5) as u8)
                 .collect();
-            let descriptor = if alpha {
-                zenpixels::PixelDescriptor::RGBA8
+            let format = if alpha {
+                zencodec::helpers::codec_spec(zenpixels::SampleLayout::RGBA8)
             } else {
-                zenpixels::PixelDescriptor::RGB8
+                zencodec::helpers::codec_spec(zenpixels::SampleLayout::RGB8)
             };
             let pixels =
-                zenpixels::PixelSlice::new(&bytes, w as u32, h as u32, stride, descriptor).unwrap();
+                zenpixels::PixelView::new(&bytes, w as u32, h as u32, stride, &format).unwrap();
             let output = encoder()
                 .with_lossless(lossless)
                 .shared_job()
@@ -399,8 +404,8 @@ fn external_narrow_rgb_range_is_preserved() {
         .decode(bytes.data())
         .unwrap();
     assert_eq!(
-        output.descriptor().signal_range,
-        zenpixels::SignalRange::Narrow
+        output.pixel_format().range(),
+        Some(zenpixels::SignalRange::Narrow)
     );
     for y in 0..32 {
         assert_eq!(output.pixels().row(y), image.as_slice().row(y));
@@ -426,7 +431,7 @@ fn external_gray_icc_is_refused_for_rgb_pixels() {
     assert_eq!(
         error.error_category(),
         Some(zencodec::ErrorCategory::Request(
-            zencodec::RequestError::CmsRequired
+            zencodec::errors::RequestError::CmsRequired
         ))
     );
 }
@@ -452,7 +457,7 @@ fn checked_orientation_bake_reports_effective_geometry() {
         .plan_encode(&EncodeDeclaration::new(
             64,
             32,
-            zenpixels::PixelDescriptor::RGB8_SRGB,
+            zenpixels::PixelFormat::RGB8_SRGB,
         ))
         .unwrap();
     assert_eq!(
@@ -463,7 +468,7 @@ fn checked_orientation_bake_reports_effective_geometry() {
         job.plan_encode(&EncodeDeclaration::new(
             64,
             1,
-            zenpixels::PixelDescriptor::RGB8_SRGB
+            zenpixels::PixelFormat::RGB8_SRGB
         ))
         .is_err()
     );
@@ -473,7 +478,7 @@ fn checked_orientation_bake_reports_effective_geometry() {
     assert_eq!((output.width(), output.height()), (32, 64));
     for y in 0..32 {
         for x in 0..64 {
-            let (dx, dy) = Orientation::Rotate90.forward_map(x, y, 64, 32);
+            let (dx, dy) = Orientation::Rotate90.map_pixel_coordinates((x, y), (64, 32));
             assert_eq!(
                 &output.pixels().row(dy)[dx as usize * 3..dx as usize * 3 + 3],
                 &image.as_slice().row(y)[x as usize * 3..x as usize * 3 + 3]
