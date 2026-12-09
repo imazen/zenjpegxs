@@ -14,6 +14,7 @@ jobs:
   # Full differential suite against the pinned C oracle. The oracle build script
   # needs CMake, Ninja, a Unix `cc`/`ar` and `patch`, so it runs on Linux and macOS.
   oracle:
+    if: github.repository_owner == 'imazen'
     name: oracle (${{ matrix.os }})
     strategy:
       fail-fast: false
@@ -43,7 +44,7 @@ jobs:
       - name: Format
         if: matrix.os == 'ubuntu-latest'
         working-directory: rust
-        run: cargo fmt -p jpegxs -p zenjpegxs-cref -p zenjpegxs-test-ffi -p jpegxs-cli --check
+        run: cargo fmt -p jpeg-xs -p zenjpegxs-cref -p zenjpegxs-test-ffi -p jpegxs-cli --check
       - name: Clippy
         working-directory: rust
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
@@ -56,18 +57,18 @@ jobs:
       - name: Examples
         working-directory: rust
         run: |
-          cargo run --locked -p jpegxs --example encode_rgb
-          cargo run --locked -p jpegxs --example runtime_pool_control
+          cargo run --locked -p jpeg-xs --example encode_rgb
+          cargo run --locked -p jpeg-xs --example runtime_pool_control
       - name: C byte/pixel identity (smoke) and fixture export
         working-directory: rust
         env:
           XS_EXPORT_FIXTURES: ${{ github.workspace }}/fixtures
         run: |
           mkdir -p "$XS_EXPORT_FIXTURES"
-          cargo run --locked -p jpegxs --example identity -- smoke
+          cargo run --locked -p jpeg-xs --example identity -- smoke
       - name: no_std check
         working-directory: rust
-        run: cargo check --locked -p jpegxs --lib --no-default-features
+        run: cargo check --locked -p jpeg-xs --lib --no-default-features
       - name: Upload C fixtures
         if: matrix.os == 'ubuntu-latest'
         uses: actions/upload-artifact@v7
@@ -80,6 +81,7 @@ jobs:
   # Targets without the C oracle replay the C encoder bytes and decoder pixels
   # exported by the Linux oracle job.
   fixtures:
+    if: github.repository_owner == 'imazen'
     name: fixtures (${{ matrix.os }})
     needs: oracle
     strategy:
@@ -109,9 +111,10 @@ jobs:
         run: cargo test --locked -p jpegxs-cli --all-targets
       - name: no_std check
         working-directory: rust
-        run: cargo check --locked -p jpegxs --lib --no-default-features
+        run: cargo check --locked -p jpeg-xs --lib --no-default-features
 
   i686:
+    if: github.repository_owner == 'imazen'
     name: fixtures (i686-unknown-linux-gnu)
     needs: oracle
     runs-on: ubuntu-latest
@@ -135,6 +138,7 @@ jobs:
         run: cargo test --locked --target i686-unknown-linux-gnu -p jpegxs-cli --all-targets
 
   wasm:
+    if: github.repository_owner == 'imazen'
     name: fixtures (wasm32-wasip1, wasmtime)
     needs: oracle
     runs-on: ubuntu-latest
@@ -156,9 +160,10 @@ jobs:
           wasmtime --dir fixtures tools/wasm-gate/target/wasm32-wasip1/debug/zenjpegxs-wasm-gate.wasm fixtures
       - name: no_std check (wasm32-unknown-unknown)
         working-directory: rust
-        run: cargo check --locked -p jpegxs --lib --no-default-features --target wasm32-unknown-unknown
+        run: cargo check --locked -p jpeg-xs --lib --no-default-features --target wasm32-unknown-unknown
 
   msrv:
+    if: github.repository_owner == 'imazen'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -166,26 +171,28 @@ jobs:
       - name: Library check at the declared MSRV
         working-directory: rust
         run: |
-          cargo check --locked -p jpegxs --lib
-          cargo check --locked -p jpegxs --lib --no-default-features
+          cargo check --locked -p jpeg-xs --lib
+          cargo check --locked -p jpeg-xs --lib --no-default-features
 
   package:
+    if: github.repository_owner == 'imazen'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
-      - name: Package and verify jpegxs
+      - name: Package and verify jpeg-xs
         working-directory: rust
         run: |
-          cargo package --locked -p jpegxs
-          cargo package --list -p jpegxs
-          size=$(stat -c %s target/package/jpegxs-*.crate)
-          echo "jpegxs crate: $size bytes"
+          cargo package --locked -p jpeg-xs
+          cargo package --list -p jpeg-xs
+          size=$(stat -c %s target/package/jpeg-xs-*.crate)
+          echo "jpeg-xs crate: $size bytes"
           # Budget: the crate was 118 KB on 2026-11-30; growth past 1 MB means a new
           # directory slipped past the exclude list.
           test "$size" -le 1000000
 
   coverage:
+    if: github.repository_owner == 'imazen'
     needs: oracle
     runs-on: ubuntu-latest
     steps:
@@ -205,7 +212,7 @@ jobs:
           git -C reference/SVT-JPEG-XS checkout --quiet "$sha"
       - name: Coverage
         working-directory: rust
-        run: cargo llvm-cov --locked -p jpegxs --lcov --output-path lcov.info
+        run: cargo llvm-cov --locked -p jpeg-xs --all-targets --lcov --output-path lcov.info
       - uses: codecov/codecov-action@v7
         with:
           files: rust/lcov.info

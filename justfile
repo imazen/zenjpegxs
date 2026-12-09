@@ -9,7 +9,7 @@ check:
     cd rust && TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" '{{heavy_runner}}' --mem 12G --jobs 4 -- cargo check --workspace 2>&1 | tee "$HOME/tmp/zenjpegxs-check.log"
 
 fmt:
-    cd rust && cargo fmt -p jpegxs -p zenjpegxs-cref -p zenjpegxs-test-ffi -p jpegxs-cli
+    cd rust && cargo fmt -p jpeg-xs -p zenjpegxs-cref -p zenjpegxs-test-ffi -p jpegxs-cli
     cd tools/wasm-gate && cargo fmt
 
 clippy:
@@ -33,7 +33,7 @@ sequence-cohort binary input output cpus="2,3,4,5":
     TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" '{{heavy_runner}}' --mem 12G --jobs 4 -- python3 tools/run-sequence-cohort.py '{{binary}}' '{{input}}' '{{output}}' --cpus '{{cpus}}'
 
 streaming-test:
-    cd rust && TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" '{{heavy_runner}}' --mem 12G --jobs 4 -- cargo test -p jpegxs --all-targets
+    cd rust && TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" '{{heavy_runner}}' --mem 12G --jobs 4 -- cargo test -p jpeg-xs --all-targets
 
 streaming-latency binary input width height bpp threads cpus rounds output runtime="separate" stage="all":
     test ! -e '{{output}}'
@@ -132,7 +132,7 @@ upstream-rust-memcheck binary output filter="*Rust*":
 
 memcheck-pool-control output pools="256":
     test ! -e '{{output}}.log' && test ! -e '{{output}}-memcheck.log'
-    cd rust && TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" '{{heavy_runner}}' --mem 12G --jobs 4 -- cargo build --release -p jpegxs --example runtime_pool_control
+    cd rust && TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" '{{heavy_runner}}' --mem 12G --jobs 4 -- cargo build --release -p jpeg-xs --example runtime_pool_control
     TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" '{{heavy_runner}}' --mem 12G --jobs 4 -- valgrind --error-exitcode=99 --leak-check=full --show-leak-kinds=all --errors-for-leak-kinds=definite,indirect '--log-file={{output}}-memcheck.log' rust/target/release/examples/runtime_pool_control '{{pools}}' 2>&1 | tee '{{output}}.log'
 
 memcheck-dispatch-control library output repetitions="4096":
@@ -149,7 +149,7 @@ oracle:
 identity suite="smoke" filter="":
     df -h /home
     free -h
-    cd rust && TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" '{{heavy_runner}}' --mem 12G --jobs 4 -- cargo run -p jpegxs --example identity -- {{suite}} '{{filter}}' 2>&1 | tee "$HOME/tmp/zenjpegxs-identity-{{suite}}.log"
+    cd rust && TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" '{{heavy_runner}}' --mem 12G --jobs 4 -- cargo run -p jpeg-xs --example identity -- {{suite}} '{{filter}}' 2>&1 | tee "$HOME/tmp/zenjpegxs-identity-{{suite}}.log"
 
 test features="avx512":
     df -h /home
@@ -159,16 +159,16 @@ test features="avx512":
 corruption mode="payload" count="4096":
     df -h /home
     free -h
-    cd rust && TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" '{{heavy_runner}}' --mem 12G --jobs 4 -- cargo run -p jpegxs --example corruption -- '{{mode}}' '{{count}}' 2>&1 | tee "$HOME/tmp/zenjpegxs-corruption-{{mode}}.log"
+    cd rust && TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" '{{heavy_runner}}' --mem 12G --jobs 4 -- cargo run -p jpeg-xs --example corruption -- '{{mode}}' '{{count}}' 2>&1 | tee "$HOME/tmp/zenjpegxs-corruption-{{mode}}.log"
 
 check-target target="wasm32-unknown-unknown":
     df -h /home
-    cd rust && TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" '{{heavy_runner}}' --mem 12G --jobs 4 -- cargo check -p jpegxs --lib --no-default-features --target '{{target}}' 2>&1 | tee "$HOME/tmp/zenjpegxs-check-{{target}}.log"
+    cd rust && TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" '{{heavy_runner}}' --mem 12G --jobs 4 -- cargo check -p jpeg-xs --lib --no-default-features --target '{{target}}' 2>&1 | tee "$HOME/tmp/zenjpegxs-check-{{target}}.log"
 
 wasm-fixtures:
     mkdir -p /mnt/v/output/zenjpegxs/wasm-gate
     df -h /home
-    cd rust && TMPDIR="$HOME/tmp" XS_EXPORT_FIXTURES=/mnt/v/output/zenjpegxs/wasm-gate flock "$HOME/tmp/zenjpegxs-heavy.lock" '{{heavy_runner}}' --mem 12G --jobs 4 -- cargo run -p jpegxs --example identity -- smoke 2>&1 | tee "$HOME/tmp/zenjpegxs-wasm-fixtures.log"
+    cd rust && TMPDIR="$HOME/tmp" XS_EXPORT_FIXTURES=/mnt/v/output/zenjpegxs/wasm-gate flock "$HOME/tmp/zenjpegxs-heavy.lock" '{{heavy_runner}}' --mem 12G --jobs 4 -- cargo run -p jpeg-xs --example identity -- smoke 2>&1 | tee "$HOME/tmp/zenjpegxs-wasm-fixtures.log"
 
 wasm-gate:
     df -h /home
@@ -190,13 +190,13 @@ sde sde:
     df -h /home
     export TMPDIR="$HOME/tmp"
     cd rust
-    flock "$HOME/tmp/zenjpegxs-heavy.lock" '{{heavy_runner}}' --mem 12G --jobs 4 -- cargo test -p jpegxs --features avx512 --lib --no-run --message-format=json > "$HOME/tmp/zenjpegxs-sde-build.jsonl" 2> "$HOME/tmp/zenjpegxs-sde-build.log"
+    flock "$HOME/tmp/zenjpegxs-heavy.lock" '{{heavy_runner}}' --mem 12G --jobs 4 -- cargo test -p jpeg-xs --features avx512 --lib --no-run --message-format=json > "$HOME/tmp/zenjpegxs-sde-build.jsonl" 2> "$HOME/tmp/zenjpegxs-sde-build.log"
     xs_test_bin=$(python3 -c 'import json,sys; print(next(a["executable"] for l in sys.stdin if (a:=json.loads(l)).get("reason")=="compiler-artifact" and a.get("executable")))' < "$HOME/tmp/zenjpegxs-sde-build.jsonl")
     flock "$HOME/tmp/zenjpegxs-heavy.lock" '{{heavy_runner}}' --mem 12G --jobs 4 -- '{{sde}}' -spr -- "$xs_test_bin" --nocapture 2>&1 | tee "$HOME/tmp/zenjpegxs-sde-tests.log"
 
 sde-identity sde suite="smoke":
     df -h /home
-    cd rust && TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" '{{heavy_runner}}' --mem 12G --jobs 4 -- cargo build --release -p jpegxs --example identity --features avx512 2>&1 | tee "$HOME/tmp/zenjpegxs-sde-frame-build.log"
+    cd rust && TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" '{{heavy_runner}}' --mem 12G --jobs 4 -- cargo build --release -p jpeg-xs --example identity --features avx512 2>&1 | tee "$HOME/tmp/zenjpegxs-sde-frame-build.log"
     TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" '{{heavy_runner}}' --mem 12G --jobs 4 -- python3 tools/sde-identity.py '{{sde}}' rust/target/release/examples/identity '{{suite}}' 2>&1 | tee "$HOME/tmp/zenjpegxs-sde-identity-{{suite}}.log"
 
 # Both names select every fixture; retained for existing validation commands.
@@ -206,7 +206,7 @@ special mode="all" filter="":
     case '{{mode}}' in determinate|all) ;; *) exit 2;; esac
     df -h /home
     cd rust
-    TMPDIR="$HOME/tmp" XS_ONLY='{{filter}}' flock "$HOME/tmp/zenjpegxs-heavy.lock" '{{heavy_runner}}' --mem 12G --jobs 4 -- cargo test -p jpegxs --test special_streams -- --nocapture 2>&1 | tee "$HOME/tmp/zenjpegxs-special-{{mode}}.log"
+    TMPDIR="$HOME/tmp" XS_ONLY='{{filter}}' flock "$HOME/tmp/zenjpegxs-heavy.lock" '{{heavy_runner}}' --mem 12G --jobs 4 -- cargo test -p jpeg-xs --test special_streams -- --nocapture 2>&1 | tee "$HOME/tmp/zenjpegxs-special-{{mode}}.log"
 
 # Run the actual special-stream test executable under Memcheck, including the C oracle.
 memcheck-special log_dir filter="":
@@ -222,7 +222,7 @@ memcheck-special log_dir filter="":
         fi
     done
     cd rust
-    flock "$HOME/tmp/zenjpegxs-heavy.lock" '{{heavy_runner}}' --mem 12G --jobs 4 -- cargo test -p jpegxs --test special_streams --no-run --message-format=json > "$xs_log_dir/build.jsonl" 2> "$xs_log_dir/build.log"
+    flock "$HOME/tmp/zenjpegxs-heavy.lock" '{{heavy_runner}}' --mem 12G --jobs 4 -- cargo test -p jpeg-xs --test special_streams --no-run --message-format=json > "$xs_log_dir/build.jsonl" 2> "$xs_log_dir/build.log"
     xs_test_bin=$(python3 -c 'import json,sys; print(next(a["executable"] for l in sys.stdin if (a:=json.loads(l)).get("reason")=="compiler-artifact" and a.get("executable") and a["target"]["name"]=="special_streams"))' < "$xs_log_dir/build.jsonl")
     XS_ONLY='{{filter}}' flock "$HOME/tmp/zenjpegxs-heavy.lock" '{{heavy_runner}}' --mem 12G --jobs 4 -- valgrind --error-exitcode=99 --track-origins=yes --leak-check=full --show-leak-kinds=all --errors-for-leak-kinds=definite,indirect --error-limit=no "--log-file=$xs_log_dir/memcheck.log" "$xs_test_bin" --nocapture > "$xs_log_dir/unit.log" 2>&1
 
@@ -340,7 +340,7 @@ coz-build source work install log:
 
 profile-asm symbol output:
     test ! -e '{{output}}'
-    cd rust && TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 12G --jobs 4 -- cargo asm -p jpegxs --lib --asm --full-name '{{symbol}}' > '{{output}}' 2>&1
+    cd rust && TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 12G --jobs 4 -- cargo asm -p jpeg-xs --lib --asm --full-name '{{symbol}}' > '{{output}}' 2>&1
 
 profile-annotate directory symbol output:
     test ! -e '{{output}}'
@@ -352,11 +352,11 @@ profile-disassemble binary symbol output:
 
 optimize-check suite log:
     test ! -e '{{log}}'
-    cd rust && TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 12G --jobs 4 -- bash -ec 'cargo fmt -p jpegxs; cargo clippy --workspace --all-targets -- -D warnings; cargo test --workspace; cargo build --release -p jpegxs --example identity; cargo build --release -p zenjpegxs-cref --example performance; target/release/examples/identity "$1"' -- '{{suite}}' 2>&1 | tee '{{log}}'
+    cd rust && TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 12G --jobs 4 -- bash -ec 'cargo fmt -p jpeg-xs; cargo clippy --workspace --all-targets -- -D warnings; cargo test --workspace; cargo build --release -p jpeg-xs --example identity; cargo build --release -p zenjpegxs-cref --example performance; target/release/examples/identity "$1"' -- '{{suite}}' 2>&1 | tee '{{log}}'
 
 optimize-portability log:
     test ! -e '{{log}}'
-    cd rust && TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 12G --jobs 4 -- bash -ec 'cargo clippy -p jpegxs --lib --no-default-features -- -D warnings; for target in wasm32-unknown-unknown wasm32-wasip1 aarch64-unknown-linux-gnu armv7-unknown-linux-gnueabihf i686-unknown-linux-gnu; do cargo check -p jpegxs --lib --target "$target"; done' 2>&1 | tee '{{log}}'
+    cd rust && TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 12G --jobs 4 -- bash -ec 'cargo clippy -p jpeg-xs --lib --no-default-features -- -D warnings; for target in wasm32-unknown-unknown wasm32-wasip1 aarch64-unknown-linux-gnu armv7-unknown-linux-gnueabihf i686-unknown-linux-gnu; do cargo check -p jpeg-xs --lib --target "$target"; done' 2>&1 | tee '{{log}}'
 
 profile-output-reuse binary output frames profile threads:
     TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 12G --jobs 4 -- python3 tools/profile-output-reuse.py '{{binary}}' '{{output}}' --frames '{{frames}}' --profile '{{profile}}' --threads '{{threads}}'
@@ -367,7 +367,7 @@ allocation-matrix binary baseline output source flags="":
 # Refresh all native frame gates and bounded corruption after hot-loop changes.
 optimization-gates log heavy=(env_var_or_default("RUN_HEAVY", "run-heavy")):
     test ! -e '{{log}}'
-    cd rust && TMPDIR="$HOME/tmp" '{{heavy}}' --mem 12G --jobs 4 -- bash -ec 'cargo fmt -p jpegxs -p zenjpegxs-cref --check; cargo clippy --workspace --all-targets -- -D warnings; cargo test --workspace --all-targets; cargo test --workspace --doc; cargo build --release -p jpegxs --example identity --example corruption --features avx512; for suite in smoke matrix knobs edges lossless profiles; do target/release/examples/identity "$suite"; done; target/release/examples/corruption payload 4096; target/release/examples/corruption headers 880; target/release/examples/corruption truncate 4097' 2>&1 | tee '{{log}}'
+    cd rust && TMPDIR="$HOME/tmp" '{{heavy}}' --mem 12G --jobs 4 -- bash -ec 'cargo fmt -p jpeg-xs -p zenjpegxs-cref --check; cargo clippy --workspace --all-targets -- -D warnings; cargo test --workspace --all-targets; cargo test --workspace --doc; cargo build --release -p jpeg-xs --example identity --example corruption --features avx512; for suite in smoke matrix knobs edges lossless profiles; do target/release/examples/identity "$suite"; done; target/release/examples/corruption payload 4096; target/release/examples/corruption headers 880; target/release/examples/corruption truncate 4097' 2>&1 | tee '{{log}}'
 
 # A fresh directory preserves earlier runtime evidence and fixture bytes.
 optimization-runtime sde logs fixtures="/mnt/v/output/zenjpegxs/wasm-gate":
@@ -397,7 +397,7 @@ optimization-runtime sde logs fixtures="/mnt/v/output/zenjpegxs/wasm-gate":
     '{{heavy_runner}}' --mem 12G --jobs 4 -- wasmtime --dir '{{fixtures}}' target/simd128/wasm32-wasip1/debug/zenjpegxs-wasm-gate.wasm '{{fixtures}}' > "$xs_runtime_logs/wasm-simd-run.log" 2>&1
     xs_runtime_completed=4; xs_runtime_label=sde-build; xs_runtime_progress running
     cd "$xs_runtime_root/rust"
-    '{{heavy_runner}}' --mem 12G --jobs 4 -- cargo test -p jpegxs --features avx512 --lib --no-run --message-format=json > "$xs_runtime_logs/sde-build.jsonl" 2> "$xs_runtime_logs/sde-build.log"
+    '{{heavy_runner}}' --mem 12G --jobs 4 -- cargo test -p jpeg-xs --features avx512 --lib --no-run --message-format=json > "$xs_runtime_logs/sde-build.jsonl" 2> "$xs_runtime_logs/sde-build.log"
     xs_runtime_completed=5; xs_runtime_label=sde-unit; xs_runtime_progress running
     xs_runtime_test=$(python3 -c 'import json,sys; print(next(a["executable"] for l in sys.stdin if (a:=json.loads(l)).get("reason")=="compiler-artifact" and a.get("executable")))' < "$xs_runtime_logs/sde-build.jsonl")
     '{{heavy_runner}}' --mem 12G --jobs 4 -- '{{sde}}' -spr -- "$xs_runtime_test" --nocapture > "$xs_runtime_logs/sde-unit.log" 2>&1
@@ -448,7 +448,7 @@ optimization-msrv log:
     test ! -e '{{log}}'
     df -h /home
     free -h
-    cd rust && TMPDIR="$HOME/tmp" CARGO_TARGET_DIR=target/msrv-1.89 '{{heavy_runner}}' --mem 12G --jobs 4 -- bash -ec 'cargo +1.89 check -p jpegxs --lib --features avx512; cargo +1.89 check -p jpegxs --lib --no-default-features --features avx512' > '{{log}}' 2>&1
+    cd rust && TMPDIR="$HOME/tmp" CARGO_TARGET_DIR=target/msrv-1.89 '{{heavy_runner}}' --mem 12G --jobs 4 -- bash -ec 'cargo +1.89 check -p jpeg-xs --lib --features avx512; cargo +1.89 check -p jpeg-xs --lib --no-default-features --features avx512' > '{{log}}' 2>&1
 
 optimized-performance-report run analysis build audit log repeat output:
     python3 tools/report-optimized-performance.py '{{run}}' '{{analysis}}' '{{build}}' '{{audit}}' '{{log}}' '{{repeat}}' '{{output}}'
@@ -459,7 +459,7 @@ optimization-sources first output log extra="":
 
 # Explicit uniform mode applies to both the Rust encoder and the pinned C oracle.
 uniform-quant-test log:
-    cd rust && TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" '{{heavy_runner}}' --mem 12G --jobs 4 -- cargo test -p jpegxs --lib uniform_ -- --nocapture > '{{log}}' 2>&1
+    cd rust && TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" '{{heavy_runner}}' --mem 12G --jobs 4 -- cargo test -p jpeg-xs --lib uniform_ -- --nocapture > '{{log}}' 2>&1
 
 perf-adoption before after inputs output mode="uniform" baseline="66127e152257" cpuset="":
     TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" '{{heavy_runner}}' --mem 12G --jobs 4 -- python3 tools/run-perf-adoption.py '{{before}}' '{{after}}' '{{inputs}}' '{{output}}' --quantizer '{{mode}}' --baseline-commit '{{baseline}}' {{cpuset}}
@@ -471,7 +471,7 @@ perf-adoption-analyze run output:
     python3 tools/analyze-perf-adoption.py '{{run}}' '{{output}}'
 
 raw-gcli-test log:
-    cd rust && TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" '{{heavy_runner}}' --mem 12G --jobs 4 -- cargo test -p jpegxs --lib raw_gcli_ -- --nocapture > '{{log}}' 2>&1
+    cd rust && TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" '{{heavy_runner}}' --mem 12G --jobs 4 -- cargo test -p jpeg-xs --lib raw_gcli_ -- --nocapture > '{{log}}' 2>&1
 
 lossless-profile binary baseline output stream arm tag tool="stat":
     TMPDIR="$HOME/tmp" flock "$HOME/tmp/zenjpegxs-heavy.lock" '{{heavy_runner}}' --mem 12G --jobs 4 -- python3 tools/profile-performance.py '{{binary}}' '{{baseline}}' '{{output}}' --tool '{{tool}}' --arm '{{arm}}' --frames 300 --tag '{{tag}}' --lossless --stream '{{stream}}'
@@ -491,7 +491,7 @@ i270-counter-pairs before after inputs stream output arm log mode="uniform" even
 
 # Parity and portable builds for an encoder kernel change, on bounded i270 cores.
 perf-encoder-gates log:
-    TMPDIR="$HOME/tmp" CARGO_INCREMENTAL=0 flock "$HOME/tmp/zenjpegxs-heavy.lock" '{{heavy_runner}}' --mem 8G --jobs 4 -- taskset -c 0-3 bash -ec 'cargo build --manifest-path rust/Cargo.toml --release -p jpegxs --example identity; for suite in smoke knobs lossless matrix; do rust/target/release/examples/identity "$suite"; done; for target in aarch64-unknown-linux-gnu i686-unknown-linux-gnu wasm32-unknown-unknown; do cargo check --manifest-path rust/Cargo.toml -p jpegxs --lib --no-default-features --target "$target"; done; cargo check --manifest-path rust/Cargo.toml -p jpegxs --lib --no-default-features --features avx512' > '{{log}}' 2>&1
+    TMPDIR="$HOME/tmp" CARGO_INCREMENTAL=0 flock "$HOME/tmp/zenjpegxs-heavy.lock" '{{heavy_runner}}' --mem 8G --jobs 4 -- taskset -c 0-3 bash -ec 'cargo build --manifest-path rust/Cargo.toml --release -p jpeg-xs --example identity; for suite in smoke knobs lossless matrix; do rust/target/release/examples/identity "$suite"; done; for target in aarch64-unknown-linux-gnu i686-unknown-linux-gnu wasm32-unknown-unknown; do cargo check --manifest-path rust/Cargo.toml -p jpeg-xs --lib --no-default-features --target "$target"; done; cargo check --manifest-path rust/Cargo.toml -p jpeg-xs --lib --no-default-features --features avx512' > '{{log}}' 2>&1
 
 # Opt-in FFmpeg parser update; retain the original frontend as a separate control.
 framework-payload-skip output rust_library:
@@ -510,10 +510,10 @@ performance-current-c output log:
 
 # Final renamed-package checks; platform execution remains separately reported.
 polish-check log:
-    TMPDIR="$HOME/tmp" CARGO_INCREMENTAL=0 flock "$HOME/tmp/zenjpegxs-heavy.lock" '{{heavy_runner}}' --mem 8G --jobs 4 -- taskset -c 0-3 bash -ec 'cargo fmt --manifest-path rust/Cargo.toml -p jpegxs -p zenjpegxs-cref -p zenjpegxs-test-ffi -p jpegxs-cli --check; cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets -- -D warnings; cargo test --manifest-path rust/Cargo.toml --workspace --all-targets; cargo test --manifest-path rust/Cargo.toml --workspace --doc; cargo run --manifest-path rust/Cargo.toml -p jpegxs --example encode_rgb; for target in aarch64-unknown-linux-gnu i686-unknown-linux-gnu wasm32-unknown-unknown; do cargo check --manifest-path rust/Cargo.toml -p jpegxs --lib --no-default-features --target "$target"; done; cargo check --manifest-path rust/Cargo.toml -p jpegxs --lib --no-default-features --features avx512; cargo check --manifest-path tools/media-gate/Cargo.toml --locked; cargo check --manifest-path tools/interop-gate/Cargo.toml --locked; cargo check --manifest-path tools/wasm-gate/Cargo.toml --locked' > '{{log}}' 2>&1
+    TMPDIR="$HOME/tmp" CARGO_INCREMENTAL=0 flock "$HOME/tmp/zenjpegxs-heavy.lock" '{{heavy_runner}}' --mem 8G --jobs 4 -- taskset -c 0-3 bash -ec 'cargo fmt --manifest-path rust/Cargo.toml -p jpeg-xs -p zenjpegxs-cref -p zenjpegxs-test-ffi -p jpegxs-cli --check; cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets -- -D warnings; cargo test --manifest-path rust/Cargo.toml --workspace --all-targets; cargo test --manifest-path rust/Cargo.toml --workspace --doc; cargo run --manifest-path rust/Cargo.toml -p jpeg-xs --example encode_rgb; for target in aarch64-unknown-linux-gnu i686-unknown-linux-gnu wasm32-unknown-unknown; do cargo check --manifest-path rust/Cargo.toml -p jpeg-xs --lib --no-default-features --target "$target"; done; cargo check --manifest-path rust/Cargo.toml -p jpeg-xs --lib --no-default-features --features avx512; cargo check --manifest-path tools/media-gate/Cargo.toml --locked; cargo check --manifest-path tools/interop-gate/Cargo.toml --locked; cargo check --manifest-path tools/wasm-gate/Cargo.toml --locked' > '{{log}}' 2>&1
 
 polish-finish log:
-    TMPDIR="$HOME/tmp" CARGO_INCREMENTAL=0 flock "$HOME/tmp/zenjpegxs-heavy.lock" '{{heavy_runner}}' --mem 8G --jobs 4 -- taskset -c 0-3 bash -ec 'cargo clippy --manifest-path rust/Cargo.toml -p jpegxs --example encode_rgb -- -D warnings; cargo run --manifest-path rust/Cargo.toml -p jpegxs --example encode_rgb; for target in aarch64-unknown-linux-gnu i686-unknown-linux-gnu wasm32-unknown-unknown; do cargo check --manifest-path rust/Cargo.toml -p jpegxs --lib --no-default-features --target "$target"; done; cargo check --manifest-path rust/Cargo.toml -p jpegxs --lib --no-default-features --features avx512; cargo check --manifest-path tools/media-gate/Cargo.toml --locked; cargo check --manifest-path tools/interop-gate/Cargo.toml --locked; cargo check --manifest-path tools/wasm-gate/Cargo.toml --locked' > '{{log}}' 2>&1
+    TMPDIR="$HOME/tmp" CARGO_INCREMENTAL=0 flock "$HOME/tmp/zenjpegxs-heavy.lock" '{{heavy_runner}}' --mem 8G --jobs 4 -- taskset -c 0-3 bash -ec 'cargo clippy --manifest-path rust/Cargo.toml -p jpeg-xs --example encode_rgb -- -D warnings; cargo run --manifest-path rust/Cargo.toml -p jpeg-xs --example encode_rgb; for target in aarch64-unknown-linux-gnu i686-unknown-linux-gnu wasm32-unknown-unknown; do cargo check --manifest-path rust/Cargo.toml -p jpeg-xs --lib --no-default-features --target "$target"; done; cargo check --manifest-path rust/Cargo.toml -p jpeg-xs --lib --no-default-features --features avx512; cargo check --manifest-path tools/media-gate/Cargo.toml --locked; cargo check --manifest-path tools/interop-gate/Cargo.toml --locked; cargo check --manifest-path tools/wasm-gate/Cargo.toml --locked' > '{{log}}' 2>&1
 
 # Keep custom identifier patterns and all scan output outside the checkout.
 history-audit output gitleaks git_sizer patterns:
@@ -522,11 +522,11 @@ history-audit output gitleaks git_sizer patterns:
 # Native Unix runtime and C-oracle checks (macOS ARM64 or Linux).
 native-platform fixtures log:
     test ! -e '{{log}}'
-    TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 6G --jobs 4 -- sh -ec 'cargo clippy --locked --manifest-path rust/Cargo.toml --workspace --all-targets -- -D warnings; cargo test --locked --manifest-path rust/Cargo.toml --workspace --all-targets; cargo test --locked --manifest-path rust/Cargo.toml --workspace --doc; cargo run --locked --manifest-path rust/Cargo.toml -p jpegxs --example encode_rgb; for suite in smoke matrix knobs lossless; do cargo run --locked --manifest-path rust/Cargo.toml -p jpegxs --example identity -- "$suite"; done; cargo run --locked --manifest-path tools/wasm-gate/Cargo.toml -- "$1" 1; cargo run --locked --manifest-path tools/wasm-gate/Cargo.toml -- "$1" 4; cargo check --locked --manifest-path rust/Cargo.toml -p jpegxs --lib --no-default-features' native-platform '{{fixtures}}' > '{{log}}' 2>&1
+    TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 6G --jobs 4 -- sh -ec 'cargo clippy --locked --manifest-path rust/Cargo.toml --workspace --all-targets -- -D warnings; cargo test --locked --manifest-path rust/Cargo.toml --workspace --all-targets; cargo test --locked --manifest-path rust/Cargo.toml --workspace --doc; cargo run --locked --manifest-path rust/Cargo.toml -p jpeg-xs --example encode_rgb; for suite in smoke matrix knobs lossless; do cargo run --locked --manifest-path rust/Cargo.toml -p jpeg-xs --example identity -- "$suite"; done; cargo run --locked --manifest-path tools/wasm-gate/Cargo.toml -- "$1" 1; cargo run --locked --manifest-path tools/wasm-gate/Cargo.toml -- "$1" 4; cargo check --locked --manifest-path rust/Cargo.toml -p jpeg-xs --lib --no-default-features' native-platform '{{fixtures}}' > '{{log}}' 2>&1
 
 msrv-check log:
     test ! -e '{{log}}'
-    TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 6G --jobs 4 -- sh -ec 'cargo +1.89 check --locked --manifest-path rust/Cargo.toml -p jpegxs --lib; cargo +1.89 check --locked --manifest-path rust/Cargo.toml -p jpegxs --lib --no-default-features; cargo clippy --locked --manifest-path tools/wasm-gate/Cargo.toml -- -D warnings' > '{{log}}' 2>&1
+    TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 6G --jobs 4 -- sh -ec 'cargo +1.89 check --locked --manifest-path rust/Cargo.toml -p jpeg-xs --lib; cargo +1.89 check --locked --manifest-path rust/Cargo.toml -p jpeg-xs --lib --no-default-features; cargo clippy --locked --manifest-path tools/wasm-gate/Cargo.toml -- -D warnings' > '{{log}}' 2>&1
 
 cli-check log:
     test ! -e '{{log}}'
@@ -554,6 +554,6 @@ cli-workspace log:
 benchmark-report python="python3":
     TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 4G --jobs 2 -- '{{python}}' tools/render-benchmark-report.py benchmarks/i270_frame_calls_2026-11-09.json benchmarks/reports/i270_2026-11-09.html
 
-# Package jpegxs the way crates.io builds it, and print the file list and size.
+# Package jpeg-xs the way crates.io builds it, and print the file list and size.
 package:
-    cd rust && cargo package --locked -p jpegxs && cargo package --list -p jpegxs && ls -l target/package/jpegxs-*.crate
+    cd rust && cargo package --locked -p jpeg-xs && cargo package --list -p jpeg-xs && ls -l target/package/jpeg-xs-*.crate

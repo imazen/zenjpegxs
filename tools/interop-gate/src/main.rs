@@ -4,7 +4,7 @@ use oxideav_jpegxs::{Components, EncodeOptions, Plane};
 use serde_json::{Value, json};
 use std::fs;
 use std::path::Path;
-use jpegxs::*;
+use jpeg_xs::*;
 #[path = "../../../rust/crates/zenjpegxs/src/oracle_config.rs"]
 mod oracle_config;
 type Res<T> = Result<T, String>;

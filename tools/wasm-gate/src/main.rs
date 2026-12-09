@@ -1,5 +1,5 @@
 //! Standalone runtime differential gate using externally generated real-C fixtures.
-use jpegxs::*;
+use jpeg_xs::*;
 use std::{fs, path::Path};
 fn numbers(path: &Path) -> Vec<u32> {
     fs::read_to_string(path)

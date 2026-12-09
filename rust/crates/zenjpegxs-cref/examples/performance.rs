@@ -1,5 +1,5 @@
 //! Persistent, synchronous frame calls; input preparation and session setup are untimed.
-use jpegxs::*;
+use jpeg_xs::*;
 use std::{cell::RefCell, ffi::c_void, sync::Arc, time::Duration};
 #[path = "performance/profiling.rs"]
 mod profiling;

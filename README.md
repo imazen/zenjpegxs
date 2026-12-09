@@ -1,4 +1,4 @@
-# <img src="https://raw.githubusercontent.com/imazen/zenjpegxs/main/assets/icon.svg" width="32" height="32" align="absmiddle" alt=""> zenjpegxs
+# <img src="https://raw.githubusercontent.com/imazen/zenjpegxs/main/assets/icon.svg" width="32" height="32" align="absmiddle" alt=""> jpeg-xs
 
 <!-- crates.io:skip-start -->
 [![CI](https://img.shields.io/github/actions/workflow/status/imazen/zenjpegxs/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/imazen/zenjpegxs/actions/workflows/ci.yml)
@@ -21,16 +21,16 @@ supports frame and ordered-packet calls. Slice-local packet decoding reconstruct
 row strips before frame completion; whole-frame colour transforms finish on the
 final packet. Encoding currently needs complete input frame planes.
 The product crate uses `#![forbid(unsafe_code)]`, with runtime SIMD dispatch
-through archmage/magetypes 0.9.31.
+through archmage/magetypes 0.9.33.
 
 ## Use
 
-The package and Rust import are named `jpegxs`. Rust 1.89 or newer is required.
+The package is named `jpeg-xs`; Rust code imports it as `jpeg_xs`. Rust 1.89 or newer is required.
 `std` is enabled by default; `--no-default-features` builds with `no_std + alloc`
 and one worker. Check the library from this checkout with:
 
 ```sh
-cargo check --manifest-path rust/Cargo.toml -p jpegxs
+cargo check --manifest-path rust/Cargo.toml -p jpeg-xs
 ```
 
 This example encodes three planar RGB channels with padded rows, then reuses
@@ -38,7 +38,7 @@ the output allocation for another frame. Strides count samples, including for
 16-bit input:
 
 ```rust
-use jpegxs::{ColourFormat, Encoder, EncoderConfig, Error, PlanesRef};
+use jpeg_xs::{ColourFormat, Encoder, EncoderConfig, Error, PlanesRef};
 
 fn main() -> Result<(), Error> {
     let config = EncoderConfig {
@@ -75,7 +75,7 @@ explains the missing geometry-free config/job layer and pixel-cohort migration.
 
 The [command-line tools](rust/crates/jpegxs-cli/README.md), `jpegxs-enc` and
 `jpegxs-dec`, accept SVT-style raw-frame/codestream arguments with helpful
-diagnostics. Build with `cargo build --release --manifest-path rust/Cargo.toml -p jpegxs-cli`. Alternate-codec/container transcoding is deferred.
+diagnostics. Build with `cargo build --release --manifest-path rust/Cargo.toml -p jpeg-xs-cli`. Alternate-codec/container transcoding is deferred.
 The [CLI assessment](docs/CLI-COMPATIBILITY.md) records compatibility limits.
 
 ## Verification
@@ -120,7 +120,7 @@ records first-row timing and the remaining latency gap; the
 
 Separate [integration test tools](docs/FRAMEWORK-INTEGRATION.md) cover
 FFmpeg, GStreamer, MTL and MP4/Matroska/MPEG-TS interoperability. Container muxers
-are not part of the `jpegxs` library. Transport stalls and framework latency
+are not part of the `jpeg-xs` library. Transport stalls and framework latency
 remain unqualified.
 
 The [interoperability audit](docs/INTEROPERABILITY.md) records tests against
@@ -135,11 +135,6 @@ are not implemented yet.
 Code is available under AGPL-3.0-only or an Imazen commercial licence.
 Translated upstream code retains the
 [BSD-2-Clause-Patent notice](https://github.com/imazen/zenjpegxs/blob/main/LICENSE-UPSTREAM-BSD-2-Clause-Patent.md).
-
-## Notice
-
-You are solely responsible for determining if your use of jpeg-xs requires any additional licenses.
-Imazen and Intel are not responsible for obtaining any such licenses, nor liable for any licensing fees due, in connection with your use of jpeg-xs.
 
 ## License & Support
 
@@ -229,3 +224,8 @@ Dual-licensed under a [commercial permissive license](https://github.com/imazen/
 [imageflow-dotnet]: https://github.com/imazen/imageflow-dotnet
 [imageflow-node]: https://github.com/imazen/imageflow-node
 [imageflow-go]: https://github.com/imazen/imageflow-go
+
+## Notice
+
+You are solely responsible for determining if your use of jpeg-xs requires any additional licenses.
+Imazen and Intel are not responsible for obtaining any such licenses, nor liable for any licensing fees due, in connection with your use of jpeg-xs.

@@ -1,6 +1,6 @@
 # JPEG XS command-line tools
 
-`jpegxs-enc` and `jpegxs-dec` are safe Rust applications using the `jpegxs`
+`jpegxs-enc` and `jpegxs-dec` are safe Rust applications using the `jpeg-xs`
 library. They accept SVT-style encoder/decoder arguments, with Rust identity
 in help/version output. They do not call a C codec or an alternate image/video
 codec. Image/container transcoding is deferred during the codec-contract migration.

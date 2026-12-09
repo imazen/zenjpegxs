@@ -84,7 +84,7 @@ try {
         & cargo +stable run --locked --manifest-path tools/wasm-gate/Cargo.toml -- $Fixtures $workers
         if ($LASTEXITCODE -ne 0) { throw "Runtime fixtures failed, workers=$workers, exit=$LASTEXITCODE" }
     }
-    & cargo +stable check --locked --manifest-path rust/Cargo.toml -p jpegxs --lib --no-default-features
+    & cargo +stable check --locked --manifest-path rust/Cargo.toml -p jpeg-xs --lib --no-default-features
     if ($LASTEXITCODE -ne 0) { throw 'no_std library check failed' }
     }
 } finally {
