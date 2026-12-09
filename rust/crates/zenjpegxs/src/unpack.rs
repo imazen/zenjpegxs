@@ -726,9 +726,7 @@ fn finish_subpacket(
 }
 
 fn fuse_deadzone_inv_sign(data: &mut [u16], gcli: &[u8], gtli: u8) -> Result<()> {
-    crate::quant::dequantize(data, gcli, gtli, false)?;
-    crate::kernels::inv_sign(data);
-    Ok(())
+    crate::quant::dequantize_inv_sign_deadzone(data, gcli, gtli)
 }
 
 pub(crate) fn unpack_precinct(
