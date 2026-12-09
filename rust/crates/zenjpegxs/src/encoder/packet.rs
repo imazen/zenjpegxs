@@ -1,5 +1,6 @@
 //! Ordered pull packet encoding with explicit output backpressure.
 use super::*;
+use whereat::ResultAtExt as _;
 
 /// A borrowed pull encoder. Each call releases one header or slice packet.
 /// Slice work is prefetched in bounded batches of at most the configured workers.
@@ -17,11 +18,11 @@ pub struct PacketEncoder<'a> {
 impl<'a> PacketEncoder<'a> {
     pub(super) fn new(encoder: &'a mut EncoderSession, input: PlanesRef<'a>) -> Result<Self> {
         if encoder.config.lossless {
-            return Err(Error::BadParameter);
+            return crate::error::located(Error::BadParameter);
         }
         let packed = encoder.config.format == ColourFormat::PackedYuv444OrRgb;
         if matches!(input, PlanesRef::U8(_)) != (encoder.config.bit_depth <= 8) {
-            return Err(Error::BadParameter);
+            return crate::error::located(Error::BadParameter);
         }
         for c in 0..if packed {
             1
@@ -48,7 +49,7 @@ impl<'a> PacketEncoder<'a> {
             scratch
                 .contexts
                 .try_reserve(1)
-                .map_err(|_| Error::OutOfMemory)?;
+                .map_err(|_| whereat::at!(Error::OutOfMemory))?;
             scratch
                 .contexts
                 .push(EncodeWorker::new(&encoder.pi, &encoder.config)?);
@@ -77,7 +78,7 @@ impl<'a> PacketEncoder<'a> {
     /// packet applies backpressure: no later slice is computed in that interval.
     pub fn next_packet(&mut self) -> Result<Option<&[u8]>> {
         if self.failed {
-            return Err(Error::EncodeFrame);
+            return crate::error::located(Error::EncodeFrame);
         }
         let slice = match self.next.checked_sub(1) {
             None => {
@@ -88,7 +89,7 @@ impl<'a> PacketEncoder<'a> {
             Some(s) => s,
         };
         let result = if slice >= self.batch_end {
-            self.pack(slice)
+            self.pack(slice).at()
         } else {
             Ok(())
         };
@@ -113,7 +114,7 @@ impl<'a> PacketEncoder<'a> {
                 scratch
                     .low_cpu
                     .try_reserve(1)
-                    .map_err(|_| Error::OutOfMemory)?;
+                    .map_err(|_| whereat::at!(Error::OutOfMemory))?;
                 scratch.low_cpu.push(LowCpuContext::new(&encoder.pi)?);
             }
             if scratch.low_coeff.is_none() {

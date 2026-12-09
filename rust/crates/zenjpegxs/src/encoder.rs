@@ -192,9 +192,9 @@ impl ComponentCoefficients {
                 .checked_add(
                     pe.coeff_size[c]
                         .checked_mul(pi.precincts_line_num as usize)
-                        .ok_or(Error::OutOfMemory)?,
+                        .ok_or_else(|| whereat::at!(Error::OutOfMemory))?,
                 )
-                .ok_or(Error::OutOfMemory)?;
+                .ok_or_else(|| whereat::at!(Error::OutOfMemory))?;
         }
         Ok(Self {
             data: zeros(total)?,
@@ -238,7 +238,8 @@ fn worst_case(pi: &Pi, raw: bool) -> u64 {
 impl EncoderSession {
     /// Validate parameters and construct the codestream's fixed header.
     pub fn new(config: EncoderSessionConfig) -> Result<Self> {
-        Self::new_resolved(config, None, None)
+        use whereat::ResultAtExt as _;
+        Self::new_resolved(config, None, None).at()
     }
     /// Construct with exact PIH declarations, including explicit unrestricted zero.
     ///
@@ -250,7 +251,8 @@ impl EncoderSession {
         profile: u16,
         level: u16,
     ) -> Result<Self> {
-        Self::new_resolved(config, None, Some((profile, level)))
+        use whereat::ResultAtExt as _;
+        Self::new_resolved(config, None, Some((profile, level))).at()
     }
     pub(crate) fn new_resolved(
         mut config: EncoderSessionConfig,
@@ -264,10 +266,10 @@ impl EncoderSession {
             || c.height > 65535
             || !(8..=14).contains(&c.bit_depth)
         {
-            return Err(Error::BadParameter);
+            return crate::error::located(Error::BadParameter);
         }
         if c.lossless && c.color_transform && c.bit_depth > 12 {
-            return Err(Error::BadParameter);
+            return crate::error::located(Error::BadParameter);
         }
         let (num, sx, sy) = c.format.sampling()?;
         if c.format == ColourFormat::Gray
@@ -276,23 +278,23 @@ impl EncoderSession {
             || c.decom_h < c.decom_v
             || c.decom_h == 0
         {
-            return Err(Error::BadParameter);
+            return crate::error::located(Error::BadParameter);
         }
         if c.format == ColourFormat::Yuv420 && c.decom_v == 0 {
-            return Err(Error::BadParameter);
+            return crate::error::located(Error::BadParameter);
         }
         if c.slice_height == 0 {
-            return Err(Error::BadParameter);
+            return crate::error::located(Error::BadParameter);
         }
         if c.slice_height >= c.height {
             c.slice_height = c.height;
         } else if !c.slice_height.is_multiple_of(1 << c.decom_v) {
-            return Err(Error::BadParameter);
+            return crate::error::located(Error::BadParameter);
         }
         let mut bytes = 0u64;
         if !c.lossless {
             if frame_bytes.is_none() && (c.bpp_denominator == 0 || c.bpp_numerator == 0) {
-                return Err(Error::BadParameter);
+                return crate::error::located(Error::BadParameter);
             }
             bytes = if let Some(n) = frame_bytes {
                 u64::from(n)
@@ -302,13 +304,13 @@ impl EncoderSession {
                     .div_ceil(8)
             };
             if bytes == 0 || bytes > u32::MAX as u64 {
-                return Err(Error::BadParameter);
+                return crate::error::located(Error::BadParameter);
             }
         }
         if c.lossless {
             c.rate_control = RateControl::PerPrecinct;
             if c.msb_aligned || c.slice_packetization {
-                return Err(Error::BadParameter);
+                return crate::error::located(Error::BadParameter);
             }
         }
         let original_profile = c.cpu_profile;
@@ -320,18 +322,18 @@ impl EncoderSession {
             ColourFormat::Yuv422 | ColourFormat::Yuv420 | ColourFormat::Yuv422Alpha
         ) && !c.width.is_multiple_of(2)
         {
-            return Err(Error::BadParameter);
+            return crate::error::located(Error::BadParameter);
         }
         if c.format == ColourFormat::Yuv420 && !c.height.is_multiple_of(2) {
-            return Err(Error::BadParameter);
+            return crate::error::located(Error::BadParameter);
         }
         if c.format == ColourFormat::PackedYuv444OrRgb && c.cpu_profile == CpuProfile::LowCpu {
-            return Err(Error::BadParameter);
+            return crate::error::located(Error::BadParameter);
         }
         if c.color_transform
             && (original_profile != CpuProfile::LowLatency || c.format != ColourFormat::Rgb)
         {
-            return Err(Error::BadParameter);
+            return crate::error::located(Error::BadParameter);
         }
         let mut pi = Pi::compute(
             true,
@@ -356,7 +358,7 @@ impl EncoderSession {
         if c.lossless {
             bytes = worst_case(&pi, !c.raw_mode_disabled);
             if bytes > u32::MAX as u64 {
-                return Err(Error::BadParameter);
+                return crate::error::located(Error::BadParameter);
             }
         }
         crate::weights::calculate(&mut pi, c.format)?;
@@ -403,7 +405,7 @@ impl EncoderSession {
         header.truncate(size);
         let overhead = size as u32 + 2 + 6 * pi.slice_num;
         if overhead >= d.lcod {
-            return Err(if frame_bytes.is_some() {
+            return crate::error::located(if frame_bytes.is_some() {
                 Error::ImpossibleCompression
             } else {
                 Error::BadParameter
@@ -427,7 +429,7 @@ impl EncoderSession {
         let mut slice_sizes = Vec::new();
         slice_sizes
             .try_reserve_exact(pi.slice_num as usize)
-            .map_err(|_| Error::OutOfMemory)?;
+            .map_err(|_| whereat::at!(Error::OutOfMemory))?;
         let mut rest = d.lcod - size as u32;
         for i in 0..pi.slice_num {
             let size = if i == pi.slice_num - 1 {
@@ -488,7 +490,8 @@ impl EncoderSession {
     /// slice per configured worker. Lossless framing is rejected, matching the C packet API.
     /// The session borrows this encoder until it completes or is dropped.
     pub fn packets<'a>(&'a mut self, input: PlanesRef<'a>) -> Result<PacketEncoder<'a>> {
-        PacketEncoder::new(self, input)
+        use whereat::ResultAtExt as _;
+        PacketEncoder::new(self, input).at()
     }
     /// Encode a frame from strided input planes.
     pub fn encode(&mut self, input: PlanesRef<'_>) -> Result<EncodedFrame> {
@@ -496,7 +499,8 @@ impl EncoderSession {
             data: Vec::new(),
             packets: Vec::new(),
         };
-        self.encode_into(input, &mut output)?;
+        use whereat::ResultAtExt as _;
+        self.encode_into(input, &mut output).at()?;
         Ok(output)
     }
     /// Encode into reusable frame buffers, growing capacities fallibly as needed.
@@ -510,7 +514,8 @@ impl EncoderSession {
         output.packets.clear();
         // Retain initialized bytes until the writer replaces them. Clearing the
         // length here would make resize zero the entire output on every frame.
-        let result = self.encode_frame_into(input, output);
+        use whereat::ResultAtExt as _;
+        let result = self.encode_frame_into(input, output).at();
         if result.is_err() {
             output.data.clear();
             output.packets.clear();
@@ -520,7 +525,7 @@ impl EncoderSession {
     fn encode_frame_into(&mut self, input: PlanesRef<'_>, output: &mut EncodedFrame) -> Result<()> {
         let packed = self.config.format == ColourFormat::PackedYuv444OrRgb;
         if matches!(input, PlanesRef::U8(_)) != (self.config.bit_depth <= 8) {
-            return Err(Error::BadParameter);
+            return crate::error::located(Error::BadParameter);
         }
         for c in 0..if packed {
             1
@@ -559,7 +564,9 @@ impl EncoderSession {
             lengths,
         } = scratch;
         while contexts.len() < count {
-            contexts.try_reserve(1).map_err(|_| Error::OutOfMemory)?;
+            contexts
+                .try_reserve(1)
+                .map_err(|_| whereat::at!(Error::OutOfMemory))?;
             contexts.push(EncodeWorker::new(&self.pi, &self.config)?);
         }
         for context in contexts.iter_mut() {
@@ -578,7 +585,9 @@ impl EncoderSession {
         });
         if self.config.cpu_profile == CpuProfile::LowCpu {
             while low_cpu.len() < self.pi.comps_num as usize {
-                low_cpu.try_reserve(1).map_err(|_| Error::OutOfMemory)?;
+                low_cpu
+                    .try_reserve(1)
+                    .map_err(|_| whereat::at!(Error::OutOfMemory))?;
                 low_cpu.push(LowCpuContext::new(&self.pi)?);
             }
             if low_coeff.is_none() {
@@ -607,7 +616,7 @@ impl EncoderSession {
             } else {
                 1
             })
-            .map_err(|_| Error::OutOfMemory)?;
+            .map_err(|_| whereat::at!(Error::OutOfMemory))?;
         if self.config.slice_packetization {
             packets.push(0..self.header.len());
         }
@@ -757,7 +766,7 @@ impl EncoderSession {
         };
         precincts
             .try_reserve_exact(retained.saturating_sub(precincts.len()))
-            .map_err(|_| Error::OutOfMemory)?;
+            .map_err(|_| whereat::at!(Error::OutOfMemory))?;
         while precincts.len() < retained {
             let idx = first + precincts.len();
             precincts.push(Precinct::new(&self.pi, &self.pe, idx, prediction)?);
@@ -775,7 +784,7 @@ impl EncoderSession {
                     let slot = i & 1;
                     let [p, top] = precincts
                         .get_disjoint_mut([slot, slot ^ 1])
-                        .map_err(|_| Error::EncodeFrame)?;
+                        .map_err(|_| whereat::at!(Error::EncodeFrame))?;
                     (p, Some(top))
                 } else {
                     (&mut precincts[0], None)
@@ -802,7 +811,7 @@ impl EncoderSession {
         if (self.config.lossless && actual > available)
             || (!self.config.lossless && actual != available)
         {
-            return Err(Error::EncodeFrame);
+            return crate::error::located(Error::EncodeFrame);
         }
         if last {
             w.u16(header::EOC);
@@ -824,17 +833,19 @@ impl EncoderSession {
                 DwtContext::store(&self.pi, c, frame.component(c, index), precinct)?;
             }
         } else {
-            dwt.as_mut().ok_or(Error::EncodeFrame)?.calculate(
-                &self.pi,
-                &self.pe,
-                &self.config,
-                input,
-                index,
-                first,
-                self.dynamic.bw,
-                self.dynamic.fq,
-                precinct,
-            )?;
+            dwt.as_mut()
+                .ok_or_else(|| whereat::at!(Error::EncodeFrame))?
+                .calculate(
+                    &self.pi,
+                    &self.pe,
+                    &self.config,
+                    input,
+                    index,
+                    first,
+                    self.dynamic.bw,
+                    self.dynamic.fq,
+                    precinct,
+                )?;
         }
         precinct.prepare_costs(&self.pi, &self.config);
         Ok(())
@@ -928,7 +939,10 @@ impl EncoderSession {
                         if needed == 0 {
                             break;
                         }
-                        p.total = p.total.checked_sub(1).ok_or(Error::EncodeFrame)?;
+                        p.total = p
+                            .total
+                            .checked_sub(1)
+                            .ok_or_else(|| whereat::at!(Error::EncodeFrame))?;
                         needed -= 1;
                     }
                 }

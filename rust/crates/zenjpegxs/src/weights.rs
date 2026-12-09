@@ -10,7 +10,7 @@ include!("weight_tables.rs");
 fn table(source: &[u8]) -> Result<Vec<u8>> {
     let mut data = Vec::new();
     data.try_reserve_exact(source.len())
-        .map_err(|_| Error::OutOfMemory)?;
+        .map_err(|_| whereat::at!(Error::OutOfMemory))?;
     data.extend_from_slice(source);
     Ok(data)
 }
@@ -19,7 +19,7 @@ pub(crate) fn calculate(pi: &mut Pi, format: ColourFormat) -> Result<()> {
     let shape = match format {
         ColourFormat::Yuv420 => 420,
         ColourFormat::Yuv422 | ColourFormat::Yuv422Alpha => 422,
-        ColourFormat::Gray => return Err(Error::BadParameter),
+        ColourFormat::Gray => return crate::error::located(Error::BadParameter),
         _ => 444,
     };
     let (mut gain, mut priority): (Vec<u8>, Vec<u8>) =
@@ -27,9 +27,9 @@ pub(crate) fn calculate(pi: &mut Pi, format: ColourFormat) -> Result<()> {
             (table(g)?, table(p)?)
         } else {
             if shape == 420 {
-                return Err(Error::BadParameter);
+                return crate::error::located(Error::BadParameter);
             }
-            let (g, p) = sample(shape, 2, 5).ok_or(Error::BadParameter)?;
+            let (g, p) = sample(shape, 2, 5).ok_or_else(|| whereat::at!(Error::BadParameter))?;
             let (mut g, mut p) = (table(g)?, table(p)?);
             for _ in (pi.decom_v..2).rev() {
                 // C's h remains five while reducing V.
@@ -52,7 +52,10 @@ pub(crate) fn calculate(pi: &mut Pi, format: ColourFormat) -> Result<()> {
             // Preserve C's one-element-at-a-time priority hole closure.
             for i in 0..p.len() as u8 {
                 while !p.contains(&i) {
-                    let j = p.iter().position(|&v| v > i).ok_or(Error::BadParameter)?;
+                    let j = p
+                        .iter()
+                        .position(|&v| v > i)
+                        .ok_or_else(|| whereat::at!(Error::BadParameter))?;
                     p[j] -= 1;
                 }
             }
@@ -63,9 +66,9 @@ pub(crate) fn calculate(pi: &mut Pi, format: ColourFormat) -> Result<()> {
         let mut g = Vec::new();
         let mut p = Vec::new();
         g.try_reserve_exact(4 * bpc)
-            .map_err(|_| Error::OutOfMemory)?;
+            .map_err(|_| whereat::at!(Error::OutOfMemory))?;
         p.try_reserve_exact(4 * bpc)
-            .map_err(|_| Error::OutOfMemory)?;
+            .map_err(|_| whereat::at!(Error::OutOfMemory))?;
         for b in 0..bpc {
             g.extend_from_slice(&gain[3 * b..3 * b + 3]);
             p.extend_from_slice(&priority[3 * b..3 * b + 3]);
@@ -82,7 +85,9 @@ pub(crate) fn calculate(pi: &mut Pi, format: ColourFormat) -> Result<()> {
         for b in 0..pi.components[c].bands_num as usize {
             let band = &mut pi.components[c].bands[b];
             let idx = band.band_id as usize;
-            band.gain = *gain.get(idx).ok_or(Error::BadParameter)?;
+            band.gain = *gain
+                .get(idx)
+                .ok_or_else(|| whereat::at!(Error::BadParameter))?;
             band.priority = priority[idx];
         }
     }

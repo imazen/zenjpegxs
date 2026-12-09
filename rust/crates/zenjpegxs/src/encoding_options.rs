@@ -1,5 +1,6 @@
 //! Validated rate units and explicit coding declarations.
 use crate::{ColourFormat, EncoderSessionConfig, Error};
+use whereat::ResultAtExt as _;
 
 /// Positive compressed bits per full-resolution pixel, stored as an exact ratio.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -9,9 +10,9 @@ pub struct BitsPerPixel {
 }
 impl BitsPerPixel {
     /// Construct a positive rational rate. Both terms must be nonzero.
-    pub fn from_ratio(numerator: u32, denominator: u32) -> Result<Self, Error> {
+    pub fn from_ratio(numerator: u32, denominator: u32) -> crate::error::Result<Self> {
         if numerator == 0 || denominator == 0 {
-            return Err(Error::BadParameter);
+            return crate::error::located(Error::BadParameter);
         }
         let (mut a, mut b) = (numerator, denominator);
         while b != 0 {
@@ -23,9 +24,9 @@ impl BitsPerPixel {
         })
     }
     /// Round a positive finite rate to the nearest millionth bit, then reduce.
-    pub fn from_f64(value: f64) -> Result<Self, Error> {
+    pub fn from_f64(value: f64) -> crate::error::Result<Self> {
         if !value.is_finite() || value <= 0.0 || value > u32::MAX as f64 {
-            return Err(Error::BadParameter);
+            return crate::error::located(Error::BadParameter);
         }
         const SCALE: u64 = 1_000_000;
         let n = (value * SCALE as f64 + 0.5) as u64;
@@ -34,25 +35,26 @@ impl BitsPerPixel {
             (a, b) = (b, a % b);
         }
         Self::from_ratio(
-            u32::try_from(n / a).map_err(|_| Error::BadParameter)?,
+            u32::try_from(n / a).map_err(|_| whereat::at!(Error::BadParameter))?,
             (SCALE / a) as u32,
         )
+        .at()
     }
     /// Reduced numerator and denominator.
     pub fn ratio(self) -> (u32, u32) {
         (self.numerator, self.denominator)
     }
-    pub(crate) fn bytes(self, width: u32, height: u32) -> Result<u32, Error> {
+    pub(crate) fn bytes(self, width: u32, height: u32) -> crate::error::Result<u32> {
         // Retain the native integer rate/byte rounding contract.
         let bits = u64::from(width)
             .checked_mul(u64::from(height))
             .and_then(|v| v.checked_mul(u64::from(self.numerator)))
-            .ok_or(Error::BadParameter)?
+            .ok_or_else(|| whereat::at!(Error::BadParameter))?
             / u64::from(self.denominator);
         u32::try_from(bits.div_ceil(8))
             .ok()
             .filter(|&v| v != 0)
-            .ok_or(Error::BadParameter)
+            .ok_or_else(|| whereat::at!(Error::BadParameter))
     }
 }
 
@@ -259,14 +261,14 @@ pub enum ProfileSelection {
 }
 impl ProfileSelection {
     /// Resolve the PIH profile codeword for a finalized session configuration.
-    pub fn resolve(self, c: &EncoderSessionConfig) -> Result<u16, Error> {
+    pub fn resolve(self, c: &EncoderSessionConfig) -> crate::error::Result<u16> {
         match self {
             Self::Unrestricted => Ok(0),
             Self::Require(p) => {
                 if p.fits(c) {
                     Ok(p.codeword())
                 } else {
-                    Err(Error::ConformanceViolation(
+                    crate::error::located(Error::ConformanceViolation(
                         "requested profile does not fit the input, tools or slice layout",
                     ))
                 }
@@ -297,9 +299,9 @@ pub struct FrameRate {
 }
 impl FrameRate {
     /// Both terms must be nonzero. For interlaced content declare the field rate.
-    pub fn new(numerator: u32, denominator: u32) -> Result<Self, Error> {
+    pub fn new(numerator: u32, denominator: u32) -> crate::error::Result<Self> {
         if numerator == 0 || denominator == 0 {
-            return Err(Error::BadParameter);
+            return crate::error::located(Error::BadParameter);
         }
         Ok(Self {
             numerator,
@@ -382,15 +384,17 @@ impl LevelSelection {
         c: &EncoderSessionConfig,
         fps: Option<FrameRate>,
         bytes: Option<u32>,
-    ) -> Result<u16, Error> {
+    ) -> crate::error::Result<u16> {
         let level = match self {
             Self::Unrestricted => return Ok(0),
             Self::Require(l) => {
-                let fps = fps.ok_or(Error::ConformanceViolation(
-                    "a frame rate is required for a named level",
-                ))?;
+                let fps = fps.ok_or_else(|| {
+                    whereat::at!(Error::ConformanceViolation(
+                        "a frame rate is required for a named level",
+                    ))
+                })?;
                 if !l.fits(c.width, c.height, fps) {
-                    return Err(Error::ConformanceViolation(
+                    return crate::error::located(Error::ConformanceViolation(
                         "picture size or sample rate exceeds the required level",
                     ));
                 }

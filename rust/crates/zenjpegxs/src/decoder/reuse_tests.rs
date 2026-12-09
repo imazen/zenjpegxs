@@ -45,7 +45,7 @@ fn construction_rejects_upstream_coefficient_and_output_size_overflows() {
                     ..Default::default()
                 }
             ),
-            Err(Error::InvalidBitstream)
+            Err(e) if matches!(e.error(), Error::InvalidBitstream)
         ));
     }
 }

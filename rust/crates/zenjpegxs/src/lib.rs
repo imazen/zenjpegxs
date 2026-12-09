@@ -9,6 +9,8 @@
 
 extern crate alloc;
 
+whereat::define_at_crate_info!();
+
 // The test harness uses std even when exercising the no_std product path.
 #[cfg(all(test, not(feature = "std")))]
 extern crate std;
@@ -50,13 +52,14 @@ pub use encoding_options::{
     BitsPerPixel, ColorTransform, FrameRate, Level, LevelSelection, OutputBudget, Profile,
     ProfileSelection,
 };
-pub use error::Error;
+pub use error::{Error, Result};
 pub use header::{FrameInfo, probe_frame};
 pub use image::ImageRef;
 pub use types::{
     ColourFormat, CpuProfile, ImageLayout, PlaneLayout, PlanesMut, PlanesRef, ProxyMode, QuantType,
     RateControl, SignHandling, VerticalPrediction,
 };
+pub use whereat::At;
 
 #[cfg(test)]
 mod oracle_config;

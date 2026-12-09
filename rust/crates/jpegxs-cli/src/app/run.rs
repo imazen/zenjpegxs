@@ -275,7 +275,9 @@ fn packet_frame(
                 *pixels = Some(Pixels::new(d.layout(), false)?);
                 *decoder = Some(d);
             }
-            Err(jpeg_xs::Error::BadParameter) => return Ok(PacketResult::FrameFallback),
+            Err(e) if matches!(e.error(), jpeg_xs::Error::BadParameter) => {
+                return Ok(PacketResult::FrameFallback);
+            }
             Err(e) => return Err(Error::from_codec(e)),
         }
     }

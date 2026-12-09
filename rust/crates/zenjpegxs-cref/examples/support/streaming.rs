@@ -427,7 +427,7 @@ pub(super) fn pipeline_latency(
 fn pooled_next<'s>(
     pool: Option<&rayon_core::ThreadPool>,
     session: &'s mut PacketEncoder<'_>,
-) -> Result<Option<&'s [u8]>, Error> {
+) -> Result<Option<&'s [u8]>> {
     if let Some(pool) = pool {
         pool.install(move || session.next_packet())
     } else {
@@ -438,7 +438,7 @@ fn pooled_next<'s>(
 fn queue_recv<T>(
     receiver: &std::sync::mpsc::Receiver<T>,
     cooperative: bool,
-) -> Result<T, std::sync::mpsc::RecvError> {
+) -> std::result::Result<T, std::sync::mpsc::RecvError> {
     if !cooperative {
         return receiver.recv();
     }

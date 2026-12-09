@@ -953,7 +953,7 @@ fn rust_decode(
     msb: bool,
     pad: usize,
     threads: usize,
-) -> Result<[Vec<u8>; 4], Error> {
+) -> Result<[Vec<u8>; 4]> {
     let mut d = Decoder::new(
         stream,
         DecoderConfig {
@@ -1075,7 +1075,7 @@ fn compare(
     stream: &[u8],
     proxies: &[(ProxyMode, u32)],
     msbs: &[bool],
-) -> Result<Verdict, String> {
+) -> std::result::Result<Verdict, String> {
     if let Ok(dir) = std::env::var("XS_DUMP") {
         std::fs::create_dir_all(&dir).expect("dump dir");
         preserve_fixture(
@@ -1134,7 +1134,7 @@ fn compare(
 //   Rust rejects  -> agreeing rejection (counted separately from identity)
 //   Rust accepts  -> C/Rust divergence note (gate failure until product fix)
 //   Rust panics   -> robustness failure
-fn expect_c_reject(name: &str, stream: &[u8]) -> Result<Option<String>, String> {
+fn expect_c_reject(name: &str, stream: &[u8]) -> std::result::Result<Option<String>, String> {
     if let Ok(dir) = std::env::var("XS_DUMP") {
         std::fs::create_dir_all(&dir).expect("dump dir");
         preserve_fixture(

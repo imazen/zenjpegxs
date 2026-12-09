@@ -10,6 +10,7 @@ use crate::{
     unpack::{self, DecPrecinct},
 };
 use alloc::vec::Vec;
+use whereat::ResultAtExt as _;
 
 #[path = "decoder/framer.rs"]
 mod framer;
@@ -103,9 +104,9 @@ impl Coefficients {
         }
         let len = stride
             .checked_mul(pi.precincts_line_num as usize)
-            .ok_or(Error::InvalidBitstream)?;
+            .ok_or_else(|| whereat::at!(Error::InvalidBitstream))?;
         if len > u32::MAX as usize {
-            return Err(Error::InvalidBitstream);
+            return crate::error::located(Error::InvalidBitstream);
         }
         Ok(Self {
             first_precinct: 0,
@@ -265,7 +266,7 @@ impl DecodeScratch {
         let mut ranges = Vec::new();
         ranges
             .try_reserve_exact(pi.slice_num as usize)
-            .map_err(|_| Error::OutOfMemory)?;
+            .map_err(|_| whereat::at!(Error::OutOfMemory))?;
         Ok(Self {
             workers: Default::default(),
             coeff: Coefficients::new(pi)?,
@@ -311,14 +312,14 @@ impl Decoder {
         }
         let mut h = HeaderConst::default();
         let mut d = HeaderDynamic::default();
-        header::get_header(&mut BitReader::new(bitstream), &mut h, &mut d)?;
-        Self::from_header(h, config)
+        header::get_header(&mut BitReader::new(bitstream), &mut h, &mut d).at()?;
+        Self::from_header(h, config).at()
     }
 
     fn from_header(h: HeaderConst, config: DecoderConfig) -> Result<Self> {
         // The public C frame scan rejects a frame with no decomposed component.
         if h.sd >= h.comps_num as i32 {
-            return Err(Error::InvalidBitstream);
+            return crate::error::located(Error::InvalidBitstream);
         }
         let mut pi = Pi::compute(
             false,
@@ -335,10 +336,10 @@ impl Decoder {
             h.precinct_width,
             h.hsl
                 .checked_shl(h.decom_v as u32)
-                .ok_or(Error::InvalidBitstream)?,
+                .ok_or_else(|| whereat::at!(Error::InvalidBitstream))?,
         )?;
         if pi.precincts_col_num >= 130 {
-            return Err(Error::InvalidBitstream);
+            return crate::error::located(Error::InvalidBitstream);
         }
         let mut old_band_idx = 0usize;
         for b in 0..pi.bands_num_all as usize {
@@ -359,14 +360,14 @@ impl Decoder {
         for component in &pi.components[..pi.comps_num as usize] {
             let bytes = u64::from(component.width) * u64::from(component.height) * pixel_size;
             if bytes > u64::from(u32::MAX) {
-                return Err(Error::InvalidBitstream);
+                return crate::error::located(Error::InvalidBitstream);
             }
         }
         let format = header::rgb_format(
             header::format_from_params(pi.comps_num, &h.sx, &h.sy),
             h.cpih,
         )
-        .ok_or(Error::InvalidBitstream)?;
+        .ok_or_else(|| whereat::at!(Error::InvalidBitstream))?;
         let layout = ImageLayout {
             width: pi.width,
             height: pi.height,
@@ -410,21 +411,23 @@ impl Decoder {
             output.check(c, pi.components[c].width, pi.components[c].height)?;
         }
         if matches!(&output, PlanesMut::U8(_)) != (self.layout.bit_depth <= 8) {
-            return Err(Error::BadParameter);
+            return crate::error::located(Error::BadParameter);
         }
         let mut r = BitReader::new(bitstream);
         let mut h = HeaderConst::default();
         let mut d = HeaderDynamic::default();
         header::get_header(&mut r, &mut h, &mut d)?;
         if h != self.header {
-            return Err(Error::ConfigChange);
+            return crate::error::located(Error::ConfigChange);
         }
         let mut scratch = match self.scratch.take() {
             Some(scratch) => scratch,
             None => DecodeScratch::new(pi)?,
         };
         let mut output = Output::new(output);
-        let result = self.decode_frame(bitstream, &mut r, &d, &mut output, &mut scratch);
+        let result = self
+            .decode_frame(bitstream, &mut r, &d, &mut output, &mut scratch)
+            .at();
         self.scratch = Some(scratch);
         result
     }
@@ -451,32 +454,32 @@ impl Decoder {
         for slice in 0..pi.slice_num as usize {
             let start = r.offset as usize;
             if header::get_slice_header(r)? as usize != slice {
-                return Err(Error::InvalidBitstream);
+                return crate::error::located(Error::InvalidBitstream);
             }
             let count = (pi.precincts_line_num as usize - slice * pi.precincts_per_slice as usize)
                 .min(pi.precincts_per_slice as usize);
             let header_bytes = 5 + (pi.bands_num_exists * 2).div_ceil(8);
             for _ in 0..count * pi.precincts_col_num as usize {
                 if !r.enough_bytes(header_bytes) {
-                    return Err(Error::BitstreamTooShort);
+                    return crate::error::located(Error::BitstreamTooShort);
                 }
                 let len = r.u24();
                 if len > header::PRECINCT_MAX_BYTES {
-                    return Err(Error::InvalidBitstream);
+                    return crate::error::located(Error::InvalidBitstream);
                 }
                 r.add_padding(header_bytes - 3);
                 if !r.enough_bytes(len) {
-                    return Err(Error::BitstreamTooShort);
+                    return crate::error::located(Error::BitstreamTooShort);
                 }
                 r.add_padding(len);
             }
             ranges.push((start..r.offset as usize, count));
         }
         if !r.enough_bytes(2) {
-            return Err(Error::BitstreamTooShort);
+            return crate::error::located(Error::BitstreamTooShort);
         }
         if r.u16() != header::EOC {
-            return Err(Error::InvalidBitstream);
+            return crate::error::located(Error::InvalidBitstream);
         }
         let limit = self.workers();
         let workers = limit.min(pi.slice_num as usize);
@@ -492,11 +495,13 @@ impl Decoder {
             let mut precincts = Vec::new();
             precincts
                 .try_reserve_exact(pi.precincts_col_num as usize + 1)
-                .map_err(|_| Error::OutOfMemory)?;
+                .map_err(|_| whereat::at!(Error::OutOfMemory))?;
             for _ in 0..=pi.precincts_col_num {
                 precincts.push(DecPrecinct::new(pi)?);
             }
-            unpack.try_reserve(1).map_err(|_| Error::OutOfMemory)?;
+            unpack
+                .try_reserve(1)
+                .map_err(|_| whereat::at!(Error::OutOfMemory))?;
             unpack.push(precincts);
         }
         executor.run(pool_threads, Error::InvalidBitstream, || {
@@ -522,7 +527,9 @@ impl Decoder {
             1
         };
         while transforms.len() < contexts {
-            transforms.try_reserve(1).map_err(|_| Error::OutOfMemory)?;
+            transforms
+                .try_reserve(1)
+                .map_err(|_| whereat::at!(Error::OutOfMemory))?;
             transforms.push(Reconstruction::new(pi, self.rct_precinct)?);
         }
         for state in &mut transforms[..contexts] {
@@ -559,16 +566,16 @@ impl Decoder {
     ) -> Result<()> {
         let w = self.pi.components[c].width as usize;
         if y >= self.pi.components[c].height as usize {
-            return Err(Error::InvalidBitstream);
+            return crate::error::located(Error::InvalidBitstream);
         }
         let y = y
             .checked_sub(output.first_y[c])
-            .ok_or(Error::InvalidBitstream)?;
+            .ok_or_else(|| whereat::at!(Error::InvalidBitstream))?;
         let depth = self.layout.bit_depth;
         let msb = self.config.msb_aligned && (self.header.cpih == 0 || self.rct_precinct);
         if d.tnlt == 0 {
             if depth == 0 || depth > 16 || d.bw >= 31 || d.bw < depth {
-                return Err(Error::InvalidBitstream);
+                return crate::error::located(Error::InvalidBitstream);
             }
             let shift = (d.bw - depth) as u32;
             let offset = 1 << (d.bw - 1);
@@ -580,7 +587,7 @@ impl Decoder {
                     crate::kernels::scale_out_8(
                         input,
                         data.get_mut(y * *stride..y * *stride + w)
-                            .ok_or(Error::InvalidBitstream)?,
+                            .ok_or_else(|| whereat::at!(Error::InvalidBitstream))?,
                         offset,
                         round,
                         shift,
@@ -592,7 +599,7 @@ impl Decoder {
                     crate::kernels::scale_out_16(
                         input,
                         data.get_mut(y * *stride..y * *stride + w)
-                            .ok_or(Error::InvalidBitstream)?,
+                            .ok_or_else(|| whereat::at!(Error::InvalidBitstream))?,
                         offset,
                         round,
                         shift,
@@ -608,7 +615,7 @@ impl Decoder {
                 let (data, stride) = &mut p[c];
                 let row = data
                     .get_mut(y * *stride..y * *stride + w)
-                    .ok_or(Error::InvalidBitstream)?;
+                    .ok_or_else(|| whereat::at!(Error::InvalidBitstream))?;
                 for x in 0..w {
                     row[x] = crate::nlt::sample(input[x], self.layout.bit_depth, d)? as u8;
                 }
@@ -617,7 +624,7 @@ impl Decoder {
                 let (data, stride) = &mut p[c];
                 let row = data
                     .get_mut(y * *stride..y * *stride + w)
-                    .ok_or(Error::InvalidBitstream)?;
+                    .ok_or_else(|| whereat::at!(Error::InvalidBitstream))?;
                 for x in 0..w {
                     let v = crate::nlt::sample(input[x], self.layout.bit_depth, d)?;
                     row[x] = v
@@ -855,9 +862,9 @@ impl Decoder {
             let at = y
                 .checked_sub(origins[c])
                 .and_then(|rows| rows.checked_mul(stride))
-                .ok_or(Error::InvalidBitstream)?;
+                .ok_or_else(|| whereat::at!(Error::InvalidBitstream))?;
             if at > data.len() {
-                return Err(Error::InvalidBitstream);
+                return crate::error::located(Error::InvalidBitstream);
             }
             let (a, b) = data.split_at_mut(at);
             left[c] = (a, stride);
@@ -958,7 +965,7 @@ impl Decoder {
             let additional = length.saturating_sub(planes[c].len());
             planes[c]
                 .try_reserve_exact(additional)
-                .map_err(|_| Error::OutOfMemory)?;
+                .map_err(|_| whereat::at!(Error::OutOfMemory))?;
             planes[c].resize(length, 0);
             planes[c].fill(0);
         }
@@ -1013,7 +1020,7 @@ impl Decoder {
                 crate::kernels::inverse_rct(r, g, b);
             }
             3 => crate::mct::inverse_star(planes, pi.width as usize, pi.height as usize, d)?,
-            _ => return Err(Error::InvalidBitstream),
+            _ => return crate::error::located(Error::InvalidBitstream),
         }
         for c in 0..pi.comps_num as usize {
             let comp = &pi.components[c];
@@ -1129,14 +1136,14 @@ fn unpack_slice(
 ) -> Result<()> {
     let mut r = BitReader::new(stream);
     if header::get_slice_header(&mut r)? as usize != slice {
-        return Err(Error::InvalidBitstream);
+        return crate::error::located(Error::InvalidBitstream);
     }
     let cols = pi.precincts_col_num as usize;
     let lines = (pi.precincts_line_num as usize - slice * pi.precincts_per_slice as usize)
         .min(pi.precincts_per_slice as usize);
     for line in 0..lines {
         nz.get_mut(line * 4..line * 4 + 4)
-            .ok_or(Error::InvalidBitstream)?
+            .ok_or_else(|| whereat::at!(Error::InvalidBitstream))?
             .fill(0);
         for column in 0..cols {
             let idx = slice * pi.precincts_per_slice as usize + line;
@@ -1146,7 +1153,7 @@ fn unpack_slice(
             let mut coefficients = unpack::CoefficientView {
                 frame_line: out
                     .get_mut(line * stride..(line + 1) * stride)
-                    .ok_or(Error::InvalidBitstream)?,
+                    .ok_or_else(|| whereat::at!(Error::InvalidBitstream))?,
                 offsets,
                 column,
             };
@@ -1175,7 +1182,7 @@ fn unpack_slice(
         }
     }
     if r.offset as usize != stream.len() {
-        return Err(Error::InvalidBitstream);
+        return crate::error::located(Error::InvalidBitstream);
     }
     Ok(())
 }

@@ -243,7 +243,7 @@ fn media_pulse_testkit() {
             e.receive(Some(p))?;
             Ok(())
         },
-        |e: &SessionError<zencodec::CodecError>| match e {
+        |e: &SessionError<zencodec::At<zencodec::CodecError>>| match e {
             SessionError::Cancelled(r) => Some(*r),
             _ => None,
         },
@@ -266,7 +266,7 @@ fn media_pulse_testkit() {
             d.receive(Some(p))?;
             Ok(())
         },
-        |e: &SessionError<zencodec::CodecError>| match e {
+        |e: &SessionError<zencodec::At<zencodec::CodecError>>| match e {
             SessionError::Cancelled(r) => Some(*r),
             _ => None,
         },

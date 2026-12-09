@@ -6,7 +6,7 @@ use crate::{
 pub(crate) fn sample(value: i32, depth: u8, d: &HeaderDynamic) -> Result<u16> {
     let bw = d.bw as u32;
     if bw >= 31 || depth == 0 || depth > 16 || bw < depth as u32 {
-        return Err(Error::InvalidBitstream);
+        return crate::error::located(Error::InvalidBitstream);
     }
     let max = (1i64 << depth) - 1;
     let value = if d.tnlt == 0 {
@@ -23,7 +23,7 @@ pub(crate) fn sample(value: i32, depth: u8, d: &HeaderDynamic) -> Result<u16> {
             v + d.tnlt_alpha as i64 - (d.tnlt_sigma as i64 * (1 << 15))
         } else if d.tnlt == 2 {
             if bw <= d.tnlt_e as u32 {
-                return Err(Error::InvalidBitstream);
+                return crate::error::located(Error::InvalidBitstream);
             }
             let eps = bw - d.tnlt_e as u32;
             let t1 = d.tnlt_t1 as i64;
@@ -44,7 +44,7 @@ pub(crate) fn sample(value: i32, depth: u8, d: &HeaderDynamic) -> Result<u16> {
             };
             (v + ((1i64 << dzeta) >> 1)) >> dzeta
         } else {
-            return Err(Error::InvalidBitstream);
+            return crate::error::located(Error::InvalidBitstream);
         }
     };
     Ok(value.clamp(0, max) as u16)

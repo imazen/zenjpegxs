@@ -3,6 +3,7 @@
 //! native packet API. Errors are terminal; decoder reset starts a fresh operation.
 use crate::{ColourFormat, ImageLayout};
 use alloc::{sync::Arc, vec::Vec};
+use whereat::At;
 use zencodec::time::TimeBase;
 use zencodec::{CodecError, Pulse, ResourceLimits};
 use zencodec_media::{
@@ -19,11 +20,11 @@ use zenpixels::{
     ChromaSubsampling, PlaneBuf, PlaneRole, SampleType,
     sample::{CodePlane, SampleEncoding},
 };
-type Result<T> = core::result::Result<T, SessionError<CodecError>>;
-fn bad() -> SessionError<CodecError> {
+type Result<T> = core::result::Result<T, SessionError<At<CodecError>>>;
+fn bad() -> SessionError<At<CodecError>> {
     SessionError::Codec(super::invalid())
 }
-fn unsupported() -> SessionError<CodecError> {
+fn unsupported() -> SessionError<At<CodecError>> {
     SessionError::Unsupported(UnsupportedMedia::PixelFormat)
 }
 fn check(p: Option<&dyn Pulse>) -> Result<()> {
@@ -32,8 +33,8 @@ fn check(p: Option<&dyn Pulse>) -> Result<()> {
     }
     Ok(())
 }
-fn native<T>(r: core::result::Result<T, crate::Error>) -> Result<T> {
-    r.map_err(|e| SessionError::Codec(super::native_error(e)))
+fn native<T>(r: crate::error::Result<T>) -> Result<T> {
+    r.map_err(|e| SessionError::Codec(super::native_at_error(e)))
 }
 fn format(i: &FrameInterpretation) -> Result<ColourFormat> {
     let roles: Vec<_> = i.layout.planes().iter().map(|p| p.role()).collect();
@@ -525,7 +526,7 @@ impl VideoEncoder {
     }
 }
 impl zencodec_media::session::VideoEncoder for VideoEncoder {
-    type Error = CodecError;
+    type Error = At<CodecError>;
     fn send(&mut self, frame: &Frame, pulse: Option<&dyn Pulse>) -> Result<SendStatus> {
         self.guarded(|s| s.send_inner(frame, pulse))
     }
@@ -553,7 +554,7 @@ impl VideoDecoder {
     }
 }
 impl zencodec_media::session::VideoDecoder for VideoDecoder {
-    type Error = CodecError;
+    type Error = At<CodecError>;
     fn configure(&mut self, config: &CodecConfig, pulse: Option<&dyn Pulse>) -> Result<()> {
         self.guarded(|s| s.configure_inner(config, pulse))
     }

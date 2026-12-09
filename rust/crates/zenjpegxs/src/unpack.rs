@@ -76,7 +76,7 @@ impl CoefficientView<'_> {
         let end = base + band.width as usize * band.height_lines_num as usize;
         self.frame_line
             .get_mut(base + x..end)
-            .ok_or(Error::InvalidBitstream)
+            .ok_or_else(|| whereat::at!(Error::InvalidBitstream))
     }
 }
 impl DecPrecinct {
@@ -109,7 +109,7 @@ impl DecPrecinct {
                         .iter()
                         .any(|p| p.b_info[c][b].height as usize > MAX_BAND_LINES)
                 {
-                    return Err(Error::InvalidBitstream);
+                    return crate::error::located(Error::InvalidBitstream);
                 }
                 let band = &mut p.bands[c][b];
                 band.gcli = gcli..gcli + gw * lines;
@@ -150,20 +150,21 @@ impl DecPrecinct {
 }
 pub(crate) fn zeros<T: Default + Clone>(len: usize) -> Result<Vec<T>> {
     let mut v = Vec::new();
-    v.try_reserve_exact(len).map_err(|_| Error::OutOfMemory)?;
+    v.try_reserve_exact(len)
+        .map_err(|_| whereat::at!(Error::OutOfMemory))?;
     v.resize(len, T::default());
     Ok(v)
 }
 pub(crate) fn resize<T: Default + Clone>(v: &mut Vec<T>, len: usize) -> Result<()> {
     v.try_reserve_exact(len.saturating_sub(v.len()))
-        .map_err(|_| Error::OutOfMemory)?;
+        .map_err(|_| whereat::at!(Error::OutOfMemory))?;
     v.resize(len, T::default());
     Ok(())
 }
 fn spend(left: &mut i32, bits: u32) -> Result<()> {
     *left -= bits as i32;
     if *left < 0 {
-        Err(Error::InvalidBitstream)
+        crate::error::located(Error::InvalidBitstream)
     } else {
         Ok(())
     }
@@ -256,7 +257,7 @@ impl<'a> VlcReader<'a> {
             }
         }
         if self.reg >> 32 == 0 {
-            return Err(Error::InvalidBitstream);
+            return crate::error::located(Error::InvalidBitstream);
         }
         Ok(())
     }
@@ -288,7 +289,7 @@ fn k_unpack_data(
     let groups = dst.len() / 4;
     let gcli = gcli
         .get(..dst.len().div_ceil(4))
-        .ok_or(Error::InvalidBitstream)?;
+        .ok_or_else(|| whereat::at!(Error::InvalidBitstream))?;
     let (full, tail) = dst.split_at_mut(groups * 4);
     full.fill(0);
     tail.fill(0);
@@ -614,7 +615,8 @@ fn read_gcli(
         let significant = !significance || band.sig[y * sw + i / 8] == 0;
         let m_top = if vertical {
             if y == 0 {
-                top.ok_or(Error::InvalidBitstream)?.gcli[(max_lines - 1) * gw + i]
+                top.ok_or_else(|| whereat::at!(Error::InvalidBitstream))?
+                    .gcli[(max_lines - 1) * gw + i]
             } else {
                 band.gcli[(y - 1) * gw + i]
             }
@@ -646,7 +648,7 @@ fn read_gcli(
         band.gcli[y * gw + i] = value;
     }
     if invalid {
-        Err(Error::InvalidBitstream)
+        crate::error::located(Error::InvalidBitstream)
     } else {
         vlc.finish(r, left)
     }
@@ -717,11 +719,11 @@ fn finish_subpacket(
     *left -= *left & 7;
     let actual = r.offset - start;
     if actual > expected {
-        return Err(Error::InvalidBitstream);
+        return crate::error::located(Error::InvalidBitstream);
     }
     let padding = expected - actual;
     if !r.enough_bytes(padding) {
-        return Err(Error::InvalidBitstream);
+        return crate::error::located(Error::InvalidBitstream);
     }
     r.add_padding(padding);
     spend(left, padding * 8)
@@ -741,11 +743,11 @@ pub(crate) fn unpack_precinct(
     d: &HeaderDynamic,
 ) -> Result<()> {
     if !r.enough_bytes(5 + (pi.bands_num_exists * 2).div_ceil(8)) {
-        return Err(Error::BitstreamTooShort);
+        return crate::error::located(Error::BitstreamTooShort);
     }
     let bytes = r.u24();
     if bytes > crate::header::PRECINCT_MAX_BYTES {
-        return Err(Error::InvalidBitstream);
+        return crate::error::located(Error::InvalidBitstream);
     }
     let quant = r.u8();
     let refinement = r.u8();
@@ -758,7 +760,7 @@ pub(crate) fn unpack_precinct(
         }
         modes[b] = r.bits2();
         if top.is_none() && modes[b] & 1 != 0 {
-            return Err(Error::InvalidBitstream);
+            return crate::error::located(Error::InvalidBitstream);
         }
         let band = pi.components[g.comp_id as usize].bands[g.band_id as usize];
         p.bands[g.comp_id as usize][g.band_id as usize].gtli =
@@ -766,7 +768,7 @@ pub(crate) fn unpack_precinct(
     }
     r.align();
     if !r.enough_bytes(bytes) {
-        return Err(Error::BitstreamTooShort);
+        return crate::error::located(Error::BitstreamTooShort);
     }
     let start_precinct = r.offset;
     let mut left = (bytes * 8) as i32;
@@ -775,7 +777,7 @@ pub(crate) fn unpack_precinct(
         let y = pkt.line_idx as usize;
         let bands = &info.packet_bands[packet_idx];
         if !bands.valid {
-            return Err(Error::InvalidBitstream);
+            return crate::error::located(Error::InvalidBitstream);
         }
         if bands.as_slice().is_empty() {
             continue;
@@ -783,7 +785,7 @@ pub(crate) fn unpack_precinct(
         let header_bytes = if long { 7 } else { 5 };
         spend(&mut left, header_bytes * 8)?;
         if !r.enough_bytes(header_bytes) {
-            return Err(Error::BitstreamTooShort);
+            return crate::error::located(Error::BitstreamTooShort);
         }
         let at = r.offset as usize;
         let raw = r.at(at) >> 7 != 0;
@@ -807,7 +809,7 @@ pub(crate) fn unpack_precinct(
         };
         r.offset += header_bytes;
         if left < ((data_len + gcli_len + sign_len) * 8) as i32 {
-            return Err(Error::InvalidBitstream);
+            return crate::error::located(Error::InvalidBitstream);
         }
         if !raw {
             for &idx in bands.as_slice() {
@@ -868,7 +870,7 @@ pub(crate) fn unpack_precinct(
                 let dst = band
                     .coeff
                     .get_mut(off..off + bi.width as usize)
-                    .ok_or(Error::InvalidBitstream)?;
+                    .ok_or_else(|| whereat::at!(Error::InvalidBitstream))?;
                 let gw = bi.gcli_width as usize;
                 let bits_before = left;
                 band.leftover[y] = unpack_data(
@@ -914,7 +916,7 @@ pub(crate) fn unpack_precinct(
     }
     let actual = r.offset - start_precinct;
     if actual > bytes {
-        return Err(Error::InvalidBitstream);
+        return crate::error::located(Error::InvalidBitstream);
     }
     r.add_padding(bytes - actual);
     Ok(())
@@ -1172,7 +1174,7 @@ mod tests {
                     false,
                     &mut left
                 ),
-                Err(Error::InvalidBitstream)
+                crate::error::located(Error::InvalidBitstream)
             );
             assert_eq!(gcli, expected);
             assert_eq!((r.offset, r.bits_used, left), (0, 0, 64));

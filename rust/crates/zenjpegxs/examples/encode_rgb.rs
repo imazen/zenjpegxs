@@ -1,7 +1,7 @@
 //! Geometry-free settings and output reuse with borrowed, padded RGB planes.
-use jpeg_xs::{ColourFormat, EncoderConfig, Error, ImageRef};
+use jpeg_xs::{At, ColourFormat, EncoderConfig, Error, ImageRef};
 
-fn main() -> Result<(), Error> {
+fn main() -> Result<(), At<Error>> {
     let config = EncoderConfig::new()
         .with_target_bits_per_pixel(4.0)
         .with_color_transform(true)

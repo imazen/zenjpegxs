@@ -387,7 +387,7 @@ fn rust_decode(
     msb: bool,
     pad: usize,
     threads: usize,
-) -> Result<[Vec<u8>; 4], Error> {
+) -> Result<[Vec<u8>; 4]> {
     let mut d = Decoder::new(
         stream,
         DecoderConfig {
@@ -432,7 +432,7 @@ fn rust_decode(
         Ok(p.map(|p| p.iter().flat_map(|x| x.to_ne_bytes()).collect()))
     }
 }
-fn error_code(e: Error) -> u32 {
+fn error_code(e: &Error) -> u32 {
     match e {
         Error::BadParameter => 0x80001005,
         Error::ImpossibleCompression => 0x80001001,
@@ -441,14 +441,16 @@ fn error_code(e: Error) -> u32 {
         _ => 0x80003001,
     }
 }
-fn run(cell: &Cell) -> Result<bool, String> {
+fn run(cell: &Cell) -> std::result::Result<bool, String> {
     let c = &cell.cfg;
     let (words, bytes, raw, strides) = input(cell);
     let expected = zenjpegxs_cref::encode(&c_config(c, false, 1), &raw, strides.map(|v| v as u32));
     let mut enc = match EncoderSession::new(c.clone()) {
         Ok(e) => e,
         Err(e) => {
-            return if expected.as_ref().err().copied().map(|v| v as u32) == Some(error_code(e)) {
+            return if expected.as_ref().err().copied().map(|v| v as u32)
+                == Some(error_code(e.error()))
+            {
                 Ok(false)
             } else {
                 Err(format!("Rust init {e}, C accepted"))
@@ -462,7 +464,7 @@ fn run(cell: &Cell) -> Result<bool, String> {
     };
     let actual = enc.encode(src);
     let (actual, expected) = match (actual, expected) {
-        (Err(a), Err(b)) if error_code(a) == b as u32 => return Ok(false),
+        (Err(a), Err(b)) if error_code(a.error()) == b as u32 => return Ok(false),
         (Err(a), Err(b)) => return Err(format!("error disagreement Rust {a} C {b:x}")),
         (Err(e), Ok(_)) => return Err(format!("Rust encode {e}, C accepted")),
         (Ok(_), Err(e)) => return Err(format!("C encode error {e:x}, Rust accepted")),
@@ -602,7 +604,7 @@ fn preserve_write(path: impl AsRef<std::path::Path>, bytes: impl AsRef<[u8]>) {
     }
     std::fs::write(path, bytes).unwrap();
 }
-fn export(cell: &Cell, root: &std::path::Path) -> Result<(), String> {
+fn export(cell: &Cell, root: &std::path::Path) -> std::result::Result<(), String> {
     let c = &cell.cfg;
     let (_, _, raw, strides) = input(cell);
     let config = c_config(c, false, 1);

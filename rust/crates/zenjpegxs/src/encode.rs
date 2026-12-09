@@ -4,6 +4,7 @@ use crate::{
     Error, FrameRate, ImageLayout, ImageRef, LevelSelection, OutputBudget, PacketEncoder,
     ProfileSelection, QuantType, RateControl, SignHandling, VerticalPrediction,
 };
+use whereat::ResultAtExt as _;
 
 /// Reusable JPEG XS coding settings, independent of image geometry and storage.
 ///
@@ -22,7 +23,7 @@ use crate::{
 /// let mut output = jpeg_xs::EncodedFrame::default();
 /// encoder.encode_into(image, &mut output)?;
 /// assert!(!output.data.is_empty());
-/// # Ok::<(), jpeg_xs::Error>(())
+/// # Ok::<(), jpeg_xs::At<jpeg_xs::Error>>(())
 /// ```
 #[must_use]
 #[derive(Clone, Debug)]
@@ -56,9 +57,9 @@ impl EncoderConfig {
     }
 
     /// Selected output policy. Invalid numeric input is reported, not substituted.
-    pub fn output_budget(&self) -> Result<OutputBudget, Error> {
+    pub fn output_budget(&self) -> crate::error::Result<OutputBudget> {
         if self.rate_error {
-            Err(Error::BadParameter)
+            crate::error::located(Error::BadParameter)
         } else {
             Ok(self.budget)
         }
@@ -209,11 +210,11 @@ impl EncoderConfig {
     }
 
     /// Encode an image with a fresh job. Reuse an [`crate::Encoder`] for video.
-    pub fn encode(self, image: ImageRef<'_>) -> Result<EncodedFrame, Error> {
-        self.job().encode(image)
+    pub fn encode(self, image: ImageRef<'_>) -> crate::error::Result<EncodedFrame> {
+        self.job().encode(image).at()
     }
 
-    fn validate(&self) -> Result<(), Error> {
+    fn validate(&self) -> crate::error::Result<()> {
         let budget = self.output_budget()?;
         if self.parameters.decom_v > 2
             || self.parameters.decom_h == 0
@@ -222,21 +223,23 @@ impl EncoderConfig {
             || self.parameters.slice_height == 0
             || matches!(budget, OutputBudget::FixedFrameBytes(0))
         {
-            return Err(Error::BadParameter);
+            return crate::error::located(Error::BadParameter);
         }
         match (self.parameters.lossless, budget) {
             (true, OutputBudget::FixedBitsPerPixel(_) | OutputBudget::FixedFrameBytes(_)) => {
-                Err(Error::UnsupportedConfiguration(
+                crate::error::located(Error::UnsupportedConfiguration(
                     "exact lossless with an explicit fixed budget is not implemented",
                 ))
             }
-            (false, OutputBudget::Unconstrained) => Err(Error::UnsupportedConfiguration(
-                "unconstrained lossy coding is not implemented; select a fixed budget or exact lossless",
-            )),
+            (false, OutputBudget::Unconstrained) => {
+                crate::error::located(Error::UnsupportedConfiguration(
+                    "unconstrained lossy coding is not implemented; select a fixed budget or exact lossless",
+                ))
+            }
             _ => Ok(()),
         }
     }
-    pub(crate) fn bind(&self, image: ImageRef<'_>) -> Result<EncoderSessionConfig, Error> {
+    pub(crate) fn bind(&self, image: ImageRef<'_>) -> crate::error::Result<EncoderSessionConfig> {
         self.validate()?;
         let layout = image.layout();
         let mut config = self.parameters.clone();
@@ -255,7 +258,7 @@ impl EncoderConfig {
         }
         Ok(config)
     }
-    fn frame_bytes(&self, config: &EncoderSessionConfig) -> Result<Option<u32>, Error> {
+    fn frame_bytes(&self, config: &EncoderSessionConfig) -> crate::error::Result<Option<u32>> {
         if config.lossless {
             return Ok(None);
         }
@@ -265,7 +268,7 @@ impl EncoderConfig {
                 .map(Some),
             OutputBudget::FixedBitsPerPixel(r) => r.bytes(config.width, config.height).map(Some),
             OutputBudget::FixedFrameBytes(n) => Ok(Some(n)),
-            OutputBudget::Unconstrained => Err(Error::UnsupportedConfiguration(
+            OutputBudget::Unconstrained => crate::error::located(Error::UnsupportedConfiguration(
                 "unconstrained lossy coding is not implemented",
             )),
         }
@@ -303,8 +306,8 @@ pub struct EncodeJob {
 }
 impl EncodeJob {
     /// Create a lazy executor. The first input binds geometry and allocates state.
-    pub fn encoder(self) -> Result<Encoder, Error> {
-        self.config.validate()?;
+    pub fn encoder(self) -> crate::error::Result<Encoder> {
+        self.config.validate().at()?;
         Ok(Encoder {
             config: self.config,
             session: None,
@@ -317,8 +320,8 @@ impl EncodeJob {
         self
     }
     /// Encode a single image, binding its dimensions and format here.
-    pub fn encode(self, image: ImageRef<'_>) -> Result<EncodedFrame, Error> {
-        self.encoder()?.encode(image)
+    pub fn encode(self, image: ImageRef<'_>) -> crate::error::Result<EncodedFrame> {
+        self.encoder().at()?.encode(image).at()
     }
 }
 
@@ -336,8 +339,8 @@ pub struct Encoder {
 }
 impl Encoder {
     /// Validate static policies and create an executor without binding dimensions or image storage.
-    pub fn new(config: EncoderConfig) -> Result<Self, Error> {
-        config.job().encoder()
+    pub fn new(config: EncoderConfig) -> crate::error::Result<Self> {
+        config.job().encoder().at()
     }
 
     /// Geometry of the last admitted image, or `None` before the first image.
@@ -345,7 +348,7 @@ impl Encoder {
         self.session.as_ref().map(EncoderSession::layout)
     }
 
-    fn admit(&mut self, image: ImageRef<'_>) -> Result<&mut EncoderSession, Error> {
+    fn admit(&mut self, image: ImageRef<'_>) -> crate::error::Result<&mut EncoderSession> {
         let replace = self.session.as_ref().is_none_or(|s| {
             s.layout() != image.layout() || s.msb_aligned() != image.is_msb_aligned()
         });
@@ -366,21 +369,24 @@ impl Encoder {
             self.session = Some(session);
         }
         // Admission above either installs a session or returns an error.
-        self.session.as_mut().ok_or(Error::BadParameter)
+        self.session
+            .as_mut()
+            .ok_or_else(|| whereat::at!(Error::BadParameter))
     }
     /// Encode a complete borrowed image, including its geometry and strides.
-    pub fn encode(&mut self, image: ImageRef<'_>) -> Result<EncodedFrame, Error> {
-        self.admit(image)?.encode(image.planes())
+    pub fn encode(&mut self, image: ImageRef<'_>) -> crate::error::Result<EncodedFrame> {
+        self.admit(image).at()?.encode(image.planes()).at()
     }
     /// Encode while reusing both output buffers. Every error clears their lengths.
     pub fn encode_into(
         &mut self,
         image: ImageRef<'_>,
         output: &mut EncodedFrame,
-    ) -> Result<(), Error> {
+    ) -> crate::error::Result<()> {
         let result = self
             .admit(image)
-            .and_then(|s| s.encode_into(image.planes(), output));
+            .at()
+            .and_then(|s| s.encode_into(image.planes(), output).at());
         if result.is_err() {
             output.data.clear();
             output.packets.clear();
@@ -389,7 +395,10 @@ impl Encoder {
     }
     /// Release ordered header/slice packets with caller-driven backpressure.
     /// The image and executor stay borrowed until this packet operation is dropped.
-    pub fn packets<'a>(&'a mut self, image: ImageRef<'a>) -> Result<PacketEncoder<'a>, Error> {
-        self.admit(image)?.packets(image.planes())
+    pub fn packets<'a>(
+        &'a mut self,
+        image: ImageRef<'a>,
+    ) -> crate::error::Result<PacketEncoder<'a>> {
+        self.admit(image).at()?.packets(image.planes()).at()
     }
 }

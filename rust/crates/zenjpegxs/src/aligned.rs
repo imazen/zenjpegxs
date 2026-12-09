@@ -28,7 +28,10 @@ impl<T: Element> Aligned<T> {
     pub(crate) fn zeroed(len: usize) -> Result<Self> {
         let size = core::mem::size_of::<T>();
         let extra = 64 / size - 1;
-        let storage: Vec<T> = zeros(len.checked_add(extra).ok_or(Error::OutOfMemory)?)?;
+        let storage: Vec<T> = zeros(
+            len.checked_add(extra)
+                .ok_or_else(|| whereat::at!(Error::OutOfMemory))?,
+        )?;
         let misalignment = storage.as_ptr().addr() % 64;
         let start = ((64 - misalignment) % 64) / size;
         Ok(Self {

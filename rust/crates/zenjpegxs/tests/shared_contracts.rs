@@ -53,6 +53,27 @@ fn shared_decode_rejects_lossless_bw_outside_precision_bounds() {
 }
 
 #[test]
+fn shared_decode_error_preserves_trace_category_and_native_detail() {
+    use zencodec::CodecErrorExt;
+    let error = decoder().decode(b"malformed").unwrap_err();
+    assert!(
+        error.frame_count() >= 2,
+        "adapter conversion should preserve and extend the native trace: {error:?}"
+    );
+    assert_eq!(
+        error.error_category(),
+        Some(zencodec::ErrorCategory::Image(
+            zencodec::errors::ImageError::Malformed
+        ))
+    );
+    assert_eq!(error.error().codec(), Some("jpegxs"));
+    assert!(matches!(
+        error.find_cause::<jpeg_xs::Error>(),
+        Some(jpeg_xs::Error::InvalidBitstream | jpeg_xs::Error::BitstreamTooShort)
+    ));
+}
+
+#[test]
 fn raw_color_is_unknown() {
     let image = zencodec_testkit::TestImage::rgb8_gradient(64, 32);
     let bytes = zencodec::encode::EncoderConfig::job(encoder())

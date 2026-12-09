@@ -12,7 +12,7 @@ fn dimensions_are_rejected_before_rate_size_arithmetic() {
             threads: 1,
             ..Default::default()
         }),
-        Err(Error::BadParameter)
+        Err(e) if matches!(e.error(), Error::BadParameter)
     ));
 }
 use crate::test_input::TestInput;
@@ -172,7 +172,7 @@ fn verify_reuse(cfg: EncoderSessionConfig) {
     let capacities = (output.data.capacity(), output.packets.capacity());
     assert_eq!(
         encoder.encode_into(PlanesRef::U8([(&[], 0); 4]), &mut output),
-        Err(Error::BadParameter)
+        crate::error::located(Error::BadParameter)
     );
     assert!(output.data.is_empty() && output.packets.is_empty());
     assert_eq!(

@@ -192,16 +192,16 @@ impl PlanesMut<'_> {
 // product contract before borrowing any potentially uninitialized C storage.
 pub(crate) fn check_rows(len: usize, stride: usize, row_samples: u64, height: u32) -> Result<()> {
     if row_samples == 0 || height == 0 || (stride as u64) < row_samples {
-        return Err(Error::BadParameter);
+        return crate::error::located(Error::BadParameter);
     }
     // The last row may be shorter than the stride. A caller-supplied usize
     // stride can overflow even u64, so reject before multiplication/addition.
     let min = (stride as u64)
         .checked_mul(u64::from(height) - 1)
         .and_then(|n| n.checked_add(row_samples))
-        .ok_or(Error::BadParameter)?;
+        .ok_or_else(|| whereat::at!(Error::BadParameter))?;
     if (len as u64) < min {
-        return Err(Error::BadParameter);
+        return crate::error::located(Error::BadParameter);
     }
     Ok(())
 }
@@ -213,13 +213,19 @@ mod tests {
     #[test]
     fn row_validation_rejects_stride_arithmetic_overflow() {
         let input = PlanesRef::U8([(&[], usize::MAX); 4]);
-        assert_eq!(input.check(0, 1, 3, false), Err(Error::BadParameter));
+        assert_eq!(
+            input.check(0, 1, 3, false),
+            crate::error::located(Error::BadParameter)
+        );
         let output = PlanesMut::U16([
             (&mut [], usize::MAX),
             (&mut [], 0),
             (&mut [], 0),
             (&mut [], 0),
         ]);
-        assert_eq!(output.check(0, 1, 3), Err(Error::BadParameter));
+        assert_eq!(
+            output.check(0, 1, 3),
+            crate::error::located(Error::BadParameter)
+        );
     }
 }

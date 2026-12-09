@@ -44,4 +44,44 @@ impl fmt::Display for Error {
 
 impl core::error::Error for Error {}
 
-pub(crate) type Result<T> = core::result::Result<T, Error>;
+/// Native codec result with a `whereat` location trace on every error.
+///
+/// Match the underlying codec condition through [`whereat::At::error`]. The
+/// trace is extended with `.at()` as failures cross public codec layers.
+pub type Result<T> = core::result::Result<T, whereat::At<Error>>;
+
+/// Create a located codec error at its propagation origin.
+///
+/// This is used on cold error exits; coefficient and bitstream hot loops keep
+/// their ordinary bare control flow until an error is actually produced.
+#[track_caller]
+pub(crate) fn located<T>(error: Error) -> Result<T> {
+    Err(whereat::at!(error))
+}
+
+#[cfg(feature = "zencodec")]
+impl zencodec::errors::CategorizedError for Error {
+    fn codec_name(&self) -> Option<&'static str> {
+        Some("jpegxs")
+    }
+
+    fn category(&self) -> zencodec::ErrorCategory {
+        use zencodec::ErrorCategory as C;
+        use zencodec::errors::{
+            ImageError, InternalKind, InvalidKind, RequestError, ResourceError,
+        };
+        match self {
+            Error::InvalidBitstream => C::Image(ImageError::Malformed),
+            Error::BitstreamTooShort => C::Image(ImageError::UnexpectedEof),
+            Error::OutOfMemory => C::Resource(ResourceError::OutOfMemory),
+            Error::EncodeFrame => C::Internal(InternalKind::Bug),
+            Error::ConfigChange => C::Request(RequestError::Invalid(InvalidKind::State)),
+            Error::BadParameter
+            | Error::ImpossibleCompression
+            | Error::UnsupportedConfiguration(_)
+            | Error::ConformanceViolation(_) => {
+                C::Request(RequestError::Invalid(InvalidKind::Parameters))
+            }
+        }
+    }
+}

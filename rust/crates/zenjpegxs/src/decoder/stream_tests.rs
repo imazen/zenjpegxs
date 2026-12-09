@@ -401,7 +401,7 @@ fn concatenated_lossless_frames_and_unspecified_lcod_preserve_framing() {
                                 ..Default::default()
                             }
                         ),
-                        Err(Error::BadParameter)
+                        Err(e) if matches!(e.error(), Error::BadParameter)
                     ));
                 }
                 let last = matches!(kind, crate::PacketKind::Slice { last: true });

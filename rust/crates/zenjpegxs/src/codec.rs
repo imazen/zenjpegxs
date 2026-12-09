@@ -4,6 +4,7 @@
 //! The shared image route supports 8-bit RGB/RGBA; native planes retain their
 //! broader precision/sampling support. Image encoding requires a complete frame.
 use alloc::{borrow::Cow, boxed::Box, vec::Vec};
+use whereat::{At, ErrorAtExt as _};
 use zencodec::advanced::{ImageFormatDefinition, Unsupported};
 use zencodec::decode::{
     BatchMeta, DecodeCapabilities, DecodeOutput, OutputInfo, RowMetadata, SourceColor,
@@ -11,7 +12,7 @@ use zencodec::decode::{
 };
 use zencodec::encode::{EncodeCapabilities, EncodeOutput, Fidelity};
 use zencodec::enough::Stop;
-use zencodec::errors::{ImageError, InternalKind, InvalidKind, RequestError, ResourceError};
+use zencodec::errors::{InternalKind, RequestError, ResourceError};
 use zencodec::{
     CodecError, ErrorCategory, ImageFormat, ImageInfo, Metadata, ResourceLimits, SharedPulse,
     UnsupportedOperation,
@@ -59,33 +60,36 @@ static DECODE_CAPS: DecodeCapabilities = DecodeCapabilities::new()
     .with_enforces_max_pixels(true)
     .with_enforces_max_input_bytes(true);
 
-pub(crate) fn native_error(e: crate::Error) -> CodecError {
-    let c = match e {
-        crate::Error::InvalidBitstream => ErrorCategory::Image(ImageError::Malformed),
-        crate::Error::BitstreamTooShort => ErrorCategory::Image(ImageError::UnexpectedEof),
-        crate::Error::OutOfMemory => ErrorCategory::Resource(ResourceError::OutOfMemory),
-        _ => ErrorCategory::Request(RequestError::Invalid(InvalidKind::Parameters)),
-    };
-    CodecError::from_parts(Some("jpegxs"), c, Box::new(e))
+/// Convert an already-located native error without discarding its trace.
+pub(crate) fn native_at_error(e: At<crate::Error>) -> At<CodecError> {
+    CodecError::of(e).at()
 }
-fn unsupported(op: UnsupportedOperation) -> CodecError {
+
+/// Locate and convert a native error escaping through the shared adapter.
+#[track_caller]
+pub(crate) fn native_error(e: crate::Error) -> At<CodecError> {
+    native_at_error(whereat::at!(e))
+}
+fn unsupported(op: UnsupportedOperation) -> At<CodecError> {
     CodecError::from_parts(
         Some("jpegxs"),
         ErrorCategory::Request(RequestError::Unsupported(op)),
         Box::new(op),
     )
+    .start_at()
 }
-fn invalid() -> CodecError {
+fn invalid() -> At<CodecError> {
     native_error(crate::Error::BadParameter)
 }
-fn limit(e: zencodec::LimitExceeded) -> CodecError {
+fn limit(e: zencodec::LimitExceeded) -> At<CodecError> {
     CodecError::from_parts(
         Some("jpegxs"),
         ErrorCategory::Resource(ResourceError::Limits(e.kind())),
         Box::new(e),
     )
+    .start_at()
 }
-fn zeroes(n: usize) -> Result<Vec<u8>, CodecError> {
+fn zeroes(n: usize) -> Result<Vec<u8>, At<CodecError>> {
     let mut v = Vec::new();
     v.try_reserve_exact(n)
         .map_err(|_| native_error(crate::Error::OutOfMemory))?;
@@ -98,14 +102,15 @@ struct Control {
     limits: ResourceLimits,
 }
 impl Control {
-    fn check(&self) -> Result<(), CodecError> {
+    fn check(&self) -> Result<(), At<CodecError>> {
         if let Some(p) = &self.pulse {
-            p.check()
-                .map_err(|r| CodecError::new(Some("jpegxs"), ErrorCategory::Stopped(r)))?;
+            p.check().map_err(|r| {
+                CodecError::new(Some("jpegxs"), ErrorCategory::Stopped(r)).start_at()
+            })?;
         }
         Ok(())
     }
-    fn dimensions(&self, w: u32, h: u32) -> Result<(), CodecError> {
+    fn dimensions(&self, w: u32, h: u32) -> Result<(), At<CodecError>> {
         self.check()?;
         if !(4..=65535).contains(&w) || !(1..=65535).contains(&h) {
             return Err(invalid());
@@ -140,7 +145,7 @@ pub struct Encoder {
     job: EncodeJob,
 }
 impl zencodec::encode::EncoderConfig for crate::EncoderConfig {
-    type Error = CodecError;
+    type Error = At<CodecError>;
     type Job = EncodeJob;
     fn format() -> ImageFormat {
         FORMAT_ID
@@ -173,10 +178,10 @@ impl zencodec::encode::EncoderConfig for crate::EncoderConfig {
     }
 }
 impl zencodec::encode::EncodeJob for EncodeJob {
-    type Error = CodecError;
+    type Error = At<CodecError>;
     type Enc = Encoder;
-    type RowEnc = Unsupported<CodecError>;
-    type AnimationFrameEnc = Unsupported<CodecError>;
+    type RowEnc = Unsupported<At<CodecError>>;
+    type AnimationFrameEnc = Unsupported<At<CodecError>>;
     fn with_pulse(mut self, p: SharedPulse) -> Self {
         self.control.pulse = Some(p);
         self
@@ -252,24 +257,28 @@ impl zencodec::encode::EncodeJob for EncodeJob {
         ));
         Ok(plan)
     }
-    fn encoder(self) -> Result<Encoder, CodecError> {
+    fn encoder(self) -> Result<Encoder, At<CodecError>> {
         self.validate()?;
         self.control.check()?;
-        self.config.clone().job().encoder().map_err(native_error)?;
+        self.config
+            .clone()
+            .job()
+            .encoder()
+            .map_err(native_at_error)?;
         Ok(Encoder { job: self })
     }
     fn row_encoder(
         self,
         _declaration: &zencodec::encode::EncodeDeclaration,
-    ) -> Result<Self::RowEnc, CodecError> {
+    ) -> Result<Self::RowEnc, At<CodecError>> {
         Err(unsupported(UnsupportedOperation::RowLevelEncode))
     }
-    fn animation_frame_encoder(self) -> Result<Self::AnimationFrameEnc, CodecError> {
+    fn animation_frame_encoder(self) -> Result<Self::AnimationFrameEnc, At<CodecError>> {
         Err(unsupported(UnsupportedOperation::AnimationEncode))
     }
 }
 impl EncodeJob {
-    fn validate(&self) -> Result<(), CodecError> {
+    fn validate(&self) -> Result<(), At<CodecError>> {
         if self
             .required_metadata
             .as_ref()
@@ -296,15 +305,15 @@ impl crate::EncoderConfig {
     }
 }
 impl zencodec::encode::Encoder for Encoder {
-    type Error = CodecError;
-    fn reject(op: UnsupportedOperation) -> CodecError {
+    type Error = At<CodecError>;
+    fn reject(op: UnsupportedOperation) -> At<CodecError> {
         unsupported(op)
     }
-    fn encode(self, pixels: PixelView<'_>) -> Result<EncodeOutput, CodecError> {
+    fn encode(self, pixels: PixelView<'_>) -> Result<EncodeOutput, At<CodecError>> {
         encode_pixels(self.job, pixels)
     }
 }
-fn encode_pixels(job: EncodeJob, p: PixelView<'_>) -> Result<EncodeOutput, CodecError> {
+fn encode_pixels(job: EncodeJob, p: PixelView<'_>) -> Result<EncodeOutput, At<CodecError>> {
     let layout = p.format().layout();
     let alpha = p.format().color().alpha();
     let channels = if layout == SampleLayout::RGB8 && alpha == AlphaMode::None {
@@ -343,14 +352,14 @@ fn encode_pixels(job: EncodeJob, p: PixelView<'_>) -> Result<EncodeOutput, Codec
         },
         core::array::from_fn(|i| (planes[i].as_slice(), w as usize)),
     )
-    .map_err(native_error)?;
+    .map_err(native_at_error)?;
     let mut config = job.config;
     if !job.control.limits.threading.is_parallel() {
         config = config.with_threads(1);
     }
     // Preserve the selected transform. With no RCT, component roles must be
     // supplied externally to the decoder; colorimetry is always external.
-    let out = config.encode(image).map_err(native_error)?;
+    let out = config.encode(image).map_err(native_at_error)?;
     job.control.check()?;
     job.control
         .limits
@@ -402,7 +411,7 @@ pub struct Decoder<'a> {
     desc: PixelFormat,
 }
 impl zencodec::decode::DecoderConfig for DecoderConfig {
-    type Error = CodecError;
+    type Error = At<CodecError>;
     type Job<'a> = DecodeJob;
     fn formats() -> &'static [ImageFormat] {
         &[FORMAT_ID]
@@ -421,7 +430,7 @@ impl zencodec::decode::DecoderConfig for DecoderConfig {
     }
 }
 impl DecodeJob {
-    fn admission(&self, data: &[u8]) -> Result<(ImageInfo, PixelFormat), CodecError> {
+    fn admission(&self, data: &[u8]) -> Result<(ImageInfo, PixelFormat), At<CodecError>> {
         self.control.check()?;
         self.control
             .limits
@@ -430,7 +439,8 @@ impl DecodeJob {
         if data.is_empty() {
             return Err(native_error(crate::Error::BitstreamTooShort));
         }
-        let f = crate::probe_frame(data, true, self.config.native.proxy).map_err(native_error)?;
+        let f =
+            crate::probe_frame(data, true, self.config.native.proxy).map_err(native_at_error)?;
         let l = f
             .layout
             .ok_or_else(|| unsupported(UnsupportedOperation::PixelFormat))?;
@@ -460,7 +470,8 @@ impl DecodeJob {
             return Err(CodecError::new(
                 Some("jpegxs"),
                 ErrorCategory::Request(RequestError::CmsRequired),
-            ));
+            )
+            .start_at());
         }
         let raw = if l.plane_count == 4 {
             RAW_RGBA8
@@ -481,6 +492,7 @@ impl DecodeJob {
                         Some("jpegxs"),
                         ErrorCategory::Request(RequestError::CmsRequired),
                     )
+                    .start_at()
                 },
             )?
         } else {
@@ -497,10 +509,10 @@ impl DecodeJob {
     }
 }
 impl<'a> zencodec::decode::DecodeJob<'a> for DecodeJob {
-    type Error = CodecError;
+    type Error = At<CodecError>;
     type Dec = Decoder<'a>;
-    type StreamDec = Unsupported<CodecError>;
-    type AnimationFrameDec = Unsupported<CodecError>;
+    type StreamDec = Unsupported<At<CodecError>>;
+    type AnimationFrameDec = Unsupported<At<CodecError>>;
     fn with_pulse(mut self, p: SharedPulse) -> Self {
         self.control.pulse = Some(p);
         self
@@ -509,25 +521,26 @@ impl<'a> zencodec::decode::DecodeJob<'a> for DecodeJob {
         self.control.limits = l;
         self
     }
-    fn probe(&self, data: &[u8]) -> Result<ImageInfo, CodecError> {
+    fn probe(&self, data: &[u8]) -> Result<ImageInfo, At<CodecError>> {
         self.admission(data).map(|v| v.0)
     }
-    fn output_info(&self, data: &[u8]) -> Result<OutputInfo, CodecError> {
+    fn output_info(&self, data: &[u8]) -> Result<OutputInfo, At<CodecError>> {
         let (i, d) = self.admission(data)?;
         Ok(OutputInfo::full_decode(i.width, i.height, d))
     }
-    fn wrap_sink_error(e: zencodec::decode::SinkError) -> CodecError {
+    fn wrap_sink_error(e: zencodec::decode::SinkError) -> At<CodecError> {
         CodecError::from_parts(
             Some("jpegxs"),
             ErrorCategory::Internal(InternalKind::Dependency),
             e,
         )
+        .start_at()
     }
     fn decoder(
         self,
         data: Cow<'a, [u8]>,
         _preferred: &[PixelFormat],
-    ) -> Result<Decoder<'a>, CodecError> {
+    ) -> Result<Decoder<'a>, At<CodecError>> {
         let (info, desc) = self.admission(&data)?;
         Ok(Decoder {
             job: self,
@@ -541,7 +554,7 @@ impl<'a> zencodec::decode::DecodeJob<'a> for DecodeJob {
         data: Cow<'a, [u8]>,
         sink: &mut dyn zencodec::decode::DecodeRowSink,
         preferred: &[PixelFormat],
-    ) -> Result<OutputInfo, CodecError> {
+    ) -> Result<OutputInfo, At<CodecError>> {
         use zencodec::decode::Decode;
         let control = self.control.clone();
         let output = self.decoder(data, preferred)?.decode()?;
@@ -603,30 +616,30 @@ impl<'a> zencodec::decode::DecodeJob<'a> for DecodeJob {
         self,
         _data: Cow<'a, [u8]>,
         _preferred: &[PixelFormat],
-    ) -> Result<Self::StreamDec, CodecError> {
+    ) -> Result<Self::StreamDec, At<CodecError>> {
         Err(unsupported(UnsupportedOperation::RowLevelDecode))
     }
     fn animation_frame_decoder(
         self,
         _data: Cow<'a, [u8]>,
         _preferred: &[PixelFormat],
-    ) -> Result<Self::AnimationFrameDec, CodecError> {
+    ) -> Result<Self::AnimationFrameDec, At<CodecError>> {
         Err(unsupported(UnsupportedOperation::AnimationDecode))
     }
 }
 impl zencodec::decode::Decode for Decoder<'_> {
-    type Error = CodecError;
-    fn prepare_output(&mut self) -> Result<Option<PixelFormat>, CodecError> {
+    type Error = At<CodecError>;
+    fn prepare_output(&mut self) -> Result<Option<PixelFormat>, At<CodecError>> {
         self.job.control.check()?;
         Ok(Some(self.desc.clone()))
     }
-    fn decode(self) -> Result<DecodeOutput, CodecError> {
+    fn decode(self) -> Result<DecodeOutput, At<CodecError>> {
         self.job.control.check()?;
         let mut config = self.job.config.native;
         if !self.job.control.limits.threading.is_parallel() {
             config.threads = 1;
         }
-        let mut decoder = crate::Decoder::new(&self.data, config).map_err(native_error)?;
+        let mut decoder = crate::Decoder::new(&self.data, config).map_err(native_at_error)?;
         let l = decoder.layout();
         let n = (l.width as usize)
             .checked_mul(l.height as usize)
@@ -649,7 +662,7 @@ impl zencodec::decode::Decode for Decoder<'_> {
                     (&mut d, l.width as usize),
                 ]),
             )
-            .map_err(native_error)?;
+            .map_err(native_at_error)?;
         if decoded.bytes_consumed != self.data.len() {
             return Err(native_error(crate::Error::InvalidBitstream));
         }

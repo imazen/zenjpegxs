@@ -1,18 +1,20 @@
 //! Native slice reconstruction for fixed-rate streams. Exact lossless currently
 //! uses a complete compressed frame and the native full-frame decoder.
 use super::*;
+use whereat::At;
 use zencodec::Pulse;
 use zencodec::decode::{
     BatchMeta, Decode, DecodeDetails, DecodeJob as _, DecodeRowSink, Event, IncrementalDecode,
     Input, InputRequest, MetadataUpdate, Progress, RowMetadata, StepError, StripDimensions,
 };
+use zencodec::errors::CategorizedError as _;
 use zencodec::errors::LimitKind;
-type Result<T> = core::result::Result<T, StepError<CodecError>>;
+type Result<T> = core::result::Result<T, StepError<At<CodecError>>>;
 const MAX_PACKET: usize = 64 * 1024 * 1024;
-fn native<T>(r: core::result::Result<T, crate::Error>) -> Result<T> {
-    r.map_err(|e| StepError::Codec(native_error(e)))
+fn native<T>(r: crate::error::Result<T>) -> Result<T> {
+    r.map_err(|e| StepError::Codec(native_at_error(e)))
 }
-fn codec<T>(r: core::result::Result<T, CodecError>) -> Result<T> {
+fn codec<T>(r: core::result::Result<T, At<CodecError>>) -> Result<T> {
     r.map_err(|e| match e.category() {
         ErrorCategory::Stopped(s) => StepError::Cancelled(s),
         _ => StepError::Codec(e),
@@ -43,7 +45,7 @@ impl Bytes {
             len: 0,
         }
     }
-    fn append(&mut self, bytes: &[u8]) -> core::result::Result<(), CodecError> {
+    fn append(&mut self, bytes: &[u8]) -> core::result::Result<(), At<CodecError>> {
         let wanted = self.len.checked_add(bytes.len()).ok_or_else(invalid)?;
         if let Some(budget) = &self.budget {
             if self.owned.as_ref().is_none_or(|b| b.len() < wanted) {
@@ -53,6 +55,7 @@ impl Bytes {
                         ErrorCategory::Resource(ResourceError::Limits(LimitKind::Memory)),
                         Box::new(e),
                     )
+                    .start_at()
                 })?;
                 next.as_mut_slice()[..self.len].copy_from_slice(self);
                 self.owned = Some(next);
@@ -434,7 +437,7 @@ impl Incremental {
     }
 }
 impl IncrementalDecode for Incremental {
-    type Error = CodecError;
+    type Error = At<CodecError>;
     fn step(
         &mut self,
         input: Input<'_>,

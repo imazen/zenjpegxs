@@ -56,7 +56,10 @@ fn settings_jobs_and_retained_output_match_c_for_native_formats() {
                         if format == ColourFormat::PackedYuv444OrRgb
                             && profile == CpuProfile::LowCpu
                         {
-                            assert!(matches!(EncoderSession::new(cfg), Err(Error::BadParameter)));
+                            assert!(matches!(
+                                EncoderSession::new(cfg),
+                                Err(e) if matches!(e.error(), Error::BadParameter)
+                            ));
                             continue;
                         }
                         let layout = EncoderSession::new(cfg.clone()).unwrap().layout();
@@ -161,7 +164,7 @@ fn failed_admission_clears_output_and_preserves_previous_session() {
     let capacity = (output.data.capacity(), output.packets.capacity());
     assert_eq!(
         encoder.encode_into(yuv, &mut output),
-        Err(Error::BadParameter)
+        crate::error::located(Error::BadParameter)
     );
     assert!(output.data.is_empty() && output.packets.is_empty());
     assert_eq!(
@@ -171,7 +174,10 @@ fn failed_admission_clears_output_and_preserves_previous_session() {
     assert_eq!(encoder.layout(), Some(rgb.layout()));
     encoder.encode_into(rgb, &mut output).unwrap();
     assert_eq!(output.data, expected.data);
-    assert!(matches!(encoder.packets(yuv), Err(Error::BadParameter)));
+    assert!(matches!(
+        encoder.packets(yuv),
+        Err(e) if matches!(e.error(), Error::BadParameter)
+    ));
     assert_eq!(encoder.encode(rgb).unwrap().data, expected.data);
 }
 
@@ -210,7 +216,7 @@ fn image_rejects_invalid_storage_and_preserves_unpadded_last_rows() {
     ] {
         assert!(matches!(
             ImageRef::new(width, height, depth, format, storage),
-            Err(Error::BadParameter)
+            Err(e) if matches!(e.error(), Error::BadParameter)
         ));
     }
     assert!(
@@ -313,7 +319,7 @@ fn invalid_numeric_rates_are_rejected_and_rounding_is_explicit() {
             assert!(
                 matches!(
                     config.with_threads(1).encode(image),
-                    Err(Error::BadParameter)
+                    Err(e) if matches!(e.error(), Error::BadParameter)
                 ),
                 "{value}"
             );
@@ -341,7 +347,7 @@ fn invalid_numeric_rates_are_rejected_and_rounding_is_explicit() {
                 .with_threads(1)
                 .with_target_bits_per_pixel_ratio(numerator, denominator)
                 .encode(image),
-            Err(Error::BadParameter)
+            Err(e) if matches!(e.error(), Error::BadParameter)
         ));
     }
 }
@@ -437,7 +443,7 @@ fn fidelity_and_explicit_budgets_never_silently_override_each_other() {
     ] {
         assert!(matches!(
             config.job().encoder(),
-            Err(Error::UnsupportedConfiguration(_))
+            Err(e) if matches!(e.error(), Error::UnsupportedConfiguration(_))
         ));
     }
     assert!(
@@ -496,13 +502,13 @@ fn strict_profiles_are_checked_and_unrestricted_is_representable() {
             .with_raw_mode_disabled(true)
             .with_profile(ProfileSelection::Require(Profile::CHigh444_12))
             .encode(image),
-        Err(Error::ConformanceViolation(_))
+        Err(e) if matches!(e.error(), Error::ConformanceViolation(_))
     ));
     assert!(matches!(
         EncoderConfig::new()
             .with_profile(ProfileSelection::Require(Profile::High444_12))
             .encode(image),
-        Err(Error::ConformanceViolation(_))
+        Err(e) if matches!(e.error(), Error::ConformanceViolation(_))
     ));
     let high = EncoderConfig::new()
         .with_raw_mode_disabled(true)
@@ -522,7 +528,7 @@ fn strict_profiles_are_checked_and_unrestricted_is_representable() {
         .with_profile(ProfileSelection::Require(Profile::Main444_12));
     assert!(matches!(
         require.clone().encode(image),
-        Err(Error::ConformanceViolation(_))
+        Err(e) if matches!(e.error(), Error::ConformanceViolation(_))
     ));
     assert_eq!(
         declaration(
@@ -635,7 +641,7 @@ fn level_admission_uses_frame_rate_and_actual_rounded_bytes() {
             Some(FrameRate::new(120, 1).unwrap()),
             Some(1_036_800)
         ),
-        Err(Error::ConformanceViolation(_))
+        Err(e) if matches!(e.error(), Error::ConformanceViolation(_))
     ));
     assert!(
         LevelSelection::Require(Level::L2k1)
@@ -717,7 +723,7 @@ fn strict_admission_failure_preserves_reusable_storage_and_prior_session() {
         .unwrap();
     assert!(matches!(
         rejected.encode_into(first, &mut output),
-        Err(Error::ConformanceViolation(_))
+        Err(e) if matches!(e.error(), Error::ConformanceViolation(_))
     ));
     assert!(output.data.is_empty() && output.packets.is_empty());
     assert_eq!(rejected.layout(), None);
@@ -838,10 +844,31 @@ fn job_frame_rate_drives_the_emitted_level_and_budget_errors_are_specific() {
         EncoderConfig::new()
             .with_level(LevelSelection::Require(Level::L1k1))
             .encode(image),
-        Err(Error::ConformanceViolation(_))
+        Err(e) if matches!(e.error(), Error::ConformanceViolation(_))
     ));
     assert!(matches!(
         EncoderConfig::new().with_fixed_frame_bytes(1).encode(image),
-        Err(Error::ImpossibleCompression)
+        Err(e) if matches!(e.error(), Error::ImpossibleCompression)
     ));
+}
+
+#[test]
+fn public_native_errors_carry_propagation_traces() {
+    let plane = [128u8; 64 * 64];
+    let image = ImageRef::from_u8(
+        64,
+        64,
+        ColourFormat::Rgb,
+        [(&plane, 64), (&plane, 64), (&plane, 64), (&[], 0)],
+    )
+    .unwrap();
+    let err = EncoderConfig::new()
+        .with_decomposition(0, 0)
+        .encode(image)
+        .unwrap_err();
+    assert!(matches!(err.error(), Error::BadParameter));
+    assert!(
+        err.frame_count() >= 3,
+        "public encoder propagation should extend the origin trace: {err:?}"
+    );
 }

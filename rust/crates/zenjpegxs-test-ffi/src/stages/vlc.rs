@@ -140,6 +140,12 @@ pub unsafe extern "C" fn xs_rust_gcli_decode(
         core::ptr::copy_nonoverlapping(gcli[row * gw..].as_ptr(), dst.add(row * gw), gw);
         *offset = reader.offset;
         *used = reader.bits_used;
-        result.map_or_else(crate::decoder_error, |()| 0)
+        result.map_or_else(
+            |e| {
+                let (error, _) = e.decompose();
+                crate::decoder_error(error)
+            },
+            |()| 0,
+        )
     }
 }

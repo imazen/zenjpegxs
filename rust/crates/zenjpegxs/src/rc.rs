@@ -681,7 +681,7 @@ fn search_quant_fast(
         }
     }
     if best < 0 {
-        return Err(Error::EncodeFrame);
+        return crate::error::located(Error::EncodeFrame);
     }
     Ok(best as u8)
 }
@@ -843,7 +843,7 @@ fn search_qr_fast(
     }
 
     if p.truncation(pi, q, best_r) {
-        return Err(Error::EncodeFrame);
+        return crate::error::located(Error::EncodeFrame);
     }
     let data = budget(p, None, pi, cfg, false, SignHandling::Off)?;
     debug_assert_eq!(data, state.total);
@@ -882,7 +882,7 @@ fn search_quant(
     let mut step = Step::Begin;
     let q = loop {
         match search.next(step) {
-            SearchResult::Error => return Err(Error::EncodeFrame),
+            SearchResult::Error => return crate::error::located(Error::EncodeFrame),
             SearchResult::Found(q) => break q as u8,
             SearchResult::Continue(q) => {
                 if p.truncation(pi, q as u8, 0) {
@@ -918,7 +918,7 @@ fn search_quant(
             return Ok(test);
         }
     }
-    Err(Error::EncodeFrame)
+    crate::error::located(Error::EncodeFrame)
 }
 fn search_refine(
     p: &mut Precinct,
@@ -941,7 +941,7 @@ fn search_refine(
     let mut last = None;
     loop {
         match search.next(step) {
-            SearchResult::Error => return Err(Error::EncodeFrame),
+            SearchResult::Error => return crate::error::located(Error::EncodeFrame),
             SearchResult::Found(r) => {
                 let cost = if let Some((test, cost)) = last {
                     if test == r {
@@ -990,17 +990,17 @@ pub(crate) fn precinct(
         p.padding = 0;
         p.total = p.headers(pi) + budget(p, top.as_deref(), pi, cfg, vpred, signs)?;
         return if p.total > crate::header::PRECINCT_MAX_BYTES {
-            Err(Error::EncodeFrame)
+            crate::error::located(Error::EncodeFrame)
         } else {
             Ok(())
         };
     }
     if available > crate::header::PRECINCT_MAX_BYTES {
-        return Err(Error::EncodeFrame);
+        return crate::error::located(Error::EncodeFrame);
     }
     let headers = p.headers(pi);
     if available <= headers {
-        return Err(Error::ImpossibleCompression);
+        return crate::error::located(Error::ImpossibleCompression);
     }
     if vpred
         && let Some(top) = top.as_mut()
@@ -1030,7 +1030,9 @@ pub(crate) fn precinct(
     };
     p.quant = q;
     p.refinement = r;
-    p.padding = data_available.checked_sub(data).ok_or(Error::EncodeFrame)?;
+    p.padding = data_available
+        .checked_sub(data)
+        .ok_or_else(|| whereat::at!(Error::EncodeFrame))?;
     p.total = available;
     Ok(())
 }
@@ -1048,7 +1050,7 @@ pub(crate) fn slice(
     };
     let n = precincts.len();
     if available.div_ceil(n as u32) > crate::header::PRECINCT_MAX_BYTES {
-        return Err(Error::EncodeFrame);
+        return crate::error::located(Error::EncodeFrame);
     }
     let headers: u32 = precincts
         .iter_mut()
@@ -1058,7 +1060,7 @@ pub(crate) fn slice(
         })
         .sum();
     if available <= headers {
-        return Err(Error::ImpossibleCompression);
+        return crate::error::located(Error::ImpossibleCompression);
     }
     let avail = available - headers;
     let mut search = BinarySearch::new(
@@ -1070,7 +1072,7 @@ pub(crate) fn slice(
     let mut step = Step::Begin;
     let q = loop {
         match search.next(step) {
-            SearchResult::Error => return Err(Error::EncodeFrame),
+            SearchResult::Error => return crate::error::located(Error::EncodeFrame),
             SearchResult::Found(q) => break q as u8,
             SearchResult::Continue(q) => {
                 let mut total = 0;
@@ -1101,7 +1103,7 @@ pub(crate) fn slice(
     let mut step = Step::Begin;
     let r = loop {
         match search.next(step) {
-            SearchResult::Error => return Err(Error::EncodeFrame),
+            SearchResult::Error => return crate::error::located(Error::EncodeFrame),
             SearchResult::Found(r) => break r as u8,
             SearchResult::Continue(r) => {
                 let mut total = 0;
@@ -1128,10 +1130,12 @@ pub(crate) fn slice(
         p.quant = q;
         p.refinement = r;
         if p.truncation(pi, q, r) {
-            return Err(Error::EncodeFrame);
+            return crate::error::located(Error::EncodeFrame);
         }
         let data = budget(p, None, pi, cfg, false, signs)?;
-        padding = padding.checked_sub(data).ok_or(Error::EncodeFrame)?;
+        padding = padding
+            .checked_sub(data)
+            .ok_or_else(|| whereat::at!(Error::EncodeFrame))?;
         p.padding = if i + 1 == n { padding } else { 0 };
         p.total += data + p.padding;
     }

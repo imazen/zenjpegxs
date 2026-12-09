@@ -41,7 +41,7 @@ pub(crate) fn inverse_star(
     d: &HeaderDynamic,
 ) -> Result<()> {
     if d.cf_e1 >= 31 || d.cf_e2 >= 31 || w == 0 || h == 0 || p.iter().any(|p| p.len() < w * h) {
-        return Err(Error::InvalidBitstream);
+        return crate::error::located(Error::InvalidBitstream);
     }
     let ct = if d.xcrg[1] == 32768 && d.ycrg[1] == 0 && d.xcrg[2] == 0 && d.ycrg[2] == 32768 {
         0

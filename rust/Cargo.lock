@@ -1174,6 +1174,8 @@ dependencies = [
  "archmage",
  "magetypes",
  "rayon-core",
+ "whereat",
+ "zencodec",
  "zenjpegxs-cref",
 ]
 

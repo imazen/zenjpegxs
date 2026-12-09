@@ -60,7 +60,7 @@ pub unsafe extern "C" fn xs_rust_dwt_frame(
             let (pi, pe) = parameters(width, height, horizontal, vertical)?;
             let expected = pe.coeff_size[0] * pi.precincts_line_num as usize;
             if capacity < expected || stride < width || depth == 0 || depth > 16 || bw < depth {
-                return Err(crate::Error::BadParameter);
+                return crate::error::located(crate::Error::BadParameter);
             }
             let count = (height as usize - 1) * stride as usize + width as usize;
             let input = if depth <= 8 {

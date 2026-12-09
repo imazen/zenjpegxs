@@ -287,7 +287,7 @@ fn pack_data_gfni<const PADDED: bool>(
 fn align_check(w: &mut BitWriter<'_>, start: u32, expected: u32) -> Result<()> {
     w.align();
     if w.offset - start != expected {
-        Err(Error::EncodeFrame)
+        crate::error::located(Error::EncodeFrame)
     } else {
         Ok(())
     }
@@ -317,9 +317,12 @@ pub(crate) fn precinct(
 ) -> Result<()> {
     let start = w.used_bytes();
     let header = (40 + 2 * pi.bands_num_exists).div_ceil(8);
-    let bytes = p.total.checked_sub(header).ok_or(Error::EncodeFrame)?;
+    let bytes = p
+        .total
+        .checked_sub(header)
+        .ok_or_else(|| whereat::at!(Error::EncodeFrame))?;
     if bytes >= (1 << 24) {
-        return Err(Error::EncodeFrame);
+        return crate::error::located(Error::EncodeFrame);
     }
     let length_at = w.used_bits();
     w.u24(bytes);
@@ -344,7 +347,7 @@ pub(crate) fn precinct(
         let y = pkt.line_idx as usize;
         let entries = &pi.p_info[p.info].packet_bands[i];
         if !entries.valid {
-            return Err(Error::EncodeFrame);
+            return crate::error::located(Error::EncodeFrame);
         }
         if entries.as_slice().is_empty() {
             continue;
@@ -358,7 +361,7 @@ pub(crate) fn precinct(
             || p.gcli_size[i] >= (1 << gcli_bits)
             || p.sign_size[i] >= (1 << sign_bits)
         {
-            return Err(Error::EncodeFrame);
+            return crate::error::located(Error::EncodeFrame);
         }
         let sign_at = crate::header::write_packet_header(
             w,
@@ -481,11 +484,11 @@ pub(crate) fn precinct(
             let actual = w.offset - start;
             if signs == SignHandling::Full {
                 if actual != p.sign_size[i] {
-                    return Err(Error::EncodeFrame);
+                    return crate::error::located(Error::EncodeFrame);
                 }
             } else {
                 if actual > p.sign_size[i] {
-                    return Err(Error::EncodeFrame);
+                    return crate::error::located(Error::EncodeFrame);
                 }
                 w.update_bits(sign_at, actual, if pi.use_short_header { 11 } else { 15 });
                 retrieved += p.sign_size[i] - actual;
@@ -493,7 +496,7 @@ pub(crate) fn precinct(
         }
     }
     if w.offset - start != p.total - p.padding - retrieved {
-        return Err(Error::EncodeFrame);
+        return crate::error::located(Error::EncodeFrame);
     }
     if signs == SignHandling::Fast {
         p.retrieved = retrieved;

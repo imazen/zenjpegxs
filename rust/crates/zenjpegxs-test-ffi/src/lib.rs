@@ -5,6 +5,8 @@
 
 extern crate alloc;
 
+whereat::define_at_crate_info!();
+
 mod stages;
 
 include!(concat!(env!("OUT_DIR"), "/codec_modules.rs"));
@@ -626,7 +628,7 @@ fn decoder_error(error: crate::Error) -> i32 {
     }) as i32
 }
 
-fn decode_owned(decoder: &mut crate::Decoder, bytes: &[u8]) -> Result<(), crate::Error> {
+fn decode_owned(decoder: &mut crate::Decoder, bytes: &[u8]) -> crate::error::Result<()> {
     let layout = decoder.layout();
     let sizes = layout
         .planes
@@ -692,7 +694,7 @@ pub unsafe extern "C" fn xs_rust_decode_pair(
             decode_owned(&mut decoder, a)?;
             if !b.is_null() {
                 if bn == 0 {
-                    return Err(crate::Error::BitstreamTooShort);
+                    return crate::error::located(crate::Error::BitstreamTooShort);
                 }
                 decode_owned(&mut decoder, input(b, bn))?;
             }
@@ -701,7 +703,10 @@ pub unsafe extern "C" fn xs_rust_decode_pair(
     };
     match result {
         Ok(()) => 0,
-        Err(e) => decoder_error(e),
+        Err(e) => {
+            let (error, _) = e.decompose();
+            decoder_error(error)
+        }
     }
 }
 

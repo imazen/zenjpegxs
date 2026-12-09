@@ -63,11 +63,11 @@ fn k_dequant_deadzone(token: Token, coeff: &mut [u16], gcli: &[u8], gtli: u8) {
 
 pub(crate) fn quantize(coeff: &mut [u16], gcli: &[u8], gtli: u8, kind: QuantType) -> Result<()> {
     if gtli > 15 || gcli.len() < coeff.len().div_ceil(4) {
-        return Err(Error::BadParameter);
+        return crate::error::located(Error::BadParameter);
     }
     if kind == QuantType::Deadzone {
         if gcli[..coeff.len().div_ceil(4)].iter().any(|&g| g > 15) {
-            return Err(Error::BadParameter);
+            return crate::error::located(Error::BadParameter);
         }
         attuned!(
             k_quant_deadzone(coeff, gcli, gtli),
@@ -90,7 +90,7 @@ fn uniform_quant(_token: Token, coeff: &mut [u16], gcli: &[u8], gtli: u8) -> Res
     for (i, v) in coeff.iter_mut().enumerate() {
         let g = gcli[i / 4];
         if g > 15 {
-            return Err(Error::BadParameter);
+            return crate::error::located(Error::BadParameter);
         }
         if g <= gtli {
             *v = 0;
@@ -149,7 +149,7 @@ fn k_dequant_inv_sign_deadzone(token: Token, coeff: &mut [u16], gcli: &[u8], gtl
 /// corrupt-GCLI rules while avoiding a second walk over the coefficient row.
 pub(crate) fn dequantize_inv_sign_deadzone(coeff: &mut [u16], gcli: &[u8], gtli: u8) -> Result<()> {
     if gtli > 15 || gcli.len() < coeff.len().div_ceil(4) {
-        return Err(Error::InvalidBitstream);
+        return crate::error::located(Error::InvalidBitstream);
     }
     attuned!(
         k_dequant_inv_sign_deadzone(coeff, gcli, gtli),
@@ -167,7 +167,7 @@ pub(crate) fn dequantize_inv_sign_deadzone(coeff: &mut [u16], gcli: &[u8], gtli:
 
 pub(crate) fn dequantize(coeff: &mut [u16], gcli: &[u8], gtli: u8, uniform: bool) -> Result<()> {
     if gtli > 15 || gcli.len() < coeff.len().div_ceil(4) {
-        return Err(Error::InvalidBitstream);
+        return crate::error::located(Error::InvalidBitstream);
     }
     if gtli == 0 {
         return Ok(());
@@ -197,7 +197,7 @@ fn uniform_dequant(_token: Token, coeff: &mut [u16], gcli: &[u8], gtli: u8) -> R
             {
                 let scale = g - gtli as i32 + 1;
                 if !(1..32).contains(&scale) {
-                    return Err(Error::InvalidBitstream);
+                    return crate::error::located(Error::InvalidBitstream);
                 }
                 let sign = *v & 0x8000;
                 let mut val = *v & 0x7fff;

@@ -377,11 +377,11 @@ impl Pi {
             || comps_num as usize > MAX_COMPONENTS
             || slice_height == 0
         {
-            return Err(Error::BadParameter);
+            return crate::error::located(Error::BadParameter);
         }
         let precinct_height = 1u32 << decom_v;
         if slice_height < height && !slice_height.is_multiple_of(precinct_height) {
-            return Err(Error::BadParameter);
+            return crate::error::located(Error::BadParameter);
         }
         let mut pi = Pi {
             comps_num,
@@ -411,7 +411,7 @@ impl Pi {
         let comp_with_decomp = comps_num - sd;
         for c in 0..comps_num as usize {
             if sx[c] < 1 || sy[c] < 1 {
-                return Err(Error::BadParameter);
+                return crate::error::located(Error::BadParameter);
             }
             let comp = &mut pi.components[c];
             comp.sx = sx[c];
@@ -420,12 +420,12 @@ impl Pi {
             comp.height = height / comp.sy;
             comp.precinct_height = precinct_height / comp.sy;
             if comp.precinct_height == 0 {
-                return Err(Error::BadParameter);
+                return crate::error::located(Error::BadParameter);
             }
             if (c as u32) < comp_with_decomp {
                 comp.decom_h = decom_h;
                 if decom_v < comp.sy / 2 {
-                    return Err(Error::BadParameter);
+                    return crate::error::located(Error::BadParameter);
                 }
                 comp.decom_v = decom_v - comp.sy / 2;
             } else {
@@ -434,7 +434,7 @@ impl Pi {
             }
             comp.bands_num = 2 * comp.decom_v + comp.decom_h + 1;
             if MAX_BANDS_PER_COMPONENT < comp.bands_num as usize || comp.bands_num < 1 {
-                return Err(Error::BadParameter);
+                return crate::error::located(Error::BadParameter);
             }
             pi.bands_num_exists += comp.bands_num;
         }
@@ -451,7 +451,7 @@ impl Pi {
                 let g = pi
                     .global_band_info
                     .get_mut(band_id as usize)
-                    .ok_or(Error::BadParameter)?;
+                    .ok_or_else(|| whereat::at!(Error::BadParameter))?;
                 g.comp_id = c as u8;
                 g.band_id = i as u8;
                 band_id += comp_with_decomp;
@@ -467,7 +467,7 @@ impl Pi {
         }
         for c in comp_with_decomp as usize..comps_num as usize {
             if pi.components[c].bands_num != 1 {
-                return Err(Error::BadParameter);
+                return crate::error::located(Error::BadParameter);
             }
             let band_id =
                 comp_with_decomp * pi.components[0].bands_num + c as u32 - comp_with_decomp;
@@ -475,7 +475,7 @@ impl Pi {
             let g = pi
                 .global_band_info
                 .get_mut(band_id as usize)
-                .ok_or(Error::BadParameter)?;
+                .ok_or_else(|| whereat::at!(Error::BadParameter))?;
             g.comp_id = c as u8;
             g.band_id = 0;
         }
@@ -487,7 +487,7 @@ impl Pi {
             comp.bands[level].height = comp.height;
             for _ in 0..comp.decom_v {
                 if level < 3 {
-                    return Err(Error::BadParameter);
+                    return crate::error::located(Error::BadParameter);
                 }
                 let t = comp.bands[level];
                 let width2 = t.width / 2;
@@ -506,7 +506,7 @@ impl Pi {
             }
             for _ in comp.decom_v..comp.decom_h {
                 if level < 1 {
-                    return Err(Error::BadParameter);
+                    return crate::error::located(Error::BadParameter);
                 }
                 let t = comp.bands[level];
                 let width2 = t.width / 2;
@@ -519,7 +519,7 @@ impl Pi {
             }
             for l in 0..comp.bands_num as usize {
                 if comp.bands[l].width == 0 || comp.bands[l].height == 0 {
-                    return Err(Error::BadParameter);
+                    return crate::error::located(Error::BadParameter);
                 }
             }
             let bands_2_lines = if comp.decom_v == 2 { 3 } else { 0 };
@@ -534,7 +534,7 @@ impl Pi {
         for c in comp_with_decomp as usize..comps_num as usize {
             let comp = &mut pi.components[c];
             if comp.sy < 1 {
-                return Err(Error::BadParameter);
+                return crate::error::located(Error::BadParameter);
             }
             let v = ((1u32 << decom_v) >> (comp.sy - 1).min(31)).min(comp.height);
             for l in 0..comp.bands_num as usize {
@@ -562,7 +562,7 @@ impl Pi {
             }
         };
         if ss > self.decom_v || ss > self.decom_h {
-            return Err(Error::BadParameter);
+            return crate::error::located(Error::BadParameter);
         }
         self.decom_v -= ss;
         self.decom_h -= ss;
@@ -571,7 +571,7 @@ impl Pi {
         for c in 0..self.comps_num as usize {
             let comp = &mut self.components[c];
             if ss > comp.decom_v || ss > comp.decom_h {
-                return Err(Error::BadParameter);
+                return crate::error::located(Error::BadParameter);
             }
             comp.width = div_round_up(comp.width, 1 << ss);
             comp.height = div_round_up(comp.height, 1 << ss);
