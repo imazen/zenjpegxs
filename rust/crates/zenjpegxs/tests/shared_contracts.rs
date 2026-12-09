@@ -36,6 +36,23 @@ fn shared_image_testkit() {
 }
 
 #[test]
+fn shared_decode_rejects_lossless_bw_outside_precision_bounds() {
+    let image = zencodec_testkit::TestImage::rgb8_gradient(64, 32);
+    let bytes = zencodec::encode::EncoderConfig::job(encoder())
+        .encode(image.as_slice())
+        .unwrap();
+    for bw in [7, 21] {
+        let mut changed = bytes.data().to_vec();
+        let pih = changed.windows(2).position(|p| p == [0xff, 0x12]).unwrap();
+        changed[pih + 23] = bw;
+        assert!(
+            decoder().decode(changed.as_slice()).is_err(),
+            "shared decode accepted lossless Bw {bw}"
+        );
+    }
+}
+
+#[test]
 fn raw_color_is_unknown() {
     let image = zencodec_testkit::TestImage::rgb8_gradient(64, 32);
     let bytes = zencodec::encode::EncoderConfig::job(encoder())

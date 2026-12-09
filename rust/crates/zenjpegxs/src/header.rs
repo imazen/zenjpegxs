@@ -396,15 +396,18 @@ pub(crate) fn get_header(
             COM => get_extension(r)?,
             SLH => {
                 r.offset -= 2;
+                if !h.exist_cap || !h.exist_pih || !h.exist_cdt || !h.exist_wgt {
+                    return Err(Error::InvalidBitstream);
+                }
                 if d.fq == 0 {
                     for c in 1..h.comps_num as usize {
                         if h.bit_depth[0] != h.bit_depth[c] {
                             return Err(Error::InvalidBitstream);
                         }
                     }
-                }
-                if !h.exist_cap || !h.exist_pih || !h.exist_cdt || !h.exist_wgt {
-                    return Err(Error::InvalidBitstream);
+                    if d.bw < h.bit_depth[0] || d.bw > 20 {
+                        return Err(Error::InvalidBitstream);
+                    }
                 }
                 if h.cpih != 0 {
                     for c in 1..h.comps_num as usize {
@@ -499,6 +502,8 @@ pub fn probe_frame(buf: &[u8], fast_search: bool, proxy: ProxyMode) -> Result<Fr
     let mut offset = 0u64;
     let mut begun = false;
     let (mut width, mut height, mut bit_depth) = (0u32, 0u32, 0u32);
+    let mut bit_depths = [0u8; 8];
+    let (mut bw, mut fq) = (0u8, 0u8);
     let mut layout = None;
     let at8 = |i: u64| buf.get(i as usize).copied().unwrap_or(0) as u32;
 
@@ -524,6 +529,8 @@ pub fn probe_frame(buf: &[u8], fast_search: bool, proxy: ProxyMode) -> Result<Fr
                 width = be16(buf, offset as usize + 12);
                 height = be16(buf, offset as usize + 14);
                 comps_num = at8(offset + 20) as i32;
+                bw = at8(offset + 23) as u8;
+                fq = (at8(offset + 24) >> 4) as u8;
                 cpih = (at8(offset + 25) & 0xF) as u8;
                 decomp_h = (at8(offset + 26) >> 4) as i32;
                 decomp_v = (at8(offset + 26) & 0xF) as i32;
@@ -562,6 +569,7 @@ pub fn probe_frame(buf: &[u8], fast_search: bool, proxy: ProxyMode) -> Result<Fr
                     if c == 0 {
                         bit_depth = at8(o);
                     }
+                    bit_depths[c] = at8(o) as u8;
                     sx[c] = at8(o + 1) >> 4;
                     sy[c] = at8(o + 1) & 0xF;
                     o += 2;
@@ -591,6 +599,16 @@ pub fn probe_frame(buf: &[u8], fast_search: bool, proxy: ProxyMode) -> Result<Fr
                         || sd >= comps_num
                     {
                         return Err(Error::InvalidBitstream);
+                    }
+                    if fq == 0 {
+                        for c in 1..comps_num as usize {
+                            if bit_depths[0] != bit_depths[c] {
+                                return Err(Error::InvalidBitstream);
+                            }
+                        }
+                        if bw < bit_depths[0] || bw > 20 {
+                            return Err(Error::InvalidBitstream);
+                        }
                     }
                     bands_num_exists = sd;
                     for c in 0..(comps_num - sd) as usize {

@@ -443,6 +443,109 @@ fn parse_into(bytes: &[u8], buffer: &mut Vec<u8>) -> Result<(HeaderConst, Header
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn lossless_frame(depth: u8) -> Vec<u8> {
+        let mut encoder = crate::EncoderSession::new(crate::EncoderSessionConfig {
+            width: 128,
+            height: 32,
+            bit_depth: depth,
+            format: crate::ColourFormat::Yuv444,
+            lossless: true,
+            threads: 1,
+            ..Default::default()
+        })
+        .unwrap();
+        let input = crate::test_input::TestInput::new(encoder.layout(), 23, false);
+        encoder.encode(input.planes()).unwrap().data
+    }
+
+    fn with_bw(mut frame: Vec<u8>, bw: u8) -> Vec<u8> {
+        let pih = frame
+            .windows(2)
+            .position(|p| p == header::PIH.to_be_bytes())
+            .unwrap();
+        frame[pih + 23] = bw;
+        frame
+    }
+
+    fn parse(frame: &[u8]) -> Result<()> {
+        let mut constant = HeaderConst::default();
+        let mut dynamic = HeaderDynamic::default();
+        header::get_header(&mut BitReader::new(frame), &mut constant, &mut dynamic)
+    }
+
+    #[test]
+    fn lossless_bw_precision_bounds_are_enforced_before_decoding() {
+        for depth in [8, 10, 12, 14] {
+            let frame = lossless_frame(depth);
+            for bw in [depth, 20] {
+                let changed = with_bw(frame.clone(), bw);
+                assert_eq!(parse(&changed), Ok(()), "depth={depth} bw={bw}");
+                assert!(
+                    Decoder::new(
+                        &changed,
+                        DecoderConfig {
+                            threads: 1,
+                            ..Default::default()
+                        },
+                    )
+                    .is_ok(),
+                    "depth={depth} bw={bw}"
+                );
+                assert_eq!(
+                    crate::probe_frame(&changed, true, crate::ProxyMode::Full)
+                        .map(|f| f.frame_size),
+                    Ok(frame.len() as u32),
+                    "depth={depth} bw={bw}"
+                );
+            }
+            for bw in [depth - 1, 21] {
+                let changed = with_bw(frame.clone(), bw);
+                assert_eq!(
+                    parse(&changed),
+                    Err(Error::InvalidBitstream),
+                    "depth={depth} bw={bw}"
+                );
+                assert_eq!(
+                    Decoder::new(
+                        &changed,
+                        DecoderConfig {
+                            threads: 1,
+                            ..Default::default()
+                        },
+                    )
+                    .err(),
+                    Some(Error::InvalidBitstream),
+                    "depth={depth} bw={bw}"
+                );
+                assert_eq!(
+                    crate::probe_frame(&changed, true, crate::ProxyMode::Full),
+                    Err(Error::InvalidBitstream),
+                    "depth={depth} bw={bw}"
+                );
+
+                let mut framer = crate::PacketFramer::new(changed.len());
+                assert_eq!(
+                    framer.feed(&changed),
+                    Err(Error::InvalidBitstream),
+                    "depth={depth} bw={bw}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn lossless_bw_validation_requires_mandatory_tables() {
+        let frame = with_bw(lossless_frame(8), 21);
+        let cdt = frame
+            .windows(2)
+            .position(|p| p == header::CDT.to_be_bytes())
+            .unwrap();
+        let mut missing_cdt = frame[..cdt].to_vec();
+        missing_cdt.extend_from_slice(&frame[cdt + 10..]);
+        assert_eq!(parse(&missing_cdt), Err(Error::InvalidBitstream));
+    }
+
     #[test]
     fn oversized_nominal_slice_height_does_not_allocate_nominal_rows() {
         let mut encoder = crate::EncoderSession::new(crate::EncoderSessionConfig {
