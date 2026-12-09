@@ -5,7 +5,29 @@ use crate::{
 };
 pub(crate) type Bands<'a> = [&'a [u16]; 10];
 
-fn h0(comp: &Component, input: &Bands<'_>, h: usize, out: &mut [i32], tmp: &mut [i32], shift: u32) {
+#[inline(always)]
+fn band_nz(mask: u64, band: usize, line: usize) -> bool {
+    mask & (1u64 << (4 * band + line)) != 0
+}
+
+#[inline(always)]
+fn horizontal_any(lf: Lf<'_>, hf: &[u16], active: bool, out: &mut [i32], len: usize, shift: u32) {
+    if active {
+        kernels::idwt_h(lf, hf, out, len, shift);
+    } else {
+        kernels::idwt_h_zero(lf, out, len, shift);
+    }
+}
+
+fn h0(
+    comp: &Component,
+    input: &Bands<'_>,
+    h: usize,
+    out: &mut [i32],
+    tmp: &mut [i32],
+    shift: u32,
+    nz: u64,
+) {
     if h == 0 {
         for (d, &s) in out.iter_mut().zip(input[0]) {
             *d = (s as i16 as i32).wrapping_shl(shift);
@@ -14,16 +36,30 @@ fn h0(comp: &Component, input: &Bands<'_>, h: usize, out: &mut [i32], tmp: &mut 
     }
     let mut len = (comp.bands[0].width + comp.bands[1].width) as usize;
     if h % 2 == 1 {
-        kernels::idwt_h(Lf::S16(input[0]), input[1], out, len, shift);
+        horizontal_any(
+            Lf::S16(input[0]),
+            input[1],
+            band_nz(nz, 1, 0),
+            out,
+            len,
+            shift,
+        );
     } else {
-        kernels::idwt_h(Lf::S16(input[0]), input[1], tmp, len, shift);
+        horizontal_any(
+            Lf::S16(input[0]),
+            input[1],
+            band_nz(nz, 1, 0),
+            tmp,
+            len,
+            shift,
+        );
     }
     for b in 2..=h {
         len += comp.bands[b].width as usize;
         if (h - b).is_multiple_of(2) {
-            kernels::idwt_h(Lf::S32(tmp), input[b], out, len, shift);
+            horizontal_any(Lf::S32(tmp), input[b], band_nz(nz, b, 0), out, len, shift);
         } else {
-            kernels::idwt_h(Lf::S32(out), input[b], tmp, len, shift);
+            horizontal_any(Lf::S32(out), input[b], band_nz(nz, b, 0), tmp, len, shift);
         }
     }
 }
@@ -35,10 +71,18 @@ fn horizontal16(
     out: &mut [i32],
     w: usize,
     shift: u32,
+    active: bool,
 ) {
     let oa = row * comp.bands[a].width as usize;
     let ob = row * comp.bands[a + 1].width as usize;
-    kernels::idwt_h(Lf::S16(&input[a][oa..]), &input[a + 1][ob..], out, w, shift);
+    horizontal_any(
+        Lf::S16(&input[a][oa..]),
+        &input[a + 1][ob..],
+        active,
+        out,
+        w,
+        shift,
+    );
 }
 // Indices that precede the frame are sentinels, used only in branches that never dereference them.
 pub(crate) fn vertical(
@@ -108,6 +152,7 @@ fn v1(
     h: usize,
     w: usize,
     shift: u32,
+    nz: u64,
 ) {
     let (hf, lf) = tmp.split_at_mut(2 * w);
     let (first, second) = hf.split_at_mut(w);
@@ -116,10 +161,10 @@ fn v1(
     } else {
         (second, first)
     };
-    h0(comp, input, h, lf, hf1, shift);
+    h0(comp, input, h, lf, hf1, shift, nz);
     let height = comp.bands[0].height + comp.bands[h + 1].height;
     if !(height % 2 == 1 && idx == num - 1) {
-        horizontal16(input, h + 1, 0, comp, hf1, w, shift);
+        horizontal16(input, h + 1, 0, comp, hf1, w, shift, band_nz(nz, h + 2, 0));
     }
     vertical(
         lf,
@@ -144,10 +189,12 @@ fn v1_recalc(
     h: usize,
     w: usize,
     shift: u32,
+    nz_prev2: u64,
+    nz_prev1: u64,
 ) {
     let (hf, lf) = tmp.split_at_mut(2 * w);
     // h0's scratch aliases the second HF line regardless of index in C.
-    h0(comp, prev1, h, lf, &mut hf[w..], shift);
+    h0(comp, prev1, h, lf, &mut hf[w..], shift, nz_prev1);
     let (a, b) = hf.split_at_mut(w);
     let (hf0, hf1) = if idx.is_multiple_of(2) {
         (b, a)
@@ -155,9 +202,27 @@ fn v1_recalc(
         (a, b)
     };
     if idx > 1 {
-        horizontal16(prev2, h + 1, 0, comp, hf0, w, shift);
+        horizontal16(
+            prev2,
+            h + 1,
+            0,
+            comp,
+            hf0,
+            w,
+            shift,
+            band_nz(nz_prev2, h + 2, 0),
+        );
     }
-    horizontal16(prev1, h + 1, 0, comp, hf1, w, shift);
+    horizontal16(
+        prev1,
+        h + 1,
+        0,
+        comp,
+        hf1,
+        w,
+        shift,
+        band_nz(nz_prev1, h + 2, 0),
+    );
     vertical_recalc(lf, hf0, hf1, out, offset, w, idx);
 }
 fn v2(
@@ -171,6 +236,8 @@ fn v2(
     num: usize,
     h: usize,
     shift: u32,
+    nz_cur: u64,
+    nz_prev: u64,
 ) {
     let w = comp.width as usize;
     let half = w.div_ceil(2);
@@ -178,13 +245,40 @@ fn v2(
     let (stage1, rest) = tmp.split_at_mut(3 * half);
     let (middle, stage3) = rest.split_at_mut(4 * half);
     let mid: [usize; 4] = core::array::from_fn(|i| ((2 * idx + i) % 4) * half);
-    v1(comp, input, middle, &mid, idx, stage1, num, h, half, shift);
+    v1(
+        comp, input, middle, &mid, idx, stage1, num, h, half, shift, nz_cur,
+    );
     let (lf, hf) = stage3.split_at_mut(w);
     if comp.height <= 4 || idx == 0 {
-        kernels::idwt_h(Lf::S32(&middle[mid[2]..]), input[n - 3], lf, w, shift);
-        horizontal16(input, n - 2, 0, comp, &mut hf[..w], w, shift);
+        horizontal_any(
+            Lf::S32(&middle[mid[2]..]),
+            input[n - 3],
+            band_nz(nz_cur, n - 3, 0),
+            lf,
+            w,
+            shift,
+        );
+        horizontal16(
+            input,
+            n - 2,
+            0,
+            comp,
+            &mut hf[..w],
+            w,
+            shift,
+            band_nz(nz_cur, n - 1, 0),
+        );
         if comp.height >= 4 {
-            horizontal16(input, n - 2, 1, comp, &mut hf[w..], w, shift);
+            horizontal16(
+                input,
+                n - 2,
+                1,
+                comp,
+                &mut hf[w..],
+                w,
+                shift,
+                band_nz(nz_cur, n - 1, 1),
+            );
         }
         vertical(
             lf,
@@ -198,9 +292,10 @@ fn v2(
             comp.height,
         );
         if comp.height <= 4 {
-            kernels::idwt_h(
+            horizontal_any(
                 Lf::S32(&middle[mid[3]..]),
                 &input[n - 3][comp.bands[n - 3].width as usize..],
+                band_nz(nz_cur, n - 3, 1),
                 lf,
                 w,
                 shift,
@@ -227,7 +322,18 @@ fn v2(
         } else {
             input[n - 3]
         };
-        kernels::idwt_h(Lf::S32(&middle[mid[i + 1]..]), high, lf, w, shift);
+        horizontal_any(
+            Lf::S32(&middle[mid[i + 1]..]),
+            high,
+            band_nz(
+                if i == 0 { nz_prev } else { nz_cur },
+                n - 3,
+                usize::from(i == 0),
+            ),
+            lf,
+            w,
+            shift,
+        );
         let (a, b) = hf.split_at_mut(w);
         let (hf0, hf1) = if i == 0 { (a, b) } else { (b, a) };
         vertical(
@@ -247,12 +353,22 @@ fn v2(
         if last && (comp.height % 4 == 1 || (i == 1 && comp.height % 4 == 3)) {
             continue;
         }
-        horizontal16(input, n - 2, i, comp, hf0, w, shift);
+        horizontal16(
+            input,
+            n - 2,
+            i,
+            comp,
+            hf0,
+            w,
+            shift,
+            band_nz(nz_cur, n - 1, i),
+        );
     }
     if last {
-        kernels::idwt_h(
+        horizontal_any(
             Lf::S32(&middle[mid[3]..]),
             &input[n - 3][comp.bands[n - 3].width as usize..],
+            band_nz(nz_cur, n - 3, 1),
             lf,
             w,
             shift,
@@ -280,6 +396,8 @@ fn v2_recalc(
     tmp: &mut [i32],
     h: usize,
     shift: u32,
+    nz_prev2: u64,
+    nz_prev1: u64,
 ) {
     let w = comp.width as usize;
     let half = w.div_ceil(2);
@@ -288,17 +406,51 @@ fn v2_recalc(
     let (middle, stage3) = rest.split_at_mut(4 * half);
     let mid0 = ((2 * idx) % 4) * half;
     v1_recalc(
-        comp, prev2, prev1, middle, mid0, idx, stage1, h, half, shift,
+        comp, prev2, prev1, middle, mid0, idx, stage1, h, half, shift, nz_prev2, nz_prev1,
     );
     let (lf, hf) = stage3.split_at_mut(w);
     let (hf0, hf1) = hf.split_at_mut(w);
     if idx > 1 {
-        horizontal16(prev2, n - 2, 1, comp, hf1, w, shift);
+        horizontal16(
+            prev2,
+            n - 2,
+            1,
+            comp,
+            hf1,
+            w,
+            shift,
+            band_nz(nz_prev2, n - 1, 1),
+        );
     }
-    kernels::idwt_h(Lf::S32(&middle[mid0..]), prev1[n - 3], lf, w, shift);
-    horizontal16(prev1, n - 2, 0, comp, hf0, w, shift);
+    horizontal_any(
+        Lf::S32(&middle[mid0..]),
+        prev1[n - 3],
+        band_nz(nz_prev1, n - 3, 0),
+        lf,
+        w,
+        shift,
+    );
+    horizontal16(
+        prev1,
+        n - 2,
+        0,
+        comp,
+        hf0,
+        w,
+        shift,
+        band_nz(nz_prev1, n - 1, 0),
+    );
     vertical_recalc(lf, hf1, hf0, out, offset, w, idx);
-    horizontal16(prev1, n - 2, 1, comp, hf1, w, shift);
+    horizontal16(
+        prev1,
+        n - 2,
+        1,
+        comp,
+        hf1,
+        w,
+        shift,
+        band_nz(nz_prev1, n - 1, 1),
+    );
 }
 
 pub(crate) struct Lines {
@@ -317,6 +469,8 @@ pub(crate) fn transform(
     tmp: &mut [i32],
     num: usize,
     shift: u32,
+    nz_cur: u64,
+    nz_prev: u64,
 ) -> Lines {
     let mut lines = Lines {
         offsets,
@@ -333,6 +487,7 @@ pub(crate) fn transform(
             &mut out[offsets[0]..],
             tmp,
             shift,
+            nz_cur,
         ),
         1 => {
             v1(
@@ -346,6 +501,7 @@ pub(crate) fn transform(
                 comp.decom_h as usize,
                 w,
                 shift,
+                nz_cur,
             );
             if idx == 0 {
                 lines.start = 2;
@@ -372,6 +528,8 @@ pub(crate) fn transform(
                 num,
                 comp.decom_h as usize - 1,
                 shift,
+                nz_cur,
+                nz_prev,
             );
             if idx == 0 {
                 lines.start = 4;
@@ -403,6 +561,8 @@ pub(crate) fn initialize(
     idx: usize,
     tmp: &mut [i32],
     shift: u32,
+    nz_prev2: u64,
+    nz_prev1: u64,
 ) {
     if idx == 0 {
         return;
@@ -419,6 +579,8 @@ pub(crate) fn initialize(
             comp.decom_h as usize,
             comp.width as usize,
             shift,
+            nz_prev2,
+            nz_prev1,
         ),
         2 => v2_recalc(
             comp,
@@ -430,6 +592,8 @@ pub(crate) fn initialize(
             tmp,
             comp.decom_h as usize - 1,
             shift,
+            nz_prev2,
+            nz_prev1,
         ),
         _ => {}
     }

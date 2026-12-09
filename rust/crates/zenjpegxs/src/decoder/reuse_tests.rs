@@ -265,6 +265,85 @@ fn changed_repeated_and_failed_frames_match_c_with_reused_decoder() {
 }
 
 #[test]
+fn constant_sparse_frames_use_zero_hf_masks_and_match_c() {
+    for decom_v in 0..=2 {
+        for height in [4u32, 5, 17, 33] {
+            for threads in [1usize, 4] {
+                let cfg = EncoderSessionConfig {
+                    width: 128,
+                    height,
+                    bit_depth: 8,
+                    format: ColourFormat::Yuv444,
+                    decom_h: 2,
+                    decom_v,
+                    slice_height: 16,
+                    lossless: true,
+                    threads,
+                    ..Default::default()
+                };
+                let mut encoder = EncoderSession::new(cfg).unwrap();
+                let input_layout = encoder.layout();
+                let strides = input_layout.planes.map(|p| p.width as usize + 7);
+                let values = [37u8, 91, 143, 0];
+                let input: [Vec<u8>; 4] = core::array::from_fn(|c| {
+                    let mut data = vec![0xa5; strides[c] * input_layout.planes[c].height as usize];
+                    for y in 0..input_layout.planes[c].height as usize {
+                        data[y * strides[c]
+                            ..y * strides[c] + input_layout.planes[c].width as usize]
+                            .fill(values[c]);
+                    }
+                    data
+                });
+                let frame = encoder
+                    .encode(PlanesRef::U8(core::array::from_fn(|c| {
+                        (input[c].as_slice(), strides[c])
+                    })))
+                    .unwrap()
+                    .data;
+                let expected = zenjpegxs_cref::decode(&frame, 1, false, 0, false, 7)
+                    .unwrap()
+                    .planes;
+                let mut decoder = Decoder::new(
+                    &frame,
+                    DecoderConfig {
+                        threads,
+                        ..Default::default()
+                    },
+                )
+                .unwrap();
+                assert_eq!(
+                    decode(&mut decoder, &frame).unwrap(),
+                    expected,
+                    "constant sparse exact pixels V={decom_v} H={height} threads={threads}"
+                );
+                let scratch = decoder.scratch.as_ref().unwrap();
+                assert_eq!(scratch.coeff.first_precinct, 0);
+                for line in 0..decoder.pi.precincts_line_num as usize {
+                    for c in 0..(decoder.pi.comps_num - decoder.pi.sd) as usize {
+                        let mask = scratch.coeff.nz[line * 4 + c];
+                        assert_ne!(
+                            mask & 1,
+                            0,
+                            "constant low band must remain active V={decom_v} H={height} line={line} c={c}"
+                        );
+                        for b in 1..decoder.pi.components[c].bands_num as usize {
+                            for y in 0..decoder.pi.components[c].bands[b].height_lines_num as usize
+                            {
+                                assert_eq!(
+                                    mask & (1u64 << (4 * b + y)),
+                                    0,
+                                    "constant high band must be sparse V={decom_v} H={height} line={line} c={c} b={b} y={y} mask={mask:#x}"
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn parallel_slice_rows_match_c_at_delayed_boundaries() {
     let mut cases = 0;
     for height in [8, 9, 16, 17, 33, 65] {

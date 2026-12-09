@@ -57,6 +57,7 @@ struct Prediction<'a> {
 }
 pub(crate) struct DecPrecinct {
     bands: [[DecBand; MAX_BANDS_PER_COMPONENT]; MAX_COMPONENTS],
+    pub(crate) band_nz: [u64; MAX_COMPONENTS],
     gcli: Vec<u8>,
     sig: Vec<u8>,
 }
@@ -82,6 +83,7 @@ impl DecPrecinct {
     pub(crate) fn new(pi: &Pi) -> Result<Self> {
         let mut p = Self {
             bands: core::array::from_fn(|_| core::array::from_fn(|_| DecBand::default())),
+            band_nz: [0; MAX_COMPONENTS],
             gcli: Vec::new(),
             sig: Vec::new(),
         };
@@ -768,6 +770,7 @@ pub(crate) fn unpack_precinct(
     }
     let start_precinct = r.offset;
     let mut left = (bytes * 8) as i32;
+    p.band_nz = [0; MAX_COMPONENTS];
     for (packet_idx, pkt) in pi.packets[..pi.packets_num as usize].iter().enumerate() {
         let y = pkt.line_idx as usize;
         let bands = &info.packet_bands[packet_idx];
@@ -859,23 +862,30 @@ pub(crate) fn unpack_precinct(
             let c = g.comp_id as usize;
             let b = g.band_id as usize;
             let bi = info.b_info[c][b];
-            let band = p.data_mut(c, b, coefficients, pi)?;
-            let off = y * pi.components[c].bands[b].width as usize;
-            let dst = band
-                .coeff
-                .get_mut(off..off + bi.width as usize)
-                .ok_or(Error::InvalidBitstream)?;
-            let gw = bi.gcli_width as usize;
-            band.leftover[y] = unpack_data(
-                r,
-                dst,
-                &band.gcli[y * gw..(y + 1) * gw],
-                band.gtli,
-                d.fs != 0,
-                &mut left,
-            )?;
-            if d.fs == 0 && d.qpih == 0 {
-                fuse_deadzone_inv_sign(dst, &band.gcli[y * gw..(y + 1) * gw], band.gtli)?;
+            let active = {
+                let band = p.data_mut(c, b, coefficients, pi)?;
+                let off = y * pi.components[c].bands[b].width as usize;
+                let dst = band
+                    .coeff
+                    .get_mut(off..off + bi.width as usize)
+                    .ok_or(Error::InvalidBitstream)?;
+                let gw = bi.gcli_width as usize;
+                let bits_before = left;
+                band.leftover[y] = unpack_data(
+                    r,
+                    dst,
+                    &band.gcli[y * gw..(y + 1) * gw],
+                    band.gtli,
+                    d.fs != 0,
+                    &mut left,
+                )?;
+                if d.fs == 0 && d.qpih == 0 {
+                    fuse_deadzone_inv_sign(dst, &band.gcli[y * gw..(y + 1) * gw], band.gtli)?;
+                }
+                left != bits_before
+            };
+            if active {
+                p.band_nz[c] |= 1u64 << (4 * b + y);
             }
         }
         finish_subpacket(r, start, data_len, &mut left)?;
@@ -887,10 +897,13 @@ pub(crate) fn unpack_precinct(
                 let c = g.comp_id as usize;
                 let b = g.band_id as usize;
                 let bi = info.b_info[c][b];
+                let has_nz = p.band_nz[c] & (1u64 << (4 * b + y)) != 0;
                 let band = p.data_mut(c, b, coefficients, pi)?;
                 let off = y * pi.components[c].bands[b].width as usize;
                 let row = &mut band.coeff[off..off + bi.width as usize];
-                unpack_sign(r, row, band.leftover[y], &mut left)?;
+                if has_nz {
+                    unpack_sign(r, row, band.leftover[y], &mut left)?;
+                }
                 if d.qpih == 0 {
                     let gw = bi.gcli_width as usize;
                     fuse_deadzone_inv_sign(row, &band.gcli[y * gw..(y + 1) * gw], band.gtli)?;

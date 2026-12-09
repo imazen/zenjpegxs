@@ -48,6 +48,7 @@ fn slice_reconstruction_needs_only_current_slice_and_two_previous_precincts() {
                 let mut coeff = Coefficients::metadata(pi).unwrap();
                 coeff.data =
                     Aligned::zeroed(coeff.stride * (pi.precincts_per_slice as usize + 2)).unwrap();
+                coeff.nz = vec![!0u64; (pi.precincts_per_slice as usize + 2) * 4];
                 let mut precincts: Vec<_> = (0..=pi.precincts_col_num)
                     .map(|_| DecPrecinct::new(pi).unwrap())
                     .collect();
@@ -73,6 +74,7 @@ fn slice_reconstruction_needs_only_current_slice_and_two_previous_precincts() {
                         slice,
                         &frame.data[packet.start..end],
                         &mut coeff.data[offset * coeff.stride..(offset + count) * coeff.stride],
+                        &mut coeff.nz[offset * 4..(offset + count) * 4],
                         coeff.stride,
                         &coeff.offsets,
                         &mut precincts,
@@ -100,6 +102,8 @@ fn slice_reconstruction_needs_only_current_slice_and_two_previous_precincts() {
                     coeff
                         .data
                         .copy_within(start..start + retain * coeff.stride, 0);
+                    let nz_start = (next - retain - coeff.first_precinct) * 4;
+                    coeff.nz.copy_within(nz_start..nz_start + retain * 4, 0);
                     coeff.first_precinct = next - retain;
                 }
                 assert_eq!(pixels, expected, "V={vertical} H={height} RCT={rct}");

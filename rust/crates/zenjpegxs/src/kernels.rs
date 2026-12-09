@@ -269,6 +269,84 @@ pub(crate) fn idwt_h(lf: Lf<'_>, hf: &[u16], out: &mut [i32], len: usize, shift:
     }
 }
 
+#[attune(_*_t, +v4(cfg(avx512)), +v4x(cfg(avx512)), define(i32x8))]
+fn k_idwt_h_zero<L: LowCoefficient>(
+    token: Token,
+    lf: &[L],
+    out: &mut [i32],
+    len: usize,
+    shift: u32,
+) {
+    let lf = &lf[..len.div_ceil(2)];
+    let out = &mut out[..len];
+    out[0] = lf[0].scaled(shift);
+    let n = len.saturating_sub(2) / 2;
+    let bulk = n / 8 * 8;
+    let mut previous = i32x8::splat_t(token, out[0]);
+    for (low, dst) in lf[1..bulk + 1]
+        .as_chunks::<8>()
+        .0
+        .iter()
+        .zip(out[1..2 * bulk + 1].as_chunks_mut::<16>().0.iter_mut())
+    {
+        let e = i32x8::from_array_t(token, low.map(L::signed));
+        let e = if L::SHIFT {
+            e.shl_uniform(shift & 31)
+        } else {
+            e
+        };
+        let ea = e.to_array();
+        let pa = previous.to_array();
+        let ep = [pa[7], ea[0], ea[1], ea[2], ea[3], ea[4], ea[5], ea[6]];
+        let odd = ((i32x8::from_array_t(token, ep) + e).shr_arithmetic::<1>()).to_array();
+        *dst = core::array::from_fn(|i| if i & 1 == 0 { odd[i / 2] } else { ea[i / 2] });
+        previous = e;
+    }
+    let mut k = bulk;
+    while k < n {
+        let e = lf[k + 1].scaled(shift);
+        out[2 * k + 2] = e;
+        out[2 * k + 1] = out[2 * k].wrapping_add(e) >> 1;
+        k += 1;
+    }
+    if len & 1 != 0 {
+        let e = lf[k + 1].scaled(shift);
+        out[2 * k + 2] = e;
+        out[2 * k + 1] = out[2 * k].wrapping_add(e) >> 1;
+    } else {
+        out[2 * k + 1] = out[2 * k];
+    }
+}
+
+/// Horizontal inverse transform for a band row whose high-pass input is known
+/// to be zero. This is the scalar port of upstream's NULL-HF fast path.
+pub(crate) fn idwt_h_zero(lf: Lf<'_>, out: &mut [i32], len: usize, shift: u32) {
+    match lf {
+        Lf::S16(data) => attuned!(
+            k_idwt_h_zero(data, out, len, shift),
+            [
+                _v4x(cfg(avx512)),
+                _v4(cfg(avx512)),
+                _v3,
+                _neon,
+                _wasm128,
+                _scalar
+            ]
+        ),
+        Lf::S32(data) => attuned!(
+            k_idwt_h_zero(data, out, len, shift),
+            [
+                _v4x(cfg(avx512)),
+                _v4(cfg(avx512)),
+                _v3,
+                _neon,
+                _wasm128,
+                _scalar
+            ]
+        ),
+    }
+}
+
 macro_rules! dwt_body {
     ($token:ident, $lf:ident, $hf:ident, $input:ident, $len:ident) => {{
         if $len == 2 {
@@ -740,6 +818,15 @@ mod parity {
                         cref::idwt32(&low32, &high16, n, shift as u8),
                         "idwt32 n={n} {perm}"
                     );
+                    let zero16 = vec![0u16; n / 2];
+                    let mut dense = vec![0; n];
+                    let mut sparse = vec![0; n];
+                    idwt_h(Lf::S16(&low16), &zero16, &mut dense, n, shift);
+                    idwt_h_zero(Lf::S16(&low16), &mut sparse, n, shift);
+                    assert_eq!(sparse, dense, "zero idwt16 n={n} {perm}");
+                    idwt_h(Lf::S32(&low32), &zero16, &mut dense, n, shift);
+                    idwt_h_zero(Lf::S32(&low32), &mut sparse, n, shift);
+                    assert_eq!(sparse, dense, "zero idwt32 n={n} {perm}");
                 }
             }
             for n in 0..=257 {

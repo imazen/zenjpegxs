@@ -78,6 +78,7 @@ impl<'a> Output<'a> {
 struct Coefficients {
     first_precinct: usize,
     data: Aligned<u16>,
+    nz: Vec<u64>,
     stride: usize,
     offsets: [[usize; 10]; 4],
 }
@@ -85,6 +86,8 @@ impl Coefficients {
     fn new(pi: &Pi) -> Result<Self> {
         let mut coefficients = Self::metadata(pi)?;
         coefficients.data = Aligned::zeroed(coefficients.stride * pi.precincts_line_num as usize)?;
+        coefficients.nz = unpack::zeros(pi.precincts_line_num as usize * 4)?;
+        coefficients.nz.fill(!0);
         Ok(coefficients)
     }
     fn metadata(pi: &Pi) -> Result<Self> {
@@ -107,6 +110,7 @@ impl Coefficients {
         Ok(Self {
             first_precinct: 0,
             data: Aligned::default(),
+            nz: Vec::new(),
             stride,
             offsets,
         })
@@ -121,6 +125,16 @@ impl Coefficients {
                 * pi.components[c].bands[b].height_lines_num as usize;
             &self.data[at..at + len]
         })
+    }
+
+    fn nz(&self, c: usize, idx: usize) -> u64 {
+        if idx < self.first_precinct {
+            return !0;
+        }
+        self.nz
+            .get((idx - self.first_precinct) * 4 + c)
+            .copied()
+            .unwrap_or(!0)
     }
 }
 struct TransformBuffers {
@@ -200,6 +214,8 @@ impl TransformBuffers {
             idx,
             &mut self.tmp[slot],
             shift,
+            if idx > 1 { coeff.nz(c, idx - 2) } else { !0 },
+            coeff.nz(c, idx - 1),
         );
     }
     fn transform(
@@ -228,6 +244,8 @@ impl TransformBuffers {
             &mut self.tmp[slot],
             pi.precincts_line_num as usize,
             shift,
+            coeff.nz(c, idx),
+            if idx > 0 { coeff.nz(c, idx - 1) } else { !0 },
         )
     }
 }
@@ -428,6 +446,7 @@ impl Decoder {
             whole,
         } = scratch;
         coeff.data.fill(0);
+        coeff.nz.fill(!0);
         ranges.clear();
         for slice in 0..pi.slice_num as usize {
             let start = r.offset as usize;
@@ -488,6 +507,7 @@ impl Decoder {
                 0,
                 ranges,
                 &mut coeff.data,
+                &mut coeff.nz,
                 coeff.stride,
                 &coeff.offsets,
                 &mut unpack[..workers],
@@ -968,6 +988,8 @@ impl Decoder {
                     &mut buffers.tmp[0],
                     pi.precincts_line_num as usize,
                     d.fq as u32,
+                    coeff.nz(c, idx),
+                    if idx > 0 { coeff.nz(c, idx - 1) } else { !0 },
                 );
             }
         }
@@ -1024,21 +1046,26 @@ fn unpack_jobs(
     first: usize,
     ranges: &[(core::ops::Range<usize>, usize)],
     out: &mut [u16],
+    nz: &mut [u64],
     stride: usize,
     offsets: &[[usize; 10]; 4],
     contexts: &mut [Vec<DecPrecinct>],
 ) -> Result<()> {
     if contexts.len() == 1 {
         let mut remaining = out;
+        let mut remaining_nz = nz;
         for (i, (range, count)) in ranges.iter().enumerate() {
             let (current, rest) = remaining.split_at_mut(count * stride);
+            let (current_nz, rest_nz) = remaining_nz.split_at_mut(count * 4);
             remaining = rest;
+            remaining_nz = rest_nz;
             unpack_slice(
                 pi,
                 d,
                 first + i,
                 &bitstream[range.clone()],
                 current,
+                current_nz,
                 stride,
                 offsets,
                 &mut contexts[0],
@@ -1050,7 +1077,9 @@ fn unpack_jobs(
     let count = ranges.len() / contexts.len() * mid + mid.min(ranges.len() % contexts.len());
     let (left_jobs, right_jobs) = ranges.split_at(count);
     let split = left_jobs.iter().map(|(_, n)| n * stride).sum();
+    let nz_split = left_jobs.iter().map(|(_, n)| n * 4).sum();
     let (left, right) = out.split_at_mut(split);
+    let (left_nz, right_nz) = nz.split_at_mut(nz_split);
     let (left_contexts, right_contexts) = contexts.split_at_mut(mid);
     let (a, b) = crate::execution::join(
         || {
@@ -1061,6 +1090,7 @@ fn unpack_jobs(
                 first,
                 left_jobs,
                 left,
+                left_nz,
                 stride,
                 offsets,
                 left_contexts,
@@ -1074,6 +1104,7 @@ fn unpack_jobs(
                 first + count,
                 right_jobs,
                 right,
+                right_nz,
                 stride,
                 offsets,
                 right_contexts,
@@ -1091,6 +1122,7 @@ fn unpack_slice(
     slice: usize,
     stream: &[u8],
     out: &mut [u16],
+    nz: &mut [u64],
     stride: usize,
     offsets: &[[usize; 10]; 4],
     precincts: &mut [DecPrecinct],
@@ -1103,6 +1135,9 @@ fn unpack_slice(
     let lines = (pi.precincts_line_num as usize - slice * pi.precincts_per_slice as usize)
         .min(pi.precincts_per_slice as usize);
     for line in 0..lines {
+        nz.get_mut(line * 4..line * 4 + 4)
+            .ok_or(Error::InvalidBitstream)?
+            .fill(0);
         for column in 0..cols {
             let idx = slice * pi.precincts_per_slice as usize + line;
             let info_idx = usize::from(idx == pi.precincts_line_num as usize - 1) * 2
@@ -1133,6 +1168,9 @@ fn unpack_slice(
                 d.qpih != 0,
                 d.qpih == 0,
             )?;
+            for c in 0..pi.comps_num as usize {
+                nz[line * 4 + c] |= current[0].band_nz[c];
+            }
             precincts.swap(column, cols);
         }
     }

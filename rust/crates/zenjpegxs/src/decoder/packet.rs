@@ -38,16 +38,19 @@ impl PacketDecoder {
         let whole = decoder.header.cpih != 0 && !decoder.rct_precinct;
         let pi = &decoder.pi;
         let mut coeff = Coefficients::metadata(pi)?;
+        let coeff_lines = if whole {
+            pi.precincts_line_num as usize
+        } else {
+            pi.precincts_per_slice.min(pi.precincts_line_num) as usize + 2
+        };
         coeff.data = Aligned::zeroed(
             coeff
                 .stride
-                .checked_mul(if whole {
-                    pi.precincts_line_num as usize
-                } else {
-                    pi.precincts_per_slice.min(pi.precincts_line_num) as usize + 2
-                })
+                .checked_mul(coeff_lines)
                 .ok_or(Error::OutOfMemory)?,
         )?;
+        coeff.nz = unpack::zeros(coeff_lines * 4)?;
+        coeff.nz.fill(!0);
         let mut precincts = Vec::new();
         precincts
             .try_reserve_exact(pi.precincts_col_num as usize + 1)
@@ -222,6 +225,16 @@ impl PacketDecoder {
         if self.coeff.data.len() < end {
             self.coeff.data.resize_zeroed(end)?;
         }
+        let nz_end = (offset + count) * 4;
+        if self.coeff.nz.len() < nz_end {
+            let old_len = self.coeff.nz.len();
+            self.coeff
+                .nz
+                .try_reserve(nz_end - old_len)
+                .map_err(|_| Error::OutOfMemory)?;
+            self.coeff.nz.resize(nz_end, 0);
+            self.coeff.nz[old_len..].fill(!0);
+        }
         while self.unpack.len() < packets.len() {
             self.unpack.try_reserve(1).map_err(|_| Error::OutOfMemory)?;
             let mut context = Vec::new();
@@ -247,6 +260,7 @@ impl PacketDecoder {
                 self.next,
                 &self.ranges,
                 &mut self.coeff.data[offset * self.coeff.stride..end],
+                &mut self.coeff.nz[offset * 4..nz_end],
                 self.coeff.stride,
                 &self.coeff.offsets,
                 &mut self.unpack[..packets.len()],
@@ -317,6 +331,10 @@ impl PacketDecoder {
             self.coeff
                 .data
                 .copy_within(start..start + retain * self.coeff.stride, 0);
+            let nz_start = (next - retain - self.coeff.first_precinct) * 4;
+            self.coeff
+                .nz
+                .copy_within(nz_start..nz_start + retain * 4, 0);
             self.coeff.first_precinct = next - retain;
         }
         self.next += packets.len();
@@ -362,6 +380,7 @@ impl PacketDecoder {
             self.next,
             payload,
             &mut self.coeff.data[offset * self.coeff.stride..(offset + count) * self.coeff.stride],
+            &mut self.coeff.nz[offset * 4..(offset + count) * 4],
             self.coeff.stride,
             &self.coeff.offsets,
             &mut self.precincts,
@@ -395,6 +414,10 @@ impl PacketDecoder {
             self.coeff
                 .data
                 .copy_within(start..start + retain * self.coeff.stride, 0);
+            let nz_start = (next - retain - self.coeff.first_precinct) * 4;
+            self.coeff
+                .nz
+                .copy_within(nz_start..nz_start + retain * 4, 0);
             self.coeff.first_precinct = next - retain;
         }
         self.next += 1;
@@ -415,6 +438,7 @@ impl PacketDecoder {
         self.next = 0;
         self.consumed = header.len();
         self.coeff.first_precinct = 0;
+        self.coeff.nz.fill(!0);
         self.state.reset();
         for state in &mut self.transforms {
             state.reset();
