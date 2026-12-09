@@ -18,7 +18,7 @@ fn table(source: &[u8]) -> Result<Vec<u8>> {
 pub(crate) fn calculate(pi: &mut Pi, format: ColourFormat) -> Result<()> {
     let shape = match format {
         ColourFormat::Yuv420 => 420,
-        ColourFormat::Yuv422 | ColourFormat::Yuv422Alpha => 422,
+        ColourFormat::Yuv422 | ColourFormat::Yuv422Alpha | ColourFormat::PackedV210 => 422,
         ColourFormat::Gray => return crate::error::located(Error::BadParameter),
         _ => 444,
     };

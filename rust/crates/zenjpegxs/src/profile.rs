@@ -7,7 +7,9 @@ pub(crate) fn profile(format: ColourFormat, depth: u8, lossless: bool) -> u16 {
     match format {
         ColourFormat::Yuv420 => 0x3240,
         ColourFormat::FourComponents | ColourFormat::Rgba | ColourFormat::Yuv422Alpha => 0x3e40,
-        ColourFormat::Yuv422 | ColourFormat::Gray if depth <= 10 => 0x3540,
+        ColourFormat::Yuv422 | ColourFormat::PackedV210 | ColourFormat::Gray if depth <= 10 => {
+            0x3540
+        }
         _ => 0x3a40,
     }
 }

@@ -31,9 +31,22 @@ mod stream_tests;
 #[path = "decoder/test_access.rs"]
 pub(crate) mod test_access;
 
+/// Decoder output arrangement.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum DecoderOutputFormat {
+    /// Planar output in the stream's native component format.
+    #[default]
+    Planar,
+    /// One packed V210 plane for suitable 10-bit 4:2:2 streams.
+    PackedV210,
+}
+
 /// Decoder output and scheduling configuration.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct DecoderConfig {
+    /// Packed output arrangement. Planar is the default.
+    pub output_format: DecoderOutputFormat,
     /// Output resolution.
     pub proxy: ProxyMode,
     /// Maximum workers; zero chooses the available parallelism at construction.
@@ -140,12 +153,23 @@ impl Coefficients {
 }
 struct TransformBuffers {
     rct_rows: [Aligned<i32>; 3],
+    v210_rows: [Aligned<u16>; 3],
     ring: [Aligned<i32>; 4],
     tmp: [Aligned<i32>; 4],
 }
 impl TransformBuffers {
-    fn new(pi: &Pi, shared: bool, rct: bool) -> Result<Self> {
+    fn new(pi: &Pi, shared: bool, rct: bool, v210: bool) -> Result<Self> {
         let mut s = Self {
+            v210_rows: if v210 {
+                let w = pi.width as usize;
+                [
+                    Aligned::zeroed(w)?,
+                    Aligned::zeroed(w / 2)?,
+                    Aligned::zeroed(w / 2)?,
+                ]
+            } else {
+                Default::default()
+            },
             rct_rows: if rct {
                 let w = pi.width as usize;
                 [
@@ -282,10 +306,10 @@ struct Reconstruction {
     overlap: TransformBuffers,
 }
 impl Reconstruction {
-    fn new(pi: &Pi, rct: bool) -> Result<Self> {
+    fn new(pi: &Pi, rct: bool, v210: bool) -> Result<Self> {
         Ok(Self {
-            inside: TransformBuffers::new(pi, false, rct)?,
-            overlap: TransformBuffers::new(pi, true, rct)?,
+            inside: TransformBuffers::new(pi, false, rct, v210)?,
+            overlap: TransformBuffers::new(pi, true, rct, v210)?,
         })
     }
     fn reset(&mut self) {
@@ -368,7 +392,32 @@ impl Decoder {
             h.cpih,
         )
         .ok_or_else(|| whereat::at!(Error::InvalidBitstream))?;
-        let layout = ImageLayout {
+        let output_v210 = config.output_format == DecoderOutputFormat::PackedV210;
+        if output_v210 {
+            let mut ok = format == ColourFormat::Yuv422
+                && pi.comps_num == 3
+                && pi.sd == 0
+                && h.cpih == 0
+                && !config.msb_aligned
+                && pi.components[0].width.is_multiple_of(2);
+            for c in 0..3 {
+                let comp = pi.components[c];
+                ok &= h.bit_depth[c] == 10
+                    && comp.height == pi.components[0].height
+                    && comp.decom_v == pi.components[0].decom_v
+                    && comp.precinct_height == pi.components[0].precinct_height
+                    && comp.width
+                        == if c == 0 {
+                            pi.components[0].width
+                        } else {
+                            pi.components[0].width / 2
+                        };
+            }
+            if !ok {
+                return crate::error::located(Error::BadParameter);
+            }
+        }
+        let mut layout = ImageLayout {
             width: pi.width,
             height: pi.height,
             bit_depth: h.bit_depth[0],
@@ -379,6 +428,11 @@ impl Decoder {
                 height: pi.components[c].height,
             }),
         };
+        if output_v210 {
+            layout.format = ColourFormat::PackedV210;
+            layout.plane_count = 1;
+            layout.planes[1..].fill(PlaneLayout::default());
+        }
         let rct_precinct = h.cpih == 1
             && pi.comps_num >= 3
             && pi.comps_num - pi.sd >= 3
@@ -407,10 +461,21 @@ impl Decoder {
     /// Decode one frame into caller-owned strided planes.
     pub fn decode(&mut self, bitstream: &[u8], output: PlanesMut<'_>) -> Result<DecodedInfo> {
         let pi = &self.pi;
-        for c in 0..pi.comps_num as usize {
-            output.check(c, pi.components[c].width, pi.components[c].height)?;
+        let output_v210 = self.output_v210();
+        if output_v210 {
+            output.check_v210(pi.width, pi.height)?;
+        } else {
+            for c in 0..pi.comps_num as usize {
+                output.check(c, pi.components[c].width, pi.components[c].height)?;
+            }
         }
-        if matches!(&output, PlanesMut::U8(_)) != (self.layout.bit_depth <= 8) {
+        let storage_ok = if output_v210 {
+            matches!(&output, PlanesMut::V210(_))
+        } else {
+            matches!(&output, PlanesMut::U8(_)) == (self.layout.bit_depth <= 8)
+                && !matches!(&output, PlanesMut::V210(_))
+        };
+        if !storage_ok {
             return crate::error::located(Error::BadParameter);
         }
         let mut r = BitReader::new(bitstream);
@@ -483,7 +548,7 @@ impl Decoder {
         }
         let limit = self.workers();
         let workers = limit.min(pi.slice_num as usize);
-        let component_workers = if self.header.cpih == 0 {
+        let component_workers = if self.header.cpih == 0 && !self.output_v210() {
             limit.min(pi.comps_num as usize)
         } else {
             1
@@ -518,7 +583,7 @@ impl Decoder {
                 &mut unpack[..workers],
             )
         })?;
-        let parallel_slices = self.rct_precinct && workers > 1;
+        let parallel_slices = (self.rct_precinct || self.output_v210()) && workers > 1;
         let contexts = if parallel_slices {
             workers
         } else if component_workers > 1 {
@@ -530,7 +595,11 @@ impl Decoder {
             transforms
                 .try_reserve(1)
                 .map_err(|_| whereat::at!(Error::OutOfMemory))?;
-            transforms.push(Reconstruction::new(pi, self.rct_precinct)?);
+            transforms.push(Reconstruction::new(
+                pi,
+                self.rct_precinct,
+                self.output_v210(),
+            )?);
         }
         for state in &mut transforms[..contexts] {
             state.reset();
@@ -556,6 +625,107 @@ impl Decoder {
     fn workers(&self) -> usize {
         self.config.threads.max(1)
     }
+    pub(crate) fn output_v210(&self) -> bool {
+        self.config.output_format == DecoderOutputFormat::PackedV210
+    }
+    fn write_v210_line(
+        &self,
+        y: usize,
+        y_row: &[i32],
+        cb_row: &[i32],
+        cr_row: &[i32],
+        scratch: &mut [Aligned<u16>; 3],
+        d: &HeaderDynamic,
+        output: &mut Output<'_>,
+    ) -> Result<()> {
+        let width = self.pi.width as usize;
+        if y >= self.pi.height as usize {
+            return crate::error::located(Error::InvalidBitstream);
+        }
+        let y = y
+            .checked_sub(output.first_y[0])
+            .ok_or_else(|| whereat::at!(Error::InvalidBitstream))?;
+        let depth = self.layout.bit_depth;
+        let row_bytes = crate::v210::line_bytes(self.pi.width);
+        let PlanesMut::V210((data, stride)) = &mut output.planes else {
+            return crate::error::located(Error::BadParameter);
+        };
+        let at = y
+            .checked_mul(*stride)
+            .ok_or_else(|| whereat::at!(Error::InvalidBitstream))?;
+        let row = data
+            .get_mut(at..at + row_bytes)
+            .ok_or_else(|| whereat::at!(Error::InvalidBitstream))?;
+        if d.tnlt == 0 {
+            if depth == 0 || depth > 16 || d.bw >= 31 || d.bw < depth {
+                return crate::error::located(Error::InvalidBitstream);
+            }
+            let shift = (d.bw - depth) as u32;
+            let offset = 1i32 << (d.bw - 1);
+            let round = (1i64 << shift) >> 1;
+            let max = (1i64 << depth) - 1;
+            let chroma_width = width / 2;
+            crate::kernels::scale_out_16(
+                y_row,
+                &mut scratch[0][..width],
+                offset,
+                round as i32,
+                shift,
+                max as i32,
+                0,
+            );
+            crate::kernels::scale_out_16(
+                cb_row,
+                &mut scratch[1][..chroma_width],
+                offset,
+                round as i32,
+                shift,
+                max as i32,
+                0,
+            );
+            crate::kernels::scale_out_16(
+                cr_row,
+                &mut scratch[2][..chroma_width],
+                offset,
+                round as i32,
+                shift,
+                max as i32,
+                0,
+            );
+            for group in 0..width.div_ceil(crate::v210::PIXELS_PER_GROUP) {
+                let first = group * crate::v210::PIXELS_PER_GROUP;
+                let pixels = (width - first).min(crate::v210::PIXELS_PER_GROUP);
+                let mut gy = [0u16; crate::v210::PIXELS_PER_GROUP];
+                let mut gcb = [0u16; 3];
+                let mut gcr = [0u16; 3];
+                gy[..pixels].copy_from_slice(&scratch[0][first..first + pixels]);
+                let chroma = pixels / 2;
+                let cfirst = group * 3;
+                gcb[..chroma].copy_from_slice(&scratch[1][cfirst..cfirst + chroma]);
+                gcr[..chroma].copy_from_slice(&scratch[2][cfirst..cfirst + chroma]);
+                crate::v210::pack_group(&gy, &gcb, &gcr, group, row);
+            }
+            return Ok(());
+        }
+        for group in 0..width.div_ceil(crate::v210::PIXELS_PER_GROUP) {
+            let first = group * crate::v210::PIXELS_PER_GROUP;
+            let pixels = (width - first).min(crate::v210::PIXELS_PER_GROUP);
+            let mut gy = [0u16; crate::v210::PIXELS_PER_GROUP];
+            let mut gcb = [0u16; 3];
+            let mut gcr = [0u16; 3];
+            for i in 0..pixels {
+                gy[i] = crate::nlt::sample(y_row[first + i], depth, d)?;
+            }
+            for i in 0..pixels / 2 {
+                let at = group * 3 + i;
+                gcb[i] = crate::nlt::sample(cb_row[at], depth, d)?;
+                gcr[i] = crate::nlt::sample(cr_row[at], depth, d)?;
+            }
+            crate::v210::pack_group(&gy, &gcb, &gcr, group, row);
+        }
+        Ok(())
+    }
+
     fn write_line(
         &self,
         c: usize,
@@ -607,6 +777,7 @@ impl Decoder {
                         if msb { 16 - depth as u32 } else { 0 },
                     );
                 }
+                PlanesMut::V210(_) => return crate::error::located(Error::BadParameter),
             }
             return Ok(());
         }
@@ -637,6 +808,7 @@ impl Decoder {
                         };
                 }
             }
+            PlanesMut::V210(_) => return crate::error::located(Error::BadParameter),
         }
         Ok(())
     }
@@ -675,6 +847,46 @@ impl Decoder {
         }
         Ok(())
     }
+    fn transform_v210(
+        &self,
+        coeff: &Coefficients,
+        d: &HeaderDynamic,
+        buffers: &mut TransformBuffers,
+        idx: usize,
+        output: &mut Output<'_>,
+    ) -> Result<()> {
+        let pi = &self.pi;
+        let lines: [idwt::Lines; 3] =
+            core::array::from_fn(|c| buffers.transform(pi, coeff, c, c, idx, d.fq as u32));
+        for line in &lines[1..] {
+            if line.start != lines[0].start
+                || line.stop != lines[0].stop
+                || line.delta != lines[0].delta
+            {
+                return crate::error::located(Error::InvalidBitstream);
+            }
+        }
+        let first_y = (idx * pi.components[0].precinct_height as usize) as i32 + lines[0].delta;
+        for (y, line) in (first_y..).zip(lines[0].start..=lines[0].stop) {
+            let at0 = lines[0].offsets[line];
+            let at1 = lines[1].offsets[line];
+            let at2 = lines[2].offsets[line];
+            let w0 = pi.components[0].width as usize;
+            let w1 = pi.components[1].width as usize;
+            let w2 = pi.components[2].width as usize;
+            self.write_v210_line(
+                y as usize,
+                &buffers.ring[0][at0..at0 + w0],
+                &buffers.ring[1][at1..at1 + w1],
+                &buffers.ring[2][at2..at2 + w2],
+                &mut buffers.v210_rows,
+                d,
+                output,
+            )?;
+        }
+        Ok(())
+    }
+
     fn transform_all(
         &self,
         coeff: &Coefficients,
@@ -684,6 +896,9 @@ impl Decoder {
         output: &mut Output<'_>,
     ) -> Result<()> {
         let pi = &self.pi;
+        if matches!(&output.planes, PlanesMut::V210(_)) {
+            return self.transform_v210(coeff, d, buffers, idx, output);
+        }
         let mut c = 0;
         if self.rct_precinct {
             let lines: [idwt::Lines; 3] =
@@ -742,6 +957,20 @@ impl Decoder {
                         states,
                         word_output,
                     ),
+                    PlanesMut::V210(plane) => {
+                        let mut planes = core::array::from_fn(|_| (&mut [][..], 0));
+                        planes[0] = core::mem::take(plane);
+                        self.slice_jobs(
+                            coeff,
+                            d,
+                            0,
+                            self.pi.slice_num as usize,
+                            planes,
+                            [0; 4],
+                            states,
+                            v210_output,
+                        )
+                    }
                 }
             });
         }
@@ -756,6 +985,7 @@ impl Decoder {
                     PlanesMut::U16(planes) => {
                         self.component_jobs(coeff, d, 0, &mut planes[..count], states, word_output)
                     }
+                    PlanesMut::V210(_) => crate::error::located(Error::BadParameter),
                 }
             });
         }
@@ -806,7 +1036,7 @@ impl Decoder {
             if (slice == 0 && count > 2) || pi.decom_v == 0 {
                 continue;
             }
-            if self.rct_precinct {
+            if self.rct_precinct || self.output_v210() {
                 for c in 0..pi.comps_num as usize {
                     overlap.initialize(pi, coeff, c, c, first, d.fq as u32);
                 }
@@ -1043,6 +1273,11 @@ fn byte_output<'a>(planes: [(&'a mut [u8], usize); 4]) -> Output<'a> {
 #[cfg(feature = "std")]
 fn word_output<'a>(planes: [(&'a mut [u16], usize); 4]) -> Output<'a> {
     Output::new(PlanesMut::U16(planes))
+}
+#[cfg(feature = "std")]
+fn v210_output<'a>(planes: [(&'a mut [u8], usize); 4]) -> Output<'a> {
+    let [plane, _, _, _] = planes;
+    Output::new(PlanesMut::V210(plane))
 }
 
 // Divide contiguous slice ranges and entropy states without allocating jobs.

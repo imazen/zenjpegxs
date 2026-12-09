@@ -957,6 +957,7 @@ fn rust_decode(
     let mut d = Decoder::new(
         stream,
         DecoderConfig {
+            output_format: jpeg_xs::DecoderOutputFormat::Planar,
             proxy,
             msb_aligned: msb,
             threads,

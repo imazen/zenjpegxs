@@ -452,8 +452,9 @@ impl DwtContext {
             return;
         }
         let packed = cfg.format == ColourFormat::PackedYuv444OrRgb;
-        if !packed && !cfg.color_transform {
-            Self::load_planar(input, c, y, cfg, bw, &mut self.mem[at..at + w]);
+        let v210 = cfg.format == ColourFormat::PackedV210;
+        if !packed && !v210 && !cfg.color_transform {
+            Self::load_planar(input, c, y, cfg, bw, pi.width, &mut self.mem[at..at + w]);
             return;
         }
 
@@ -473,6 +474,15 @@ impl DwtContext {
                     };
                     ((v as i32) << shift) - (1 << (bw - 1))
                 }
+                PlanesRef::V210((data, stride)) => {
+                    let row = &data[y * stride..];
+                    let v = match c {
+                        0 => crate::v210::sample_y(row, x),
+                        1 => crate::v210::sample_cb(row, x),
+                        _ => crate::v210::sample_cr(row, x),
+                    };
+                    ((v as i32) << (bw - cfg.bit_depth)) - (1 << (bw - 1))
+                }
             }
         };
         if cfg.color_transform && c < 3 {
@@ -482,7 +492,7 @@ impl DwtContext {
                 // RCT input is planar RGB. Scale each contiguous plane through
                 // the same attuned kernels as the independent-component path.
                 for (plane, dst) in row.chunks_exact_mut(w).enumerate() {
-                    Self::load_planar(input, plane, y, cfg, bw, dst);
+                    Self::load_planar(input, plane, y, cfg, bw, pi.width, dst);
                 }
                 let (r, gb) = row.split_at_mut(w);
                 let (g, b) = gb.split_at_mut(w);
@@ -505,6 +515,7 @@ impl DwtContext {
         y: usize,
         cfg: &EncoderSessionConfig,
         bw: u8,
+        frame_width: u32,
         dst: &mut [i32],
     ) {
         let w = dst.len();
@@ -527,6 +538,17 @@ impl DwtContext {
                         1 << (bw - 1),
                         (1 << cfg.bit_depth) - 1,
                     );
+                }
+            }
+            PlanesRef::V210((data, stride)) => {
+                let row = &data[y * stride..y * stride + crate::v210::line_bytes(frame_width)];
+                for (x, dst) in dst.iter_mut().enumerate() {
+                    let v = match c {
+                        0 => crate::v210::sample_y(row, x),
+                        1 => crate::v210::sample_cb(row, x),
+                        _ => crate::v210::sample_cr(row, x),
+                    };
+                    *dst = ((v as i32) << (bw - cfg.bit_depth)) - (1 << (bw - 1));
                 }
             }
         }

@@ -58,9 +58,9 @@ impl PacketDecoder {
         for _ in 0..=pi.precincts_col_num {
             precincts.push(DecPrecinct::new(pi)?);
         }
-        let state = Reconstruction::new(pi, decoder.rct_precinct)?;
+        let state = Reconstruction::new(pi, decoder.rct_precinct, decoder.output_v210())?;
         let whole_buffers = if whole {
-            Some(TransformBuffers::new(pi, true, false)?)
+            Some(TransformBuffers::new(pi, true, false, false)?)
         } else {
             None
         };
@@ -174,11 +174,20 @@ impl PacketDecoder {
     fn decode_batch(&mut self, packets: &[&[u8]], output: PlanesMut<'_>) -> Result<bool> {
         let rows = self.rows_for_packets(packets.len())?;
         let pi = &self.decoder.pi;
-        if matches!(output, PlanesMut::U8(_)) != (self.decoder.layout.bit_depth <= 8) {
-            return crate::error::located(Error::BadParameter);
-        }
-        for (c, row) in rows.iter().enumerate().take(pi.comps_num as usize) {
-            output.check(c, pi.components[c].width, row.end - row.start)?;
+        if self.decoder.output_v210() {
+            if !matches!(output, PlanesMut::V210(_)) {
+                return crate::error::located(Error::BadParameter);
+            }
+            output.check_v210(pi.width, rows[0].end - rows[0].start)?;
+        } else {
+            if matches!(output, PlanesMut::U8(_)) != (self.decoder.layout.bit_depth <= 8)
+                || matches!(output, PlanesMut::V210(_))
+            {
+                return crate::error::located(Error::BadParameter);
+            }
+            for (c, row) in rows.iter().enumerate().take(pi.comps_num as usize) {
+                output.check(c, pi.components[c].width, row.end - row.start)?;
+            }
         }
         self.packed.clear();
         self.ranges.clear();
@@ -289,8 +298,11 @@ impl PacketDecoder {
                 self.transforms
                     .try_reserve(1)
                     .map_err(|_| whereat::at!(Error::OutOfMemory))?;
-                self.transforms
-                    .push(Reconstruction::new(pi, self.decoder.rct_precinct)?);
+                self.transforms.push(Reconstruction::new(
+                    pi,
+                    self.decoder.rct_precinct,
+                    self.decoder.output_v210(),
+                )?);
             }
             // Slice workers initialize their boundary state from the retained
             // coefficients. Clear arenas at frame reset, not once per batch.
@@ -317,6 +329,20 @@ impl PacketDecoder {
                         &mut self.transforms[..packets.len()],
                         word_output,
                     ),
+                    PlanesMut::V210(plane) => {
+                        let mut planes = core::array::from_fn(|_| (&mut [][..], 0));
+                        planes[0] = core::mem::take(plane);
+                        self.decoder.slice_jobs(
+                            &self.coeff,
+                            &self.dynamic,
+                            self.next,
+                            self.next + packets.len(),
+                            planes,
+                            output.first_y,
+                            &mut self.transforms[..packets.len()],
+                            v210_output,
+                        )
+                    }
                 }
             })?;
             #[cfg(not(feature = "std"))]
@@ -368,11 +394,20 @@ impl PacketDecoder {
             packet
         };
         let rows = self.rows();
-        if matches!(output, PlanesMut::U8(_)) != (self.decoder.layout.bit_depth <= 8) {
-            return crate::error::located(Error::BadParameter);
-        }
-        for (c, range) in rows.iter().enumerate().take(pi.comps_num as usize) {
-            output.check(c, pi.components[c].width, range.end - range.start)?;
+        if self.decoder.output_v210() {
+            if !matches!(output, PlanesMut::V210(_)) {
+                return crate::error::located(Error::BadParameter);
+            }
+            output.check_v210(pi.width, rows[0].end - rows[0].start)?;
+        } else {
+            if matches!(output, PlanesMut::U8(_)) != (self.decoder.layout.bit_depth <= 8)
+                || matches!(output, PlanesMut::V210(_))
+            {
+                return crate::error::located(Error::BadParameter);
+            }
+            for (c, range) in rows.iter().enumerate().take(pi.comps_num as usize) {
+                output.check(c, pi.components[c].width, range.end - range.start)?;
+            }
         }
         let first = self.next * pi.precincts_per_slice as usize;
         let count = (pi.precincts_line_num as usize - first).min(pi.precincts_per_slice as usize);

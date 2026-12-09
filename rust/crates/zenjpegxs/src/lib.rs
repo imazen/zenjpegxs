@@ -35,6 +35,10 @@ mod types;
 #[cfg(test)]
 mod unary;
 mod unpack;
+mod v210;
+#[cfg(all(test, not(zenjpegxs_internal_tests)))]
+#[path = "v210_tests.rs"]
+mod v210_tests;
 mod weights;
 mod writer;
 
@@ -45,7 +49,10 @@ mod encoding_options;
 mod header;
 mod image;
 
-pub use decoder::{DecodedInfo, Decoder, DecoderConfig, PacketDecoder, PacketFramer, PacketKind};
+pub use decoder::{
+    DecodedInfo, Decoder, DecoderConfig, DecoderOutputFormat, PacketDecoder, PacketFramer,
+    PacketKind,
+};
 pub use encode::{EncodeJob, Encoder, EncoderConfig};
 pub use encoder::{EncodedFrame, EncoderSession, EncoderSessionConfig, PacketEncoder};
 pub use encoding_options::{

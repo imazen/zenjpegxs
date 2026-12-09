@@ -319,7 +319,10 @@ impl EncoderSession {
         }
         if matches!(
             c.format,
-            ColourFormat::Yuv422 | ColourFormat::Yuv420 | ColourFormat::Yuv422Alpha
+            ColourFormat::Yuv422
+                | ColourFormat::Yuv420
+                | ColourFormat::Yuv422Alpha
+                | ColourFormat::PackedV210
         ) && !c.width.is_multiple_of(2)
         {
             return crate::error::located(Error::BadParameter);
@@ -328,6 +331,11 @@ impl EncoderSession {
             return crate::error::located(Error::BadParameter);
         }
         if c.format == ColourFormat::PackedYuv444OrRgb && c.cpu_profile == CpuProfile::LowCpu {
+            return crate::error::located(Error::BadParameter);
+        }
+        if c.format == ColourFormat::PackedV210
+            && (c.bit_depth != 10 || c.cpu_profile == CpuProfile::LowCpu || c.msb_aligned)
+        {
             return crate::error::located(Error::BadParameter);
         }
         if c.color_transform
@@ -445,7 +453,10 @@ impl EncoderSession {
             height: c.height,
             bit_depth: c.bit_depth,
             format: c.format,
-            plane_count: if c.format == ColourFormat::PackedYuv444OrRgb {
+            plane_count: if matches!(
+                c.format,
+                ColourFormat::PackedYuv444OrRgb | ColourFormat::PackedV210
+            ) {
                 1
             } else {
                 num as u8
@@ -524,20 +535,31 @@ impl EncoderSession {
     }
     fn encode_frame_into(&mut self, input: PlanesRef<'_>, output: &mut EncodedFrame) -> Result<()> {
         let packed = self.config.format == ColourFormat::PackedYuv444OrRgb;
-        if matches!(input, PlanesRef::U8(_)) != (self.config.bit_depth <= 8) {
+        let v210 = self.config.format == ColourFormat::PackedV210;
+        let storage_ok = if v210 {
+            matches!(input, PlanesRef::V210(_))
+        } else {
+            matches!(input, PlanesRef::U8(_)) == (self.config.bit_depth <= 8)
+                && !matches!(input, PlanesRef::V210(_))
+        };
+        if !storage_ok {
             return crate::error::located(Error::BadParameter);
         }
-        for c in 0..if packed {
-            1
+        if v210 {
+            input.check_v210(self.pi.width, self.pi.height)?;
         } else {
-            self.pi.comps_num as usize
-        } {
-            input.check(
-                c,
-                self.pi.components[c].width,
-                self.pi.components[c].height,
-                packed,
-            )?;
+            for c in 0..if packed {
+                1
+            } else {
+                self.pi.comps_num as usize
+            } {
+                input.check(
+                    c,
+                    self.pi.components[c].width,
+                    self.pi.components[c].height,
+                    packed,
+                )?;
+            }
         }
         let workers = self.config.threads.max(1).min(self.pi.slice_num as usize);
         let mut scratch = match self.scratch.take() {

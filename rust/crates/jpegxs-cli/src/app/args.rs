@@ -393,6 +393,7 @@ impl Args {
             }
         };
         Ok(DecoderConfig {
+            output_format: jpeg_xs::DecoderOutputFormat::Planar,
             proxy,
             threads: self.workers()?,
             msb_aligned: self.flag("--output-msb-aligned", false)?,

@@ -38,6 +38,7 @@ fn format(code: u32) -> crate::error::Result<ColourFormat> {
         8 => ColourFormat::Rgb,
         9 => ColourFormat::Rgba,
         21 => ColourFormat::PackedYuv444OrRgb,
+        22 => ColourFormat::PackedV210,
         _ => return crate::error::located(Error::BadParameter),
     })
 }
@@ -52,6 +53,7 @@ fn format_code(f: ColourFormat) -> u32 {
         ColourFormat::Rgb => 8,
         ColourFormat::Rgba => 9,
         ColourFormat::PackedYuv444OrRgb => 21,
+        ColourFormat::PackedV210 => 22,
     }
 }
 fn config(p: &[u32]) -> crate::error::Result<EncoderSessionConfig> {
@@ -381,6 +383,7 @@ pub unsafe extern "C" fn xs_rust_decoder_new_mode(
                         threads: threads.max(1) as usize,
                         proxy,
                         msb_aligned: msb != 0,
+                        output_format: crate::decoder::DecoderOutputFormat::Planar,
                     },
                 )?)
             } else {
@@ -392,6 +395,7 @@ pub unsafe extern "C" fn xs_rust_decoder_new_mode(
                     threads: threads.max(1) as usize,
                     proxy,
                     msb_aligned: msb != 0,
+                    output_format: crate::decoder::DecoderOutputFormat::Planar,
                 },
             )?;
             crate::output(layout, 13).copy_from_slice(&layout_words(decoder.layout()));

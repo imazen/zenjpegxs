@@ -230,6 +230,7 @@ fn changed_repeated_and_failed_frames_match_c_with_reused_decoder() {
                         proxy,
                         threads,
                         msb_aligned: false,
+                        output_format: crate::decoder::DecoderOutputFormat::Planar,
                     },
                 )
                 .unwrap();
@@ -465,6 +466,7 @@ fn parallel_slice_rows_match_c_at_delayed_boundaries() {
                                         proxy,
                                         threads: 4,
                                         msb_aligned: msb,
+                                        output_format: crate::decoder::DecoderOutputFormat::Planar,
                                     },
                                 )
                                 .unwrap();

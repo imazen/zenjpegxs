@@ -226,7 +226,7 @@ impl Profile {
         let format = match c.format {
             ColourFormat::Gray => FMT_400,
             ColourFormat::Yuv420 => FMT_420,
-            ColourFormat::Yuv422 => FMT_422,
+            ColourFormat::Yuv422 | ColourFormat::PackedV210 => FMT_422,
             ColourFormat::Yuv444 | ColourFormat::Rgb | ColourFormat::PackedYuv444OrRgb => FMT_444,
             ColourFormat::Yuv422Alpha => FMT_4224,
             ColourFormat::FourComponents | ColourFormat::Rgba => FMT_4444,

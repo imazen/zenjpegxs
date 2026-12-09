@@ -28,25 +28,34 @@ impl<'a> ImageRef<'a> {
         format: ColourFormat,
         planes: PlanesRef<'a>,
     ) -> crate::error::Result<Self> {
+        let storage_ok = match planes {
+            PlanesRef::U8(_) => bit_depth == 8,
+            PlanesRef::U16(_) => (9..=14).contains(&bit_depth),
+            PlanesRef::V210(_) => bit_depth == 10 && format == ColourFormat::PackedV210,
+        };
         if !(4..=65535).contains(&width)
             || !(1..=65535).contains(&height)
             || !(8..=14).contains(&bit_depth)
-            || matches!(planes, PlanesRef::U8(_)) != (bit_depth == 8)
+            || !storage_ok
             || format == ColourFormat::Gray
         {
             return crate::error::located(Error::BadParameter);
         }
         let (count, sx, sy) = format.sampling()?;
         let packed = format == ColourFormat::PackedYuv444OrRgb;
+        let v210 = format == ColourFormat::PackedV210;
         if matches!(
             format,
-            ColourFormat::Yuv420 | ColourFormat::Yuv422 | ColourFormat::Yuv422Alpha
+            ColourFormat::Yuv420
+                | ColourFormat::Yuv422
+                | ColourFormat::Yuv422Alpha
+                | ColourFormat::PackedV210
         ) && !width.is_multiple_of(2)
             || format == ColourFormat::Yuv420 && !height.is_multiple_of(2)
         {
             return crate::error::located(Error::BadParameter);
         }
-        let active = if packed { 1 } else { count as usize };
+        let active = if packed || v210 { 1 } else { count as usize };
         // Keep the same derived plane geometry as the native session (including
         // inactive packed-component entries), so session identity compares exactly.
         let sizes = core::array::from_fn(|c| {
@@ -59,8 +68,12 @@ impl<'a> ImageRef<'a> {
                 PlaneLayout::default()
             }
         });
-        for (c, p) in sizes.iter().enumerate().take(active) {
-            planes.check(c, p.width, p.height, packed)?;
+        if v210 {
+            planes.check_v210(width, height)?;
+        } else {
+            for (c, p) in sizes.iter().enumerate().take(active) {
+                planes.check(c, p.width, p.height, packed)?;
+            }
         }
         Ok(Self {
             layout: ImageLayout {
@@ -83,6 +96,23 @@ impl<'a> ImageRef<'a> {
         planes: [(&'a [u8], usize); 4],
     ) -> crate::error::Result<Self> {
         Self::new(width, height, 8, format, PlanesRef::U8(planes)).at()
+    }
+    /// Construct a packed V210 10-bit 4:2:2 image from endian-independent bytes.
+    /// The stride counts bytes and may include row padding after the whole groups.
+    pub fn from_v210(
+        width: u32,
+        height: u32,
+        data: &'a [u8],
+        stride: usize,
+    ) -> crate::error::Result<Self> {
+        Self::new(
+            width,
+            height,
+            10,
+            ColourFormat::PackedV210,
+            PlanesRef::V210((data, stride)),
+        )
+        .at()
     }
     /// Construct a 9..=14-bit image in native-endian, LSB-aligned u16 storage.
     pub fn from_u16(

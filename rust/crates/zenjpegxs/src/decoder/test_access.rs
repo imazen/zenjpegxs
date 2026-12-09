@@ -81,11 +81,11 @@ pub(crate) fn reconstruct(
     }
     let mut output = Output::new(output);
     if decoder.header.cpih != 0 && !decoder.rct_precinct {
-        let mut buffers = TransformBuffers::new(pi, true, false)?;
+        let mut buffers = TransformBuffers::new(pi, true, false, false)?;
         let mut planes = Default::default();
         decoder.whole_frame(&coeff, &d, &mut output, &mut buffers, &mut planes)
     } else {
-        let mut state = Reconstruction::new(pi, decoder.rct_precinct)?;
+        let mut state = Reconstruction::new(pi, decoder.rct_precinct, decoder.output_v210())?;
         decoder.slices_range(
             &coeff,
             &d,

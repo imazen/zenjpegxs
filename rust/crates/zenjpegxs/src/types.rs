@@ -25,13 +25,19 @@ pub enum ColourFormat {
     Yuv422Alpha,
     /// One interleaved plane, three samples per pixel (encode only).
     PackedYuv444OrRgb,
+    /// Packed 10-bit 4:2:2 in whole V210 groups, stored as little-endian bytes.
+    ///
+    /// Encoding accepts this format only at 10 bits with even width, low-latency
+    /// scheduling, LSB-aligned input, and no colour transform. Decoder support is
+    /// requested separately; the codestream itself remains planar 4:2:2.
+    PackedV210,
 }
 
 impl ColourFormat {
     /// Component count, sampling factors `(sx, sy)` per component.
     pub(crate) fn sampling(self) -> Result<(u32, [u32; 4], [u32; 4])> {
         Ok(match self {
-            ColourFormat::Yuv422 => (3, [1, 2, 2, 0], [1, 1, 1, 0]),
+            ColourFormat::Yuv422 | ColourFormat::PackedV210 => (3, [1, 2, 2, 0], [1, 1, 1, 0]),
             ColourFormat::Yuv420 => (3, [1, 2, 2, 0], [1, 2, 2, 0]),
             ColourFormat::Yuv444 | ColourFormat::Rgb | ColourFormat::PackedYuv444OrRgb => {
                 (3, [1, 1, 1, 0], [1, 1, 1, 0])
@@ -152,6 +158,11 @@ pub enum PlanesRef<'a> {
     U8([(&'a [u8], usize); 4]),
     /// 9 to 16-bit samples: `(data, stride in samples)` per plane.
     U16([(&'a [u16], usize); 4]),
+    /// Packed V210 bytes: `(data, stride in bytes)` for plane zero.
+    ///
+    /// The byte layout is endian-independent. Each row holds whole 16-byte
+    /// groups for six pixels, so its minimum length is `16 * ceil(width / 6)`.
+    V210((&'a [u8], usize)),
 }
 
 /// Borrowed output planes. Samples above 8 bits are native-endian 16-bit words.
@@ -165,6 +176,9 @@ pub enum PlanesMut<'a> {
     U8([(&'a mut [u8], usize); 4]),
     /// 9 to 16-bit samples: `(data, stride in samples)` per plane.
     U16([(&'a mut [u16], usize); 4]),
+    /// Packed V210 bytes: `(data, stride in bytes)` for plane zero.
+    /// Row padding after the whole encoded groups is preserved.
+    V210((&'a mut [u8], usize)),
 }
 
 impl PlanesRef<'_> {
@@ -172,9 +186,23 @@ impl PlanesRef<'_> {
         let (len, stride) = match self {
             PlanesRef::U8(p) => (p[c].0.len(), p[c].1),
             PlanesRef::U16(p) => (p[c].0.len(), p[c].1),
+            PlanesRef::V210(_) => return crate::error::located(Error::BadParameter),
         };
         let line = width as u64 * if packed { 3 } else { 1 };
         check_rows(len, stride, line, height)
+    }
+
+    /// Validate one packed V210 input buffer. `width` is the luma width in pixels.
+    pub(crate) fn check_v210(&self, width: u32, height: u32) -> Result<()> {
+        let PlanesRef::V210((data, stride)) = self else {
+            return crate::error::located(Error::BadParameter);
+        };
+        check_rows(
+            data.len(),
+            *stride,
+            crate::v210::line_bytes(width) as u64,
+            height,
+        )
     }
 }
 
@@ -183,8 +211,22 @@ impl PlanesMut<'_> {
         let (len, stride) = match self {
             PlanesMut::U8(p) => (p[c].0.len(), p[c].1),
             PlanesMut::U16(p) => (p[c].0.len(), p[c].1),
+            PlanesMut::V210(_) => return crate::error::located(Error::BadParameter),
         };
         check_rows(len, stride, u64::from(width), height)
+    }
+
+    /// Validate one packed V210 output buffer. `width` is the luma width in pixels.
+    pub(crate) fn check_v210(&self, width: u32, height: u32) -> Result<()> {
+        let PlanesMut::V210((data, stride)) = self else {
+            return crate::error::located(Error::BadParameter);
+        };
+        check_rows(
+            data.len(),
+            *stride,
+            crate::v210::line_bytes(width) as u64,
+            height,
+        )
     }
 }
 

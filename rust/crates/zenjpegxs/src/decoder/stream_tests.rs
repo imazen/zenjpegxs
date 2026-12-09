@@ -52,7 +52,8 @@ fn slice_reconstruction_needs_only_current_slice_and_two_previous_precincts() {
                 let mut precincts: Vec<_> = (0..=pi.precincts_col_num)
                     .map(|_| DecPrecinct::new(pi).unwrap())
                     .collect();
-                let mut state = Reconstruction::new(pi, decoder.rct_precinct).unwrap();
+                let mut state =
+                    Reconstruction::new(pi, decoder.rct_precinct, decoder.output_v210()).unwrap();
                 let strides = decoder.layout.planes.map(|p| p.width as usize + 7);
                 let mut pixels: [Vec<u8>; 4] = core::array::from_fn(|c| {
                     vec![0xa5; strides[c] * decoder.layout.planes[c].height as usize]
@@ -180,6 +181,7 @@ fn packet_decoder_emits_strided_strips_matching_c() {
                                         threads,
                                         proxy,
                                         msb_aligned: msb,
+                                        output_format: crate::decoder::DecoderOutputFormat::Planar,
                                     },
                                 )
                                 .unwrap()
