@@ -14,7 +14,7 @@ when an image is admitted.
 ## One image
 
 ```rust
-use jpegxs::{ColourFormat, EncoderConfig, ImageRef};
+use jpeg_xs::{ColourFormat, EncoderConfig, ImageRef};
 
 let plane = vec![128u8; 64 * 64];
 let image = ImageRef::from_u8(64, 64, ColourFormat::Rgb, [
@@ -57,7 +57,7 @@ unsupported dimensions, wavelet levels and RCT schedules.
 
 ```rust
 let mut encoder = settings.job().encoder()?;
-let mut output = jpegxs::EncodedFrame::default();
+let mut output = jpeg_xs::EncodedFrame::default();
 for image in images {
     encoder.encode_into(image, &mut output)?;
     consume(&output.data);
@@ -130,7 +130,7 @@ uses actual rounded frame bytes. Explicit `Unrestricted` emits Plev zero.
 
 ```rust
 let job = EncoderConfig::new().job()
-    .with_frame_rate(jpegxs::FrameRate::new(60000, 1001)?);
+    .with_frame_rate(jpeg_xs::FrameRate::new(60000, 1001)?);
 let mut encoder = job.encoder()?;
 ```
 
@@ -142,7 +142,7 @@ adapter must agree with the declaration.
 `with_color_transform(true)` remains its boolean convenience. No nonlinear or
 Bayer transform setter is exposed until the forward path is implemented.
 
-`jpegxs::native` exposes the borrowed/native execution types. Its explicit
+`jpeg_xs::native` exposes the borrowed/native execution types. Its explicit
 `EncoderSessionConfig` retains the raw compatibility parameters and unchecked
 codeword overrides used by existing integration/oracle controls. It is not the
 checked factory policy. The root exports remain during this unpublished review.

@@ -1,7 +1,7 @@
 //! Shared packet benchmark transport. All scalar C goldens must be prepared
 //! before initializing these all-CPU C sessions (dispatch pointers are global).
 use super::oracle_config;
-use jpegxs::*;
+use jpeg_xs::*;
 use std::{ffi::c_void, time::Instant};
 
 pub(super) struct PipelineFrame<'a> {

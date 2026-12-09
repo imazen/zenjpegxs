@@ -10,6 +10,10 @@
 
 ### Added
 
+- Rename the unpublished package from `jpegxs` to `jpeg-xs`; Rust code now imports `jpeg_xs`. The command-line binaries keep their `jpegxs-enc`/`jpegxs-dec` names.
+
+- Automatic GitHub Actions CI: full C-oracle suite on Linux x86-64/ARM64 and macOS ARM64; C byte/pixel fixture replay on Windows x86-64/ARM64, i686 (multilib) and wasm32-wasip1; MSRV 1.89, package-size gate and coverage. `jpeg-xs` now packages with an exclude list instead of an include list.
+
 - Optional zencodec image jobs and zencodec-media frame sessions, including
   mandatory interpretation boundaries, checked controls, bounded queues,
   native incremental reconstruction and shared testkit/C-decoder qualification

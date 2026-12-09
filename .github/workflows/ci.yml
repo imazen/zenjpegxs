@@ -1,0 +1,225 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  # Full differential suite against the pinned C oracle. The oracle build script
+  # needs CMake, Ninja, a Unix `cc`/`ar` and `patch`, so it runs on Linux and macOS.
+  oracle:
+    if: github.repository_owner == 'imazen'
+    name: oracle (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - name: Install build tools (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ninja-build cmake patch nasm
+      - name: Install build tools (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ninja
+      - name: Fetch pinned SVT-JPEG-XS reference
+        run: |
+          sha=$(tr -d '\n\r' < reference/upstream-revision.txt)
+          git clone --quiet https://github.com/OpenVisualCloud/SVT-JPEG-XS.git reference/SVT-JPEG-XS
+          git -C reference/SVT-JPEG-XS checkout --quiet "$sha"
+          test "$(git -C reference/SVT-JPEG-XS rev-parse HEAD)" = "$sha"
+      - name: Format
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: rust
+        run: cargo fmt -p jpeg-xs -p zenjpegxs-cref -p zenjpegxs-test-ffi -p jpegxs-cli --check
+      - name: Clippy
+        working-directory: rust
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: Tests
+        working-directory: rust
+        run: cargo test --locked --workspace --all-targets
+      - name: Shared image and media contracts
+        working-directory: rust
+        run: |
+          cargo test --locked -p jpeg-xs --features media --test shared_contracts --test media_contracts
+          cargo clippy --locked --workspace --all-targets --features jpeg-xs/media -- -D warnings
+      - name: Doctests
+        working-directory: rust
+        run: cargo test --locked --workspace --doc
+      - name: Examples
+        working-directory: rust
+        run: |
+          cargo run --locked -p jpeg-xs --example encode_rgb
+          cargo run --locked -p jpeg-xs --example runtime_pool_control
+      - name: C byte/pixel identity (smoke) and fixture export
+        working-directory: rust
+        env:
+          XS_EXPORT_FIXTURES: ${{ github.workspace }}/fixtures
+        run: |
+          mkdir -p "$XS_EXPORT_FIXTURES"
+          cargo run --locked -p jpeg-xs --example identity -- smoke
+      - name: no_std check
+        working-directory: rust
+        run: cargo check --locked -p jpeg-xs --lib --no-default-features
+      - name: Upload C fixtures
+        if: matrix.os == 'ubuntu-latest'
+        uses: actions/upload-artifact@v7
+        with:
+          name: c-fixtures
+          path: fixtures
+          if-no-files-found: error
+          retention-days: 7
+
+  # Targets without the C oracle replay the C encoder bytes and decoder pixels
+  # exported by the Linux oracle job.
+  fixtures:
+    if: github.repository_owner == 'imazen'
+    name: fixtures (${{ matrix.os }})
+    needs: oracle
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            rust
+            tools/wasm-gate
+      - uses: actions/download-artifact@v8
+        with:
+          name: c-fixtures
+          path: fixtures
+      - name: C fixtures, 1 and 4 workers
+        shell: bash
+        run: |
+          cargo run --locked --manifest-path tools/wasm-gate/Cargo.toml -- "$GITHUB_WORKSPACE/fixtures" 1
+          cargo run --locked --manifest-path tools/wasm-gate/Cargo.toml -- "$GITHUB_WORKSPACE/fixtures" 4
+      - name: CLI tests
+        working-directory: rust
+        run: cargo test --locked -p jpegxs-cli --all-targets
+      - name: no_std check
+        working-directory: rust
+        run: cargo check --locked -p jpeg-xs --lib --no-default-features
+
+  i686:
+    if: github.repository_owner == 'imazen'
+    name: fixtures (i686-unknown-linux-gnu)
+    needs: oracle
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: i686-unknown-linux-gnu
+      - name: Install 32-bit linker support
+        run: sudo apt-get update && sudo apt-get install -y gcc-multilib
+      - uses: actions/download-artifact@v8
+        with:
+          name: c-fixtures
+          path: fixtures
+      - name: C fixtures, 1 and 4 workers
+        run: |
+          cargo run --locked --manifest-path tools/wasm-gate/Cargo.toml --target i686-unknown-linux-gnu -- "$GITHUB_WORKSPACE/fixtures" 1
+          cargo run --locked --manifest-path tools/wasm-gate/Cargo.toml --target i686-unknown-linux-gnu -- "$GITHUB_WORKSPACE/fixtures" 4
+      - name: CLI tests
+        working-directory: rust
+        run: cargo test --locked --target i686-unknown-linux-gnu -p jpegxs-cli --all-targets
+
+  wasm:
+    if: github.repository_owner == 'imazen'
+    name: fixtures (wasm32-wasip1, wasmtime)
+    needs: oracle
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip1, wasm32-unknown-unknown
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasmtime
+      - uses: actions/download-artifact@v8
+        with:
+          name: c-fixtures
+          path: fixtures
+      - name: C fixtures under wasmtime
+        run: |
+          cargo build --locked --manifest-path tools/wasm-gate/Cargo.toml --target wasm32-wasip1
+          wasmtime --dir fixtures tools/wasm-gate/target/wasm32-wasip1/debug/zenjpegxs-wasm-gate.wasm fixtures
+      - name: no_std check (wasm32-unknown-unknown)
+        working-directory: rust
+        run: cargo check --locked -p jpeg-xs --lib --no-default-features --target wasm32-unknown-unknown
+
+  msrv:
+    if: github.repository_owner == 'imazen'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@1.89
+      - name: Library check at the declared MSRV
+        working-directory: rust
+        run: |
+          cargo check --locked -p jpeg-xs --lib
+          cargo check --locked -p jpeg-xs --lib --no-default-features
+
+  package:
+    if: github.repository_owner == 'imazen'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Package and verify jpeg-xs
+        working-directory: rust
+        run: |
+          cargo package --locked -p jpeg-xs
+          cargo package --list -p jpeg-xs
+          size=$(stat -c %s target/package/jpeg-xs-*.crate)
+          echo "jpeg-xs crate: $size bytes"
+          # Budget: the crate was 118 KB on 2026-11-30; growth past 1 MB means a new
+          # directory slipped past the exclude list.
+          test "$size" -le 1000000
+
+  coverage:
+    if: github.repository_owner == 'imazen'
+    needs: oracle
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools-preview
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-llvm-cov
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y ninja-build cmake patch nasm
+      - name: Fetch pinned SVT-JPEG-XS reference
+        run: |
+          sha=$(tr -d '\n\r' < reference/upstream-revision.txt)
+          git clone --quiet https://github.com/OpenVisualCloud/SVT-JPEG-XS.git reference/SVT-JPEG-XS
+          git -C reference/SVT-JPEG-XS checkout --quiet "$sha"
+      - name: Coverage
+        working-directory: rust
+        run: cargo llvm-cov --locked -p jpeg-xs --features media --lcov --output-path lcov.info
+      - uses: codecov/codecov-action@v7
+        with:
+          files: rust/lcov.info
+          fail_ci_if_error: false
+          token: ${{ secrets.CODECOV_TOKEN }}

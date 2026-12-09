@@ -1,5 +1,5 @@
 [package]
-name = "jpegxs"
+name = "jpeg-xs"
 version = "0.0.1"
 description = "JPEG XS encoder and decoder in safe Rust, built on SVT-JPEG-XS"
 edition.workspace = true
@@ -8,7 +8,11 @@ license.workspace = true
 repository.workspace = true
 publish = false
 readme = "../../../README.md"
-include = ["src/**", "examples/encode_rgb.rs", "Cargo.toml", "README.md", "LICENSE-*"]
+exclude = [
+    "/tests/**", "/benches/**", "/examples/**", "/fuzz/**", "/docs/**",
+    "/benchmarks/**", "/scripts/**", "/tools/**", "/testdata/**",
+    "/justfile", "/CLAUDE.md", "/*.log", "/*.sh", "/*.py",
+]
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(zenjpegxs_internal_tests)"] }
@@ -25,8 +29,8 @@ zenmeta = { version = "0.1.0", git = "https://github.com/imazen/zencodec", rev =
 zencodec = { version = ">=0.2.0, <0.4.0", git = "https://github.com/imazen/zencodec", rev = "1fb997bb", optional = true, default-features = false }
 zencodec-media = { version = "0.1.0", git = "https://github.com/imazen/zencodec", rev = "1fb997bb", optional = true, default-features = false }
 zenpixels = { version = ">=0.3.1, <0.5.0", optional = true, default-features = false }
-archmage = { version = "=0.9.31", default-features = false, features = ["macros"] }
-magetypes = { version = "=0.9.31", default-features = false }
+archmage = { version = "=0.9.33", default-features = false, features = ["macros"] }
+magetypes = { version = "=0.9.33", default-features = false }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 rayon-core = { version = "=1.13.0", optional = true }
@@ -36,5 +40,5 @@ zencodec-io = { version = "0.1.0", git = "https://github.com/imazen/zencodec", r
 zencodec-testkit = { version = ">=0.2.0, <0.4.0", git = "https://github.com/imazen/zencodec", rev = "1fb997bb" }
 zencodec-media-testkit = { version = "0.1.0", git = "https://github.com/imazen/zencodec", rev = "1fb997bb" }
 codec-corpus = "=1.1.0"
-archmage = { version = "=0.9.31", features = ["testable_dispatch"] }
+archmage = { version = "=0.9.33", features = ["testable_dispatch"] }
 zenjpegxs-cref = { path = "../zenjpegxs-cref" }

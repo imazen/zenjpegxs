@@ -3,7 +3,7 @@
 #![forbid(unsafe_code)]
 
 #[cfg(test)]
-use jpegxs::{Decoder, EncoderSession};
+use jpeg_xs::{Decoder, EncoderSession};
 
 #[allow(dead_code)]
 #[path = "../src/error.rs"]

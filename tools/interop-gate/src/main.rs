@@ -1,7 +1,7 @@
 //! Unpublished independent-codec assessment. Disagreements are retained, never skipped.
 #![forbid(unsafe_code)]
-use jpegxs::*;
-use oxideav_jpegxs::{Components, EncodeOptions, Plane};
+use jpeg_xs::*;
+use oxideav_jpeg_xs::{Components, EncodeOptions, Plane};
 use serde_json::{Value, json};
 use std::fs;
 use std::path::Path;
@@ -19,7 +19,7 @@ struct Pixels {
     planes: Vec<Vec<u8>>,
 }
 fn oxide(stream: &[u8]) -> Res<Pixels> {
-    let c = oxideav_jpegxs::decode_components(stream).map_err(|e| e.to_string())?;
+    let c = oxideav_jpeg_xs::decode_components(stream).map_err(|e| e.to_string())?;
     let widths: Vec<_> = c
         .sampling
         .iter()
@@ -410,7 +410,7 @@ fn matrix(out: &Path) {
                     opts.quantization = if mode == "lossless" { 0 } else { 3 };
                     opts.high_precision = mode == "highprec";
                     opts.sign_packet = true;
-                    match std::panic::catch_unwind(|| oxideav_jpegxs::encode_components(&c, &opts))
+                    match std::panic::catch_unwind(|| oxideav_jpeg_xs::encode_components(&c, &opts))
                     {
                         Ok(Ok(s)) => emit(assess(
                             out,
@@ -445,7 +445,7 @@ fn matrix(out: &Path) {
         opts.slice_height = Some(4);
         opts.suppressed_components = sd;
         let id = format!("oxide-scope-{name}");
-        match std::panic::catch_unwind(|| oxideav_jpegxs::encode_components(&c, &opts)) {
+        match std::panic::catch_unwind(|| oxideav_jpeg_xs::encode_components(&c, &opts)) {
             Ok(Ok(s)) => emit(assess(out, &id, "oxideav-jpegxs", &s, Some(&pixels(&c)))),
             other => emit(
                 json!({"id":id,"producer":"oxideav-jpegxs","encode_error":format!("{other:?}")}),

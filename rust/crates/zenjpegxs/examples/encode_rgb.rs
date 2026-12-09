@@ -1,5 +1,5 @@
 //! Geometry-free settings and output reuse with borrowed, padded RGB planes.
-use jpegxs::{ColourFormat, EncoderConfig, Error, ImageRef};
+use jpeg_xs::{ColourFormat, EncoderConfig, Error, ImageRef};
 
 fn main() -> Result<(), Error> {
     let config = EncoderConfig::new()

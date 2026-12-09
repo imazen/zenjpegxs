@@ -4,7 +4,7 @@ use super::{
     io::{self, Packets, Pixels},
 };
 use archmage::{NeonToken, SimdToken, X64V3GfniCryptoToken, X64V3Token, X64V4Token};
-use jpegxs::{Decoder, DecoderConfig, EncodedFrame, EncoderSession, PacketDecoder, PacketKind};
+use jpeg_xs::{Decoder, DecoderConfig, EncodedFrame, EncoderSession, PacketDecoder, PacketKind};
 use std::{
     fs::File,
     io::{IsTerminal, Read, Seek, SeekFrom, Write},
@@ -218,7 +218,7 @@ fn encode_file(args: &Args, common: &Common) -> Result<()> {
     stats.finish(common, "Encoded");
     Ok(())
 }
-fn bands(bytes: &[u8], cfg: &jpegxs::EncoderSessionConfig) -> Result<()> {
+fn bands(bytes: &[u8], cfg: &jpeg_xs::EncoderSessionConfig) -> Result<()> {
     eprintln!(
         "Bands: {}x{} {:?}, H{}/V{}; WGT entries follow codestream band order:",
         cfg.width, cfg.height, cfg.format, cfg.decom_h, cfg.decom_v
@@ -275,7 +275,7 @@ fn packet_frame(
                 *pixels = Some(Pixels::new(d.layout(), false)?);
                 *decoder = Some(d);
             }
-            Err(jpegxs::Error::BadParameter) => return Ok(PacketResult::FrameFallback),
+            Err(jpeg_xs::Error::BadParameter) => return Ok(PacketResult::FrameFallback),
             Err(e) => return Err(Error::from_codec(e)),
         }
     }

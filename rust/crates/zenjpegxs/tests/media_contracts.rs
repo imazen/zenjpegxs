@@ -1,5 +1,5 @@
 #![cfg(feature = "media")]
-use jpegxs::codec::media::{VideoDecoder as Dec, VideoEncoder as Enc};
+use jpeg_xs::codec::media::{VideoDecoder as Dec, VideoEncoder as Enc};
 use std::sync::Arc;
 use zencodec::{
     ResourceLimits,
@@ -92,8 +92,8 @@ fn frame(i: Arc<FrameInterpretation>, seed: u16) -> Frame {
         Presentation::default(),
     )
 }
-fn settings() -> jpegxs::EncoderConfig {
-    jpegxs::EncoderConfig::new()
+fn settings() -> jpeg_xs::EncoderConfig {
+    jpeg_xs::EncoderConfig::new()
         .with_lossless(true)
         .with_threads(1)
 }
@@ -109,7 +109,7 @@ fn enc(i: Arc<FrameInterpretation>) -> Enc {
 }
 fn dec(i: Arc<FrameInterpretation>) -> Dec {
     Dec::new(
-        jpegxs::DecoderConfig {
+        jpeg_xs::DecoderConfig {
             threads: 1,
             ..Default::default()
         },

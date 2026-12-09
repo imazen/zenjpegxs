@@ -1,6 +1,6 @@
 //! Container interoperability driver. Codec work stays in the safe Rust crate.
 #![forbid(unsafe_code)]
-use jpegxs::{Decoder, DecoderConfig, ImageLayout, PacketFramer, PacketKind};
+use jpeg_xs::{Decoder, DecoderConfig, ImageLayout, PacketFramer, PacketKind};
 use std::error::Error;
 use std::io::{Read, Write};
 use std::sync::Arc;
@@ -293,7 +293,7 @@ fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use jpegxs::{ColourFormat, EncoderSession, EncoderSessionConfig, PlanesRef};
+    use jpeg_xs::{ColourFormat, EncoderSession, EncoderSessionConfig, PlanesRef};
 
     fn frames() -> Vec<u8> {
         let mut encoder = EncoderSession::new(EncoderSessionConfig {

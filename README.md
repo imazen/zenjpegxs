@@ -1,4 +1,4 @@
-# jpegxs
+# jpeg-xs
 
 JPEG XS encoding and decoding in safe Rust, built on
 [SVT-JPEG-XS](https://github.com/OpenVisualCloud/SVT-JPEG-XS) 0.10.0.
@@ -10,16 +10,16 @@ supports frame and ordered-packet calls. Slice-local packet decoding reconstruct
 row strips before frame completion; whole-frame colour transforms finish on the
 final packet. Encoding currently needs complete input frame planes.
 The product crate uses `#![forbid(unsafe_code)]`, with runtime SIMD dispatch
-through archmage/magetypes 0.9.31.
+through archmage/magetypes 0.9.33.
 
 ## Use
 
-The package and Rust import are named `jpegxs`. Rust 1.89 or newer is required.
+The package is named `jpeg-xs`; Rust code imports it as `jpeg_xs`. Rust 1.89 or newer is required.
 `std` is enabled by default; `--no-default-features` builds with `no_std + alloc`
 and one worker. Check the library from this checkout with:
 
 ```sh
-cargo check --manifest-path rust/Cargo.toml -p jpegxs
+cargo check --manifest-path rust/Cargo.toml -p jpeg-xs
 ```
 
 This example encodes three planar RGB channels with padded rows, then reuses
@@ -27,7 +27,7 @@ the output allocation for another frame. Strides count samples, including for
 16-bit input:
 
 ```rust
-use jpegxs::{ColourFormat, EncoderConfig, Error, ImageRef};
+use jpeg_xs::{ColourFormat, EncoderConfig, Error, ImageRef};
 
 fn main() -> Result<(), Error> {
     let config = EncoderConfig::new()
@@ -125,7 +125,6 @@ The [media design](docs/MEDIA-CONTROL-DESIGN.md) retains broader scheduling goal
 Code is available under AGPL-3.0-only or an Imazen commercial licence.
 Translated upstream code retains the
 [BSD-2-Clause-Patent notice](LICENSE-UPSTREAM-BSD-2-Clause-Patent.md).
-Public release requires a separate decision.
 
 ## Notice
 

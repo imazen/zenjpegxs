@@ -14,7 +14,7 @@ fn main() {
     // Horizontal rows: (1,0)->(1,-1), for both low and high rows.
     let normative = [1, -1, 1, -1]; // LL, HL, LH, HH, one sample each.
     let (mut ll, mut hl, mut lh, mut hh) = ([0], [0], [0], [0]);
-    oxideav_jpegxs::dwt::forward_2d(2, 2, &input, &mut ll, &mut hl, &mut lh, &mut hh).unwrap();
+    oxideav_jpeg_xs::dwt::forward_2d(2, 2, &input, &mut ll, &mut hl, &mut lh, &mut hh).unwrap();
     let published_coefficients = [ll[0], hl[0], lh[0], hh[0]];
     assert_eq!(published_coefficients, [1, 0, 1, -1]);
     assert_ne!(published_coefficients, normative);
@@ -27,7 +27,7 @@ fn main() {
     let canonical = [left[0], right[0], left[1], right[1]];
     assert_eq!(canonical, input);
     let mut published_output = [0; 4];
-    oxideav_jpegxs::dwt::inverse_2d(
+    oxideav_jpeg_xs::dwt::inverse_2d(
         2,
         2,
         &normative[0..1],
@@ -39,7 +39,7 @@ fn main() {
     .unwrap();
     assert_eq!(published_output, [0, -1, 2, 0]);
     let mut self_roundtrip = [0; 4];
-    oxideav_jpegxs::dwt::inverse_2d(2, 2, &ll, &hl, &lh, &hh, &mut self_roundtrip).unwrap();
+    oxideav_jpeg_xs::dwt::inverse_2d(2, 2, &ll, &hl, &lh, &hh, &mut self_roundtrip).unwrap();
     assert_eq!(self_roundtrip, input);
     println!(
         "{}",

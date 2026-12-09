@@ -1,5 +1,5 @@
 #![cfg(feature = "zencodec")]
-use jpegxs::{EncoderConfig, codec};
+use jpeg_xs::{EncoderConfig, codec};
 use zencodec::{Cicp, decode::DecoderConfig as _, encode::EncodeJob as _};
 fn encoder() -> EncoderConfig {
     EncoderConfig::new()

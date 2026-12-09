@@ -1,7 +1,7 @@
 # Shared codec and media contracts
 
-The `zencodec` feature implements the shared encoder traits on `jpegxs::EncoderConfig`
-and provides `jpegxs::codec::DecoderConfig`. The `media` feature also provides bounded
+The `zencodec` feature implements the shared encoder traits on `jpeg_xs::EncoderConfig`
+and provides `jpeg_xs::codec::DecoderConfig`. The `media` feature also provides bounded
 complete-frame video sessions. This initial integration pins zencodec main at
 `1fb997bb` and its paired zenpixels revision; it is part of the open API review.
 The native planar and packet APIs remain usable without these dependencies.
@@ -12,14 +12,14 @@ describes a boxed file; it is a separate format. See the
 and [boxed-file registration](https://www.iana.org/assignments/media-types/image/jxs).
 
 ```rust,ignore
-use jpegxs::EncoderConfig;
+use jpeg_xs::EncoderConfig;
 use zencodec::{encode::EncodeJob, decode::DecoderConfig as _};
 
 let settings = EncoderConfig::new().with_lossless(true);
 let encoded = settings.shared_job().encode(pixels)?;
 // No-transform JPEG XS does not identify R/G/B component roles. This assertion
 // must come from the application or enclosing container, never a format guess.
-let decoded = jpegxs::codec::DecoderConfig::default()
+let decoded = jpeg_xs::codec::DecoderConfig::default()
     .with_rgb_components()
     .decode(encoded.data())?;
 ```

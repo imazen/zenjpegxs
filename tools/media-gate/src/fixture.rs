@@ -1,6 +1,6 @@
 //! Deterministic changing-frame inputs and native decoded controls for frameworks.
 use crate::Result;
-use jpegxs::{
+use jpeg_xs::{
     ColourFormat, Decoder, DecoderConfig, EncodedFrame, EncoderSession, EncoderSessionConfig,
     PlanesMut, PlanesRef,
 };
@@ -149,7 +149,7 @@ fn create(path: &str) -> Result<std::fs::File> {
 fn write_planes(
     output: &mut impl Write,
     order: &[usize; 4],
-    layout: jpegxs::ImageLayout,
+    layout: jpeg_xs::ImageLayout,
     strides: &[usize; 4],
     bytes: &[Vec<u8>; 4],
     words: &[Vec<u16>; 4],

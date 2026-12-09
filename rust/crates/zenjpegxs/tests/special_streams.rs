@@ -7,8 +7,10 @@
 //! decoder (Release/NDEBUG, `zenjpegxs-cref`) is the oracle: every stream must
 //! first decode under C scalar/1-thread, then C all-CPU/8-thread must agree,
 //! then the Rust decoder must match every plane byte including strided padding.
+// Index loops mirror the C reference loops; clippy 1.100 flags them.
+#![allow(clippy::needless_range_loop)]
 
-use jpegxs::*;
+use jpeg_xs::*;
 
 // ============================== bit writer ==================================
 // MSB-first writer matching BitstreamWriter.c / read_*_bits() conventions.

@@ -12,17 +12,17 @@ use crate::{
 /// Defaults select 4 bits per luma pixel, H5/V2 and 16-row slices.
 ///
 /// ```
-/// use jpegxs::{ColourFormat, EncoderConfig, ImageRef};
+/// use jpeg_xs::{ColourFormat, EncoderConfig, ImageRef};
 /// let plane = [128u8; 64 * 64];
 /// let image = ImageRef::from_u8(64, 64, ColourFormat::Rgb, [
 ///     (&plane, 64), (&plane, 64), (&plane, 64), (&[], 0),
 /// ])?;
 /// let settings = EncoderConfig::new().with_threads(1);
 /// let mut encoder = settings.job().encoder()?;
-/// let mut output = jpegxs::EncodedFrame::default();
+/// let mut output = jpeg_xs::EncodedFrame::default();
 /// encoder.encode_into(image, &mut output)?;
 /// assert!(!output.data.is_empty());
-/// # Ok::<(), jpegxs::Error>(())
+/// # Ok::<(), jpeg_xs::Error>(())
 /// ```
 #[must_use]
 #[derive(Clone, Debug)]

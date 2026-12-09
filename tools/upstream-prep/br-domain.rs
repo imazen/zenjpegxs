@@ -1,6 +1,6 @@
 //! Separate diagnostic only: Br=4/5 source copies, never a released-peer claim.
 #![allow(deprecated)]
-use oxideav_jpegxs::{decode_components,encoder};
+use oxideav_jpeg_xs::{decode_components,encoder};
 
 fn bytes(v:&[u16])->Vec<u8> { v.iter().flat_map(|x|x.to_le_bytes()).collect() }
 

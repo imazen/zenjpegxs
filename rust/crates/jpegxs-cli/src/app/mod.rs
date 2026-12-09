@@ -29,7 +29,7 @@ impl Error {
     fn from_io(e: std::io::Error) -> Self {
         Self::io(format!("file I/O failed: {e}"))
     }
-    fn from_codec(e: jpegxs::Error) -> Self {
+    fn from_codec(e: jpeg_xs::Error) -> Self {
         Self::codec(e.to_string())
     }
     fn context(mut self, text: impl AsRef<str>) -> Self {
