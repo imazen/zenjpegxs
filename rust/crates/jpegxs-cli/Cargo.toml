@@ -14,5 +14,5 @@ avx512 = ["jpeg-xs/avx512", "archmage/avx512"]
 [dependencies]
 jpeg-xs = { path = "../zenjpegxs" }
 # Ceilings are set once in a standalone process, before any workers start.
-archmage = { version = "=0.9.31", default-features = false, features = ["std", "testable_dispatch"] }
+archmage = { version = "=0.9.33", default-features = false, features = ["std", "testable_dispatch"] }
 same-file = "1.0.6"

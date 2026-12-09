@@ -14,6 +14,7 @@ jobs:
   # Full differential suite against the pinned C oracle. The oracle build script
   # needs CMake, Ninja, a Unix `cc`/`ar` and `patch`, so it runs on Linux and macOS.
   oracle:
+    if: github.repository_owner == 'imazen'
     name: oracle (${{ matrix.os }})
     strategy:
       fail-fast: false
@@ -80,6 +81,7 @@ jobs:
   # Targets without the C oracle replay the C encoder bytes and decoder pixels
   # exported by the Linux oracle job.
   fixtures:
+    if: github.repository_owner == 'imazen'
     name: fixtures (${{ matrix.os }})
     needs: oracle
     strategy:
@@ -112,6 +114,7 @@ jobs:
         run: cargo check --locked -p jpeg-xs --lib --no-default-features
 
   i686:
+    if: github.repository_owner == 'imazen'
     name: fixtures (i686-unknown-linux-gnu)
     needs: oracle
     runs-on: ubuntu-latest
@@ -135,6 +138,7 @@ jobs:
         run: cargo test --locked --target i686-unknown-linux-gnu -p jpegxs-cli --all-targets
 
   wasm:
+    if: github.repository_owner == 'imazen'
     name: fixtures (wasm32-wasip1, wasmtime)
     needs: oracle
     runs-on: ubuntu-latest
@@ -159,6 +163,7 @@ jobs:
         run: cargo check --locked -p jpeg-xs --lib --no-default-features --target wasm32-unknown-unknown
 
   msrv:
+    if: github.repository_owner == 'imazen'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -170,6 +175,7 @@ jobs:
           cargo check --locked -p jpeg-xs --lib --no-default-features
 
   package:
+    if: github.repository_owner == 'imazen'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -186,6 +192,7 @@ jobs:
           test "$size" -le 1000000
 
   coverage:
+    if: github.repository_owner == 'imazen'
     needs: oracle
     runs-on: ubuntu-latest
     steps:
@@ -205,7 +212,7 @@ jobs:
           git -C reference/SVT-JPEG-XS checkout --quiet "$sha"
       - name: Coverage
         working-directory: rust
-        run: cargo llvm-cov --locked -p jpeg-xs --lcov --output-path lcov.info
+        run: cargo llvm-cov --locked -p jpeg-xs --all-targets --lcov --output-path lcov.info
       - uses: codecov/codecov-action@v7
         with:
           files: rust/lcov.info
