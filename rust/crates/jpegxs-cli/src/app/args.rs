@@ -1,7 +1,7 @@
 use super::{Error, Result};
 use jpeg_xs::{
-    ColourFormat, CpuProfile, DecoderConfig, EncoderSessionConfig, ProxyMode, QuantType,
-    RateControl, SignHandling, VerticalPrediction,
+    ColourFormat, CpuProfile, DecoderConfig, EncoderSessionConfig, FrameRate, LevelSelection,
+    ProfileSelection, ProxyMode, QuantType, RateControl, SignHandling, VerticalPrediction,
 };
 use std::{collections::BTreeMap, ffi::OsString, path::PathBuf};
 
@@ -17,6 +17,7 @@ pub(super) const ENC: &[&str] = &[
     "--bpp",
     "-n",
     "--limit-fps",
+    "--fps",
     "-b",
     "--no-progress",
     "--packetization-mode",
@@ -165,6 +166,36 @@ impl Args {
         Ok((requested as usize)
             .max(1)
             .min(std::thread::available_parallelism().map_or(1, usize::from)))
+    }
+    fn signaled_frame_rate(&self) -> Result<Option<FrameRate>> {
+        let Some(value) = self.0.get("--fps") else {
+            return Ok(None);
+        };
+        let text = value
+            .to_str()
+            .ok_or_else(|| Error::usage("--fps requires a Unicode N or N/D value"))?;
+        let parse_part = |part: &str| {
+            part.parse::<u32>().map_err(|_| {
+                Error::usage(format!(
+                    "--fps expects frames/second as N or N/D with positive decimal integers, got {text:?}"
+                ))
+            })
+        };
+        let (n, d) = if let Some((n, d)) = text.split_once('/') {
+            if d.contains('/') {
+                return Err(Error::usage(format!(
+                    "--fps expects one optional denominator, got {text:?}"
+                )));
+            }
+            (parse_part(n)?, parse_part(d)?)
+        } else {
+            (parse_part(text)?, 1)
+        };
+        FrameRate::new(n, d).map(Some).map_err(|_| {
+            Error::usage(format!(
+                "--fps numerator and denominator must be positive, got {text:?}"
+            ))
+        })
     }
     pub(super) fn encoder(&self) -> Result<EncoderSessionConfig> {
         for key in ["-w", "-h", "--colour-format", "--input-depth"] {
@@ -316,7 +347,39 @@ impl Args {
             ));
         }
         self.flag("--show-bands", false)?;
-        Ok(cfg)
+        let frame_rate = self.signaled_frame_rate()?;
+        let profile_text = self.text("--stream-profile", "auto")?;
+        let profile = if profile_text == "auto" {
+            ProfileSelection::Automatic
+                .resolve(&cfg)
+                .map_err(|e| Error::usage(format!("automatic stream profile: {e}")))?
+        } else {
+            codeword(profile_text, true)?
+        };
+        let level_text = self.text("--stream-level", "auto")?;
+        let level = if level_text == "auto" {
+            let frame_bytes = if cfg.lossless {
+                None
+            } else {
+                let bytes =
+                    (u64::from(cfg.width) * u64::from(cfg.height) * u64::from(cfg.bpp_numerator)
+                        / u64::from(cfg.bpp_denominator))
+                    .div_ceil(8);
+                Some(u32::try_from(bytes).map_err(|_| {
+                    Error::usage("--bpp produces a frame larger than the JPEG XS byte limit")
+                })?)
+            };
+            LevelSelection::Automatic
+                .resolve(&cfg, frame_rate, frame_bytes)
+                .map_err(|e| Error::usage(format!("automatic stream level: {e}")))?
+        } else {
+            codeword(level_text, false)?
+        };
+        Ok(EncoderSessionConfig {
+            profile_override: profile,
+            level_override: level,
+            ..cfg
+        })
     }
     pub(super) fn decoder(&self) -> Result<DecoderConfig> {
         let proxy = match self.number("--proxy-mode", 0)? {
@@ -402,6 +465,7 @@ fn codeword(v: &str, profile: bool) -> Result<u16> {
             ("high420", 0x4240),
             ("high444", 0x4a40),
             ("high4444", 0x4e40),
+            ("chigh444", 0x4a44),
         ]
     } else {
         &[
@@ -479,8 +543,8 @@ mod tests {
     #[test]
     fn defaults_to_auto_when_flags_not_provided() {
         let c = parse(&[]).encoder().unwrap();
-        assert_eq!(c.profile_override, 0);
-        assert_eq!(c.level_override, 0xffff);
+        assert_eq!(c.profile_override, 0x4a44);
+        assert_eq!(c.level_override, 12);
     }
     #[test]
     fn profile_name_is_parsed_to_ppih_value() {
@@ -509,7 +573,7 @@ mod tests {
                 .encoder()
                 .unwrap()
                 .profile_override,
-            0
+            0x4a44
         );
     }
     #[test]
@@ -547,7 +611,7 @@ mod tests {
                 .encoder()
                 .unwrap()
                 .level_override,
-            0xffff
+            12
         );
     }
     #[test]
@@ -585,6 +649,20 @@ mod tests {
             .unwrap();
         assert_eq!(c.profile_override, 0x4a40);
         assert_eq!(c.level_override, 12 << 10);
+    }
+    #[test]
+    fn fps_rational_drives_auto_level_independently_of_pacing() {
+        let c = parse(&["--fps", "30000/1001", "--limit-fps", "20"])
+            .encoder()
+            .unwrap();
+        assert_eq!(c.level_override, (1 << 10) | 12);
+    }
+    #[test]
+    fn invalid_fps_values_have_specific_usage_errors() {
+        for value in ["0", "1/0", "1/2/3", "abc"] {
+            let err = format!("{:?}", parse(&["--fps", value]).encoder().unwrap_err());
+            assert!(err.contains("--fps"), "{value}: {err}");
+        }
     }
     #[test]
     fn yuv400_is_rejected() {

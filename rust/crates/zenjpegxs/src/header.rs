@@ -738,7 +738,9 @@ pub(crate) fn write_header(
     w.fields_2x4(d.fq, 4);
     w.fields_134(0, 0, h.cpih);
     w.fields_2x4(pi.decom_h as u8, pi.decom_v as u8);
-    w.bit(!pi.use_short_header as u8);
+    let samples = u64::from(pi.width) * u64::from(pi.comps_num);
+    let enforced_long = pi.decom_v == 0 && (16376..32752).contains(&samples);
+    w.bit(enforced_long as u8);
     w.bit(d.rl);
     w.bits2(d.qpih);
     w.bits2(d.fs);

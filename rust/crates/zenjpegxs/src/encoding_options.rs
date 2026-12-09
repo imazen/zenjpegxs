@@ -101,6 +101,8 @@ pub enum Profile {
     High444_12,
     /// High up to four components.
     High4444_12,
+    /// High 4:4:4 with raw-mode selection per packet (Rl=1).
+    CHigh444_12,
     /// Mathematically lossless supporting 8/10/12-bit source precisions.
     Mls12,
 }
@@ -115,47 +117,131 @@ impl Profile {
             Self::High420_12 => 0x4240,
             Self::High444_12 => 0x4a40,
             Self::High4444_12 => 0x4e40,
+            Self::CHigh444_12 => 0x4a44,
             Self::Mls12 => 0x6ec0,
         }
     }
     fn fits(self, c: &EncoderSessionConfig) -> bool {
+        const FMT_400: u32 = 1;
+        const FMT_420: u32 = 1 << 1;
+        const FMT_422: u32 = 1 << 2;
+        const FMT_444: u32 = 1 << 3;
+        const FMT_4224: u32 = 1 << 4;
+        const FMT_4444: u32 = 1 << 5;
+        const FMT_444_SET: u32 = FMT_400 | FMT_422 | FMT_444;
+        const FMT_4444_SET: u32 = FMT_444_SET | FMT_4224 | FMT_4444;
+        const FMT_ALL: u32 = FMT_4444_SET | FMT_420;
+        const RCT_444: u32 = FMT_444;
+        const RCT_4444: u32 = FMT_444 | FMT_4444;
+
+        struct Rule {
+            bits: u32,
+            decom_v: (u8, u8),
+            formats: u32,
+            rct_formats: u32,
+            raw_mode: bool,
+            lossless: bool,
+        }
+        const BITS_8_10: u32 = (1 << 8) | (1 << 10);
+        const BITS_8_10_12: u32 = BITS_8_10 | (1 << 12);
+        let rule = match self {
+            Self::Mls12 => Rule {
+                bits: BITS_8_10_12,
+                decom_v: (0, 2),
+                formats: FMT_ALL,
+                rct_formats: RCT_4444,
+                raw_mode: false,
+                lossless: true,
+            },
+            Self::Main420_12 => Rule {
+                bits: BITS_8_10_12,
+                decom_v: (1, 1),
+                formats: FMT_420,
+                rct_formats: 0,
+                raw_mode: false,
+                lossless: false,
+            },
+            Self::Main422_10 => Rule {
+                bits: BITS_8_10,
+                decom_v: (0, 1),
+                formats: FMT_400 | FMT_422,
+                rct_formats: 0,
+                raw_mode: false,
+                lossless: false,
+            },
+            Self::Main444_12 => Rule {
+                bits: BITS_8_10_12,
+                decom_v: (0, 1),
+                formats: FMT_444_SET,
+                rct_formats: RCT_444,
+                raw_mode: false,
+                lossless: false,
+            },
+            Self::Main4444_12 => Rule {
+                bits: BITS_8_10_12,
+                decom_v: (0, 1),
+                formats: FMT_4444_SET,
+                rct_formats: RCT_4444,
+                raw_mode: false,
+                lossless: false,
+            },
+            Self::High420_12 => Rule {
+                bits: BITS_8_10_12,
+                decom_v: (1, 2),
+                formats: FMT_420,
+                rct_formats: 0,
+                raw_mode: false,
+                lossless: false,
+            },
+            Self::High444_12 => Rule {
+                bits: BITS_8_10_12,
+                decom_v: (0, 2),
+                formats: FMT_444_SET,
+                rct_formats: RCT_444,
+                raw_mode: false,
+                lossless: false,
+            },
+            Self::High4444_12 => Rule {
+                bits: BITS_8_10_12,
+                decom_v: (0, 2),
+                formats: FMT_4444_SET,
+                rct_formats: RCT_4444,
+                raw_mode: false,
+                lossless: false,
+            },
+            Self::CHigh444_12 => Rule {
+                bits: BITS_8_10_12,
+                decom_v: (0, 2),
+                formats: FMT_444_SET,
+                rct_formats: RCT_444,
+                raw_mode: true,
+                lossless: false,
+            },
+        };
         let Ok((count, _, _)) = c.format.sampling() else {
             return false;
         };
-        // Be conservative while the native header path explicitly signals Lh
-        // for wide images. Do not claim a named profile with that setting.
-        let long = c.width * count >= 32752 || (c.decom_v == 0 && c.width * count >= 16376);
+        let format = match c.format {
+            ColourFormat::Gray => FMT_400,
+            ColourFormat::Yuv420 => FMT_420,
+            ColourFormat::Yuv422 => FMT_422,
+            ColourFormat::Yuv444 | ColourFormat::Rgb | ColourFormat::PackedYuv444OrRgb => FMT_444,
+            ColourFormat::Yuv422Alpha => FMT_4224,
+            ColourFormat::FourComponents | ColourFormat::Rgba => FMT_4444,
+        };
+        let samples = u64::from(c.width) * u64::from(count);
+        let enforced_long = c.decom_v == 0 && (16376..32752).contains(&samples);
         let ph = 1u32 << c.decom_v;
         let slice = c.slice_height.min(c.height).div_ceil(ph) * ph;
-        if !matches!(c.bit_depth, 8 | 10 | 12) || slice != 16 || long || !c.raw_mode_disabled {
-            return false;
-        }
-        if self == Self::Mls12 {
-            return c.lossless;
-        }
-        if c.lossless {
-            return false;
-        }
-        let is420 = c.format == ColourFormat::Yuv420;
-        let is422 = matches!(c.format, ColourFormat::Yuv422 | ColourFormat::Gray);
-        let is444 = matches!(
-            c.format,
-            ColourFormat::Yuv444 | ColourFormat::Rgb | ColourFormat::PackedYuv444OrRgb
-        );
-        let is4 = matches!(
-            c.format,
-            ColourFormat::FourComponents | ColourFormat::Rgba | ColourFormat::Yuv422Alpha
-        );
-        match self {
-            Self::Main420_12 => is420 && c.decom_v == 1,
-            Self::Main422_10 => is422 && c.bit_depth <= 10 && c.decom_v <= 1,
-            Self::Main444_12 => (is422 || is444) && c.decom_v <= 1,
-            Self::Main4444_12 => (is422 || is444 || is4) && c.decom_v <= 1,
-            Self::High420_12 => is420 && (1..=2).contains(&c.decom_v),
-            Self::High444_12 => (is422 || is444) && c.decom_v <= 2,
-            Self::High4444_12 => (is422 || is444 || is4) && c.decom_v <= 2,
-            Self::Mls12 => false,
-        }
+        let rl = !c.raw_mode_disabled;
+        !enforced_long
+            && slice == 16
+            && rule.bits & (1 << c.bit_depth) != 0
+            && rule.formats & format != 0
+            && (rule.decom_v.0..=rule.decom_v.1).contains(&c.decom_v)
+            && (!c.color_transform || rule.rct_formats & format != 0)
+            && rl == rule.raw_mode
+            && c.lossless == rule.lossless
     }
 }
 
@@ -172,7 +258,8 @@ pub enum ProfileSelection {
     Require(Profile),
 }
 impl ProfileSelection {
-    pub(crate) fn resolve(self, c: &EncoderSessionConfig) -> Result<u16, Error> {
+    /// Resolve the PIH profile codeword for a finalized session configuration.
+    pub fn resolve(self, c: &EncoderSessionConfig) -> Result<u16, Error> {
         match self {
             Self::Unrestricted => Ok(0),
             Self::Require(p) => {
@@ -193,6 +280,7 @@ impl ProfileSelection {
                 Profile::High420_12,
                 Profile::High444_12,
                 Profile::High4444_12,
+                Profile::CHigh444_12,
             ]
             .into_iter()
             .find(|p| p.fits(c))
@@ -288,7 +376,8 @@ pub enum LevelSelection {
     Require(Level),
 }
 impl LevelSelection {
-    pub(crate) fn resolve(
+    /// Resolve the PIH level/sublevel codeword for a finalized configuration.
+    pub fn resolve(
         self,
         c: &EncoderSessionConfig,
         fps: Option<FrameRate>,

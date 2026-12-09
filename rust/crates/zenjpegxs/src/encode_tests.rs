@@ -1,6 +1,6 @@
 use crate::{
-    ColourFormat, CpuProfile, EncodedFrame, EncoderConfig, EncoderSession, Error, ImageRef,
-    PlanesRef, test_input::TestInput,
+    ColourFormat, CpuProfile, EncodedFrame, EncoderConfig, EncoderSession, EncoderSessionConfig,
+    Error, ImageRef, PlanesRef, test_input::TestInput,
 };
 use alloc::vec::Vec;
 
@@ -484,7 +484,26 @@ fn strict_profiles_are_checked_and_unrestricted_is_representable() {
     )
     .unwrap();
     let raw = EncoderConfig::new().with_threads(1).encode(image).unwrap();
-    assert_eq!(declaration(&raw.data).0, 0);
+    assert_eq!(declaration(&raw.data).0, Profile::CHigh444_12.codeword());
+    let chigh = EncoderConfig::new()
+        .with_profile(ProfileSelection::Require(Profile::CHigh444_12))
+        .with_threads(1)
+        .encode(image)
+        .unwrap();
+    assert_eq!(declaration(&chigh.data).0, Profile::CHigh444_12.codeword());
+    assert!(matches!(
+        EncoderConfig::new()
+            .with_raw_mode_disabled(true)
+            .with_profile(ProfileSelection::Require(Profile::CHigh444_12))
+            .encode(image),
+        Err(Error::ConformanceViolation(_))
+    ));
+    assert!(matches!(
+        EncoderConfig::new()
+            .with_profile(ProfileSelection::Require(Profile::High444_12))
+            .encode(image),
+        Err(Error::ConformanceViolation(_))
+    ));
     let high = EncoderConfig::new()
         .with_raw_mode_disabled(true)
         .with_threads(1)
@@ -524,6 +543,62 @@ fn strict_profiles_are_checked_and_unrestricted_is_representable() {
         .encode(image)
         .unwrap();
     assert_eq!(declaration(&lossless.data).0, Profile::Mls12.codeword());
+}
+
+#[test]
+fn long_packet_header_signaling_distinguishes_enforced_and_implied_long_headers() {
+    fn encode(width: usize, format: ColourFormat) -> (u8, alloc::vec::Vec<u8>) {
+        let height = 4usize;
+        let planes: [alloc::vec::Vec<u8>; 4] = core::array::from_fn(|c| {
+            let n = width * height;
+            if c < 4 {
+                (0..n).map(|i| ((i * 37 + c * 91) & 255) as u8).collect()
+            } else {
+                alloc::vec::Vec::new()
+            }
+        });
+        let refs = [
+            (&planes[0][..], width),
+            (&planes[1][..], width),
+            (&planes[2][..], width),
+            (&planes[3][..], width),
+        ];
+        let output = EncoderSession::new(EncoderSessionConfig {
+            width: width as u32,
+            height: height as u32,
+            format,
+            bit_depth: 8,
+            decom_h: 5,
+            decom_v: 0,
+            lossless: true,
+            threads: 1,
+            ..Default::default()
+        })
+        .and_then(|mut encoder| encoder.encode(crate::PlanesRef::U8(refs)))
+        .unwrap();
+        let mut h = crate::header::HeaderConst::default();
+        let mut d = crate::header::HeaderDynamic::default();
+        crate::header::get_header(
+            &mut crate::reader::BitReader::new(&output.data),
+            &mut h,
+            &mut d,
+        )
+        .unwrap();
+        (d.lh, output.data)
+    }
+
+    // 4094*4=16376: V0 requires explicit long packet headers, signalled by Lh=1.
+    let (lh_enforced, enforced) = encode(4094, ColourFormat::Rgba);
+    assert_eq!(lh_enforced, 1);
+    zenjpegxs_cref::decode(&enforced, 1, false, 0, false, 0).unwrap();
+    // 10918*3=32754: long packet headers are implied by Table C.3, so Lh remains 0.
+    let (lh_implied, implied) = encode(10918, ColourFormat::Rgb);
+    assert_eq!(lh_implied, 0);
+    zenjpegxs_cref::decode(&implied, 1, false, 0, false, 0).unwrap();
+    // Ordinary-width V0 streams retain short headers.
+    let (lh_short, short) = encode(4094, ColourFormat::Rgb);
+    assert_eq!(lh_short, 0);
+    zenjpegxs_cref::decode(&short, 1, false, 0, false, 0).unwrap();
 }
 
 #[test]
@@ -694,9 +769,34 @@ fn independent_c_decoder_accepts_strict_declarations_without_pixel_changes() {
                         zenjpegxs_cref::decode(&compatible, 1, false, 0, false, 0).unwrap();
                     assert_eq!(actual.planes, expected.planes, "{cfg:?}");
                     let ppih = declaration(&strict.data).0;
-                    if depth == 14 || !raw_disabled {
-                        assert_eq!(ppih, 0);
-                    }
+                    let expected = if depth == 14 {
+                        0
+                    } else if lossless {
+                        if raw_disabled {
+                            crate::Profile::Mls12.codeword()
+                        } else {
+                            0
+                        }
+                    } else if raw_disabled {
+                        match format {
+                            ColourFormat::Yuv420 => crate::Profile::High420_12.codeword(),
+                            ColourFormat::FourComponents
+                            | ColourFormat::Rgba
+                            | ColourFormat::Yuv422Alpha => crate::Profile::High4444_12.codeword(),
+                            _ => crate::Profile::High444_12.codeword(),
+                        }
+                    } else {
+                        match format {
+                            ColourFormat::Rgb
+                            | ColourFormat::Yuv422
+                            | ColourFormat::Yuv444
+                            | ColourFormat::PackedYuv444OrRgb => {
+                                crate::Profile::CHigh444_12.codeword()
+                            }
+                            _ => 0,
+                        }
+                    };
+                    assert_eq!(ppih, expected, "{cfg:?}");
                     let explicit = options
                         .with_profile(ProfileSelection::Unrestricted)
                         .encode(image(&input, &cfg))

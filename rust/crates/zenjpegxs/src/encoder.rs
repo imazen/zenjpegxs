@@ -240,6 +240,18 @@ impl EncoderSession {
     pub fn new(config: EncoderSessionConfig) -> Result<Self> {
         Self::new_resolved(config, None, None)
     }
+    /// Construct with exact PIH declarations, including explicit unrestricted zero.
+    ///
+    /// This is a compatibility hook for the CLI. New applications should use
+    /// [`crate::EncoderConfig`], whose checked selections resolve these values.
+    #[doc(hidden)]
+    pub fn new_with_stream_declarations(
+        config: EncoderSessionConfig,
+        profile: u16,
+        level: u16,
+    ) -> Result<Self> {
+        Self::new_resolved(config, None, Some((profile, level)))
+    }
     pub(crate) fn new_resolved(
         mut config: EncoderSessionConfig,
         frame_bytes: Option<u32>,

@@ -135,7 +135,7 @@ fn encode_file(args: &Args, common: &Common) -> Result<()> {
     let mut cfg = args.encoder()?;
     let available_cpus = std::thread::available_parallelism().map_or(1, usize::from);
     cfg.threads = cfg.threads.min(available_cpus);
-    let mut encoder = EncoderSession::new(cfg.clone()).map_err(|e| Error::usage(format!("cannot create encoder: {e}; check dimensions and coding constraints, and increase --bpp if the frame/header budget is too small")))?;
+    let mut encoder = EncoderSession::new_with_stream_declarations(cfg.clone(), cfg.profile_override, cfg.level_override).map_err(|e| Error::usage(format!("cannot create encoder: {e}; check dimensions and coding constraints, and increase --bpp if the frame/header budget is too small")))?;
     let source = io::input(&common.input)?;
     let mut pixels = Pixels::new(encoder.layout(), io::packed(encoder.layout()))?;
     let frame_size = pixels.frame_bytes()?;
