@@ -1131,6 +1131,7 @@ fn unpack_slice(
                 pi,
                 info,
                 d.qpih != 0,
+                d.qpih == 0,
             )?;
             precincts.swap(column, cols);
         }
