@@ -875,8 +875,12 @@ impl EncoderSession {
             p.padding = 0;
             p.cut = self.config.signs == SignHandling::Fast;
         }
-        crate::pack::quantize(p, &self.pi, self.config.quantization)?;
-        crate::pack::precinct(w, p, &self.pi, self.config.signs)?;
+        let fused_deadzone = self.config.quantization == QuantType::Deadzone
+            && self.config.signs == SignHandling::Off;
+        if !fused_deadzone {
+            crate::pack::quantize(p, &self.pi, self.config.quantization)?;
+        }
+        crate::pack::precinct(w, p, &self.pi, self.config.signs, fused_deadzone)?;
         if move_padding && self.config.signs == SignHandling::Fast {
             padding += p.retrieved;
         }
