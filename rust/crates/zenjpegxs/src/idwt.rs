@@ -125,6 +125,18 @@ pub(crate) fn vertical(
         }
     }
 }
+pub(crate) fn vertical_zero(lf: &[i32], out: &mut [i32], offsets: &[usize], w: usize) {
+    out[offsets[2]..offsets[2] + w].copy_from_slice(&lf[..w]);
+    let [dst, prev, even] = out
+        .get_disjoint_mut([
+            offsets[1]..offsets[1] + w,
+            offsets[0]..offsets[0] + w,
+            offsets[2]..offsets[2] + w,
+        ])
+        .expect("IDWT distinct zero-HF rows");
+    kernels::dec_avg(dst, prev, even);
+}
+
 pub(crate) fn vertical_recalc(
     lf: &[i32],
     hf0: &[i32],
@@ -152,7 +164,8 @@ fn v1(
     h: usize,
     w: usize,
     shift: u32,
-    nz: u64,
+    nz_cur: u64,
+    nz_prev: u64,
 ) {
     let (hf, lf) = tmp.split_at_mut(2 * w);
     let (first, second) = hf.split_at_mut(w);
@@ -161,22 +174,36 @@ fn v1(
     } else {
         (second, first)
     };
-    h0(comp, input, h, lf, hf1, shift, nz);
+    h0(comp, input, h, lf, hf1, shift, nz_cur);
     let height = comp.bands[0].height + comp.bands[h + 1].height;
-    if !(height % 2 == 1 && idx == num - 1) {
-        horizontal16(input, h + 1, 0, comp, hf1, w, shift, band_nz(nz, h + 2, 0));
+    let first = idx == 0;
+    let last = idx == num - 1;
+    let need_hf1 = !(height % 2 == 1 && last);
+    let hf0_active = first || band_nz(nz_prev, h + 1, 0) || band_nz(nz_prev, h + 2, 0);
+    let hf1_active = band_nz(nz_cur, h + 1, 0) || band_nz(nz_cur, h + 2, 0);
+    if need_hf1 && hf1_active {
+        horizontal16(
+            input,
+            h + 1,
+            0,
+            comp,
+            hf1,
+            w,
+            shift,
+            band_nz(nz_cur, h + 2, 0),
+        );
     }
-    vertical(
-        lf,
-        hf0,
-        hf1,
-        out,
-        offsets,
-        w,
-        idx == 0,
-        idx == num - 1,
-        height,
-    );
+    if !first && !last && height != 2 && !hf0_active && !hf1_active {
+        vertical_zero(lf, out, offsets, w);
+    } else {
+        if !first && height != 2 && !hf0_active {
+            hf0[..w].fill(0);
+        }
+        if need_hf1 && !hf1_active {
+            hf1[..w].fill(0);
+        }
+        vertical(lf, hf0, hf1, out, offsets, w, first, last, height);
+    }
 }
 fn v1_recalc(
     comp: &Component,
@@ -201,28 +228,42 @@ fn v1_recalc(
     } else {
         (a, b)
     };
+    let hf0_active = idx > 1 && (band_nz(nz_prev2, h + 1, 0) || band_nz(nz_prev2, h + 2, 0));
+    let hf1_active = band_nz(nz_prev1, h + 1, 0) || band_nz(nz_prev1, h + 2, 0);
+    if !hf0_active && !hf1_active {
+        out[offset..offset + w].copy_from_slice(&lf[..w]);
+        return;
+    }
     if idx > 1 {
+        if hf0_active {
+            horizontal16(
+                prev2,
+                h + 1,
+                0,
+                comp,
+                hf0,
+                w,
+                shift,
+                band_nz(nz_prev2, h + 2, 0),
+            );
+        } else {
+            hf0[..w].fill(0);
+        }
+    }
+    if hf1_active {
         horizontal16(
-            prev2,
+            prev1,
             h + 1,
             0,
             comp,
-            hf0,
+            hf1,
             w,
             shift,
-            band_nz(nz_prev2, h + 2, 0),
+            band_nz(nz_prev1, h + 2, 0),
         );
+    } else {
+        hf1[..w].fill(0);
     }
-    horizontal16(
-        prev1,
-        h + 1,
-        0,
-        comp,
-        hf1,
-        w,
-        shift,
-        band_nz(nz_prev1, h + 2, 0),
-    );
     vertical_recalc(lf, hf0, hf1, out, offset, w, idx);
 }
 fn v2(
@@ -246,7 +287,7 @@ fn v2(
     let (middle, stage3) = rest.split_at_mut(4 * half);
     let mid: [usize; 4] = core::array::from_fn(|i| ((2 * idx + i) % 4) * half);
     v1(
-        comp, input, middle, &mid, idx, stage1, num, h, half, shift, nz_cur,
+        comp, input, middle, &mid, idx, stage1, num, h, half, shift, nz_cur, nz_prev,
     );
     let (lf, hf) = stage3.split_at_mut(w);
     if comp.height <= 4 || idx == 0 {
@@ -258,17 +299,21 @@ fn v2(
             w,
             shift,
         );
-        horizontal16(
-            input,
-            n - 2,
-            0,
-            comp,
-            &mut hf[..w],
-            w,
-            shift,
-            band_nz(nz_cur, n - 1, 0),
-        );
-        if comp.height >= 4 {
+        if band_nz(nz_cur, n - 2, 0) || band_nz(nz_cur, n - 1, 0) {
+            horizontal16(
+                input,
+                n - 2,
+                0,
+                comp,
+                &mut hf[..w],
+                w,
+                shift,
+                band_nz(nz_cur, n - 1, 0),
+            );
+        } else {
+            hf[..w].fill(0);
+        }
+        if comp.height >= 4 && (band_nz(nz_cur, n - 2, 1) || band_nz(nz_cur, n - 1, 1)) {
             horizontal16(
                 input,
                 n - 2,
@@ -279,6 +324,8 @@ fn v2(
                 shift,
                 band_nz(nz_cur, n - 1, 1),
             );
+        } else if comp.height <= 4 {
+            hf[w..].fill(0);
         }
         vertical(
             lf,
@@ -315,6 +362,14 @@ fn v2(
         return;
     }
     let last = idx == num - 1;
+    if last {
+        if !(band_nz(nz_prev, n - 2, 0) || band_nz(nz_prev, n - 1, 0)) {
+            hf[..w].fill(0);
+        }
+        if !(band_nz(nz_prev, n - 2, 1) || band_nz(nz_prev, n - 1, 1)) {
+            hf[w..].fill(0);
+        }
+    }
     let early = comp.height % 4 == 1 || comp.height % 4 == 2;
     for i in 0..2 {
         let high = if i == 0 {
@@ -336,33 +391,52 @@ fn v2(
         );
         let (a, b) = hf.split_at_mut(w);
         let (hf0, hf1) = if i == 0 { (a, b) } else { (b, a) };
-        vertical(
-            lf,
-            hf0,
-            hf1,
-            out,
-            &offsets[2 * i..],
-            w,
-            false,
-            last && i == 1 && early,
-            comp.height,
-        );
+        let hf0_active = band_nz(nz_prev, n - 2, i) || band_nz(nz_prev, n - 1, i);
+        let hf1_active = if i == 0 {
+            band_nz(nz_prev, n - 2, 1) || band_nz(nz_prev, n - 1, 1)
+        } else {
+            band_nz(nz_cur, n - 2, 0) || band_nz(nz_cur, n - 1, 0)
+        };
+        let sparse_vertical = !last && !hf0_active && !hf1_active;
+        if sparse_vertical {
+            vertical_zero(lf, out, &offsets[2 * i..], w);
+        } else {
+            if !hf0_active {
+                hf0[..w].fill(0);
+            }
+            if !hf1_active {
+                hf1[..w].fill(0);
+            }
+            vertical(
+                lf,
+                hf0,
+                hf1,
+                out,
+                &offsets[2 * i..],
+                w,
+                false,
+                last && i == 1 && early,
+                comp.height,
+            );
+        }
         if last && i == 1 && early {
             return;
         }
         if last && (comp.height % 4 == 1 || (i == 1 && comp.height % 4 == 3)) {
             continue;
         }
-        horizontal16(
-            input,
-            n - 2,
-            i,
-            comp,
-            hf0,
-            w,
-            shift,
-            band_nz(nz_cur, n - 1, i),
-        );
+        if last || band_nz(nz_cur, n - 2, i) || band_nz(nz_cur, n - 1, i) {
+            horizontal16(
+                input,
+                n - 2,
+                i,
+                comp,
+                hf0,
+                w,
+                shift,
+                band_nz(nz_cur, n - 1, i),
+            );
+        }
     }
     if last {
         horizontal_any(
@@ -410,18 +484,9 @@ fn v2_recalc(
     );
     let (lf, hf) = stage3.split_at_mut(w);
     let (hf0, hf1) = hf.split_at_mut(w);
-    if idx > 1 {
-        horizontal16(
-            prev2,
-            n - 2,
-            1,
-            comp,
-            hf1,
-            w,
-            shift,
-            band_nz(nz_prev2, n - 1, 1),
-        );
-    }
+    let p2_hf1_active = idx > 1 && (band_nz(nz_prev2, n - 2, 1) || band_nz(nz_prev2, n - 1, 1));
+    let p1_hf0_active = band_nz(nz_prev1, n - 2, 0) || band_nz(nz_prev1, n - 1, 0);
+    let p1_hf1_active = band_nz(nz_prev1, n - 2, 1) || band_nz(nz_prev1, n - 1, 1);
     horizontal_any(
         Lf::S32(&middle[mid0..]),
         prev1[n - 3],
@@ -430,27 +495,53 @@ fn v2_recalc(
         w,
         shift,
     );
-    horizontal16(
-        prev1,
-        n - 2,
-        0,
-        comp,
-        hf0,
-        w,
-        shift,
-        band_nz(nz_prev1, n - 1, 0),
-    );
-    vertical_recalc(lf, hf1, hf0, out, offset, w, idx);
-    horizontal16(
-        prev1,
-        n - 2,
-        1,
-        comp,
-        hf1,
-        w,
-        shift,
-        band_nz(nz_prev1, n - 1, 1),
-    );
+    if !p2_hf1_active && !p1_hf0_active {
+        out[offset..offset + w].copy_from_slice(&lf[..w]);
+    } else {
+        if idx > 1 {
+            if p2_hf1_active {
+                horizontal16(
+                    prev2,
+                    n - 2,
+                    1,
+                    comp,
+                    hf1,
+                    w,
+                    shift,
+                    band_nz(nz_prev2, n - 1, 1),
+                );
+            } else {
+                hf1[..w].fill(0);
+            }
+        }
+        if p1_hf0_active {
+            horizontal16(
+                prev1,
+                n - 2,
+                0,
+                comp,
+                hf0,
+                w,
+                shift,
+                band_nz(nz_prev1, n - 1, 0),
+            );
+        } else {
+            hf0[..w].fill(0);
+        }
+        vertical_recalc(lf, hf1, hf0, out, offset, w, idx);
+    }
+    if p1_hf1_active {
+        horizontal16(
+            prev1,
+            n - 2,
+            1,
+            comp,
+            hf1,
+            w,
+            shift,
+            band_nz(nz_prev1, n - 1, 1),
+        );
+    }
 }
 
 pub(crate) struct Lines {
@@ -502,6 +593,7 @@ pub(crate) fn transform(
                 w,
                 shift,
                 nz_cur,
+                nz_prev,
             );
             if idx == 0 {
                 lines.start = 2;

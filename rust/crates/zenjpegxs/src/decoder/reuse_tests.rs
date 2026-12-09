@@ -344,6 +344,95 @@ fn constant_sparse_frames_use_zero_hf_masks_and_match_c() {
 }
 
 #[test]
+fn striped_sparse_and_dense_rows_match_c_across_ring_reuse() {
+    for decom_v in 0..=2 {
+        for height in [17u32, 33, 65] {
+            for threads in [1usize, 4] {
+                let mut encoder = EncoderSession::new(EncoderSessionConfig {
+                    width: 128,
+                    height,
+                    bit_depth: 8,
+                    format: ColourFormat::Yuv444,
+                    decom_h: 2,
+                    decom_v,
+                    slice_height: 16,
+                    lossless: true,
+                    threads,
+                    ..Default::default()
+                })
+                .unwrap();
+                let input_layout = encoder.layout();
+                let strides = input_layout.planes.map(|p| p.width as usize + 7);
+                let input: [Vec<u8>; 4] = core::array::from_fn(|c| {
+                    let plane = input_layout.planes[c];
+                    let mut data = vec![0xa5; strides[c] * plane.height as usize];
+                    for y in 0..plane.height as usize {
+                        let row = &mut data[y * strides[c]..y * strides[c] + plane.width as usize];
+                        if (y / 4) % 2 == 0 {
+                            row.fill([37, 91, 143, 0][c]);
+                        } else {
+                            for (x, v) in row.iter_mut().enumerate() {
+                                *v = (x as u32 * 37 + y as u32 * 11 + c as u32 * 17) as u8;
+                            }
+                        }
+                    }
+                    data
+                });
+                let frame = encoder
+                    .encode(PlanesRef::U8(core::array::from_fn(|c| {
+                        (input[c].as_slice(), strides[c])
+                    })))
+                    .unwrap()
+                    .data;
+                let expected = zenjpegxs_cref::decode(&frame, 1, false, 0, false, 7)
+                    .unwrap()
+                    .planes;
+                let mut decoder = Decoder::new(
+                    &frame,
+                    DecoderConfig {
+                        threads,
+                        ..Default::default()
+                    },
+                )
+                .unwrap();
+                assert_eq!(
+                    decode(&mut decoder, &frame).unwrap(),
+                    expected,
+                    "striped exact pixels V={decom_v} H={height} threads={threads}"
+                );
+                if decom_v != 0 {
+                    let scratch = decoder.scratch.as_ref().unwrap();
+                    let high = if decom_v == 1 {
+                        2 + 1
+                    } else {
+                        decoder.pi.components[0].bands_num as usize - 2
+                    };
+                    let mut sparse = 0;
+                    let mut active = 0;
+                    for line in 0..decoder.pi.precincts_line_num as usize {
+                        let mask = scratch.coeff.nz[line * 4];
+                        let rows = if decom_v == 1 { 1 } else { 2 };
+                        for row in 0..rows {
+                            let either = (mask & (1u64 << (4 * high + row)) != 0)
+                                || (mask & (1u64 << (4 * (high + 1) + row)) != 0);
+                            if either {
+                                active += 1;
+                            } else {
+                                sparse += 1;
+                            }
+                        }
+                    }
+                    assert!(
+                        sparse != 0 && active != 0,
+                        "striped input must exercise both ring states V={decom_v} H={height}: sparse={sparse} active={active}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn parallel_slice_rows_match_c_at_delayed_boundaries() {
     let mut cases = 0;
     for height in [8, 9, 16, 17, 33, 65] {

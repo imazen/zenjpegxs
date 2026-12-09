@@ -118,6 +118,12 @@ lifting3!(
     |h, o0, o2, _t| h + ((o0 + o2).shr_arithmetic::<1>()),
     |h, o0, o2| h.wrapping_add(o0.wrapping_add(o2) >> 1)
 );
+lifting2!(
+    k_avg,
+    dec_avg,
+    |a, b, _t| (a + b).shr_arithmetic::<1>(),
+    |a, b| a.wrapping_add(b) >> 1
+);
 lifting2!(k_add, dec_add, |a, b, _t| a + b, |a, b| a.wrapping_add(b));
 
 // Forward vertical lifting.
@@ -961,6 +967,20 @@ mod parity {
                     }
                     assert_eq!(out, expected, "vertical n={n} {perm}");
                 }
+                let lf = &a[..n];
+                let zero = &vec![0; n];
+                let mut dense = vec![19; 4 * n];
+                dec_even(&mut dense[2 * n..3 * n], lf, zero, zero);
+                let (prev, rest) = dense.split_at_mut(n);
+                let (odd, even) = rest.split_at_mut(n);
+                dec_odd(odd, zero, prev, &even[..n]);
+                let mut sparse = vec![19; 4 * n];
+                sparse.copy_from_slice(&dense);
+                sparse[2 * n..3 * n].copy_from_slice(lf);
+                let (prev, rest) = sparse.split_at_mut(n);
+                let (odd, even) = rest.split_at_mut(n);
+                dec_avg(odd, prev, &even[..n]);
+                assert_eq!(sparse, dense, "zero vertical n={n} {perm}");
             }
         });
         std::eprintln!("{report}");
