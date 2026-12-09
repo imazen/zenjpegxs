@@ -2,8 +2,11 @@
 
 The `zencodec` feature implements the shared encoder traits on `jpeg_xs::EncoderConfig`
 and provides `jpeg_xs::codec::DecoderConfig`. The `media` feature also provides bounded
-complete-frame video sessions. This initial integration pins zencodec main at
-`1fb997bb` and its paired zenpixels revision; it is part of the open API review.
+complete-frame video sessions. This integration pins the 2026-11-10 zencodec snapshot at
+`1fb997bb` and its paired zenpixels revision; these are immutable compatibility
+pins, not a promise to follow the moving upstream branch. The required zencodec
+0.2 family is not yet published on crates.io, so `cargo package` and publication
+remain blocked even though checkout builds and contract tests pass.
 The native planar and packet APIs remain usable without these dependencies.
 Registration uses `image/jxsc` for raw codestreams, with preferred extension
 `.jxsc` and the existing `.jxs` spelling accepted as an alias. `image/jxs`

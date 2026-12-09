@@ -217,7 +217,7 @@ jobs:
           git -C reference/SVT-JPEG-XS checkout --quiet "$sha"
       - name: Coverage
         working-directory: rust
-        run: cargo llvm-cov --locked -p jpeg-xs --features media --lcov --output-path lcov.info
+        run: cargo llvm-cov --locked -p jpeg-xs --all-targets --features media --lcov --output-path lcov.info
       - uses: codecov/codecov-action@v7
         with:
           files: rust/lcov.info
