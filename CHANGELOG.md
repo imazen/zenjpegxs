@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.1.0] - 2026-12-09
 
 ### QUEUED BREAKING CHANGES
 
@@ -10,7 +10,11 @@
 
 ### Added
 
-- Rename the unpublished package from `jpegxs` to `jpeg-xs`; Rust code now imports `jpeg_xs`. The command-line binaries keep their `jpegxs-enc`/`jpegxs-dec` names.
+- Publish the package as `jpeg-xs` 0.1.0; Rust code imports it as `jpeg_xs`. The command-line binaries keep their `jpegxs-enc`/`jpegxs-dec` names.
+
+- Native errors carry `whereat` location traces across the public frame/packet APIs; optional zencodec and media adapters preserve native detail in Pattern B `CodecError` envelopes.
+
+- Resolve codec-ecosystem dependencies from published crates.io releases without git pins, patches, or exact development-version requirements.
 
 - Automatic GitHub Actions CI: full C-oracle suite on Linux x86-64/ARM64 and macOS ARM64; C byte/pixel fixture replay on Windows x86-64/ARM64, i686 (multilib) and wasm32-wasip1; MSRV 1.89, package-size gate and coverage. `jpeg-xs` now packages with an exclude list instead of an include list.
 
@@ -22,6 +26,8 @@
 - Wide V0 packet-length protection with an independent C-decoder lossless regression (b7c9217e).
 
 - Explicit `with_target_bits_per_pixel(f64)` rate builder, `with_bpp(f64)` alias, and `with_target_bits_per_pixel_ratio(u32, u32)` for exact rates.
+
+- Backport audited SVT-JPEG-XS correctness and performance work: lossless bandwidth validation, conformance/header normalization, batched separate-sign decoding, vectorized deadzone reconstruction fusion, incremental rate control, fused deadzone packing, and sparse horizontal/vertical inverse-wavelet row skipping.
 
 - Safe Rust `jpegxs-enc`/`jpegxs-dec` raw-file applications with SVT-style options, incremental packet output/strip decoding, CPU/worker controls, helpful diagnostics and C CLI process comparisons. Alternate-codec transcoding remains deferred.
 

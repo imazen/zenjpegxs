@@ -1,13 +1,15 @@
 [package]
 name = "jpeg-xs"
-version = "0.0.1"
+version = "0.1.0"
 description = "JPEG XS encoder and decoder in safe Rust, built on SVT-JPEG-XS"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-publish = false
-readme = "../../../README.md"
+documentation = "https://docs.rs/jpeg-xs"
+keywords = ["jpeg-xs", "video", "codec", "broadcast", "low-latency"]
+categories = ["multimedia::video", "compression"]
+readme = "../../../README.crates.md"
 exclude = [
     "/tests/**", "/benches/**", "/examples/**", "/fuzz/**", "/docs/**",
     "/benchmarks/**", "/scripts/**", "/tools/**", "/testdata/**",

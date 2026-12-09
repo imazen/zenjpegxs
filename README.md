@@ -3,6 +3,9 @@
 <!-- crates.io:skip-start -->
 [![CI](https://img.shields.io/github/actions/workflow/status/imazen/zenjpegxs/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/imazen/zenjpegxs/actions/workflows/ci.yml)
 <!-- crates.io:skip-end -->
+[![crates.io](https://img.shields.io/crates/v/jpeg-xs.svg?style=flat-square)](https://crates.io/crates/jpeg-xs)
+[![docs.rs](https://img.shields.io/docsrs/jpeg-xs?style=flat-square)](https://docs.rs/jpeg-xs)
+[![MSRV 1.89](https://img.shields.io/badge/MSRV-1.89-blue.svg?style=flat-square)](https://github.com/imazen/zenjpegxs)
 
 <a href="#license--support">
   <picture>
@@ -12,10 +15,7 @@
   </picture>
 </a>
 
-JPEG XS encoding and decoding in safe Rust, built on
-[SVT-JPEG-XS](https://github.com/OpenVisualCloud/SVT-JPEG-XS) 0.10.0.
-The crate is unpublished. Its initial native frame/packet APIs have been reviewed;
-the checked factory changes are under [API review](https://github.com/imazen/zenjpegxs/pull/4).
+jpeg-xs encodes and decodes JPEG XS video in safe, portable Rust. It is designed for low-latency production workflows, offers frame and packet APIs, and reuses memory efficiently across repeated images.
 
 The codec accepts borrowed, strided pixel planes, reuses session storage, and
 supports frame and ordered-packet calls. Slice-local packet decoding reconstructs
@@ -27,21 +27,23 @@ through archmage/magetypes 0.9.33.
 ## Use
 
 The package is named `jpeg-xs`; Rust code imports it as `jpeg_xs`. Rust 1.89 or newer is required.
-`std` is enabled by default; `--no-default-features` builds with `no_std + alloc`
-and one worker. Check the library from this checkout with:
 
-```sh
-cargo check --manifest-path rust/Cargo.toml -p jpeg-xs
+```toml
+[dependencies]
+jpeg-xs = "0.1"
 ```
+
+`std` is enabled by default; `--no-default-features` builds with `no_std + alloc`
+and one worker.
 
 This example encodes three planar RGB channels with padded rows, then reuses
 the output allocation for another frame. Strides count samples, including for
 16-bit input:
 
 ```rust
-use jpeg_xs::{ColourFormat, EncoderConfig, Error, ImageRef};
+use jpeg_xs::{ColourFormat, EncoderConfig, ImageRef};
 
-fn main() -> Result<(), Error> {
+fn main() -> jpeg_xs::Result<()> {
     let config = EncoderConfig::new()
         .with_target_bits_per_pixel(4.0)
         .with_color_transform(true)
@@ -132,17 +134,13 @@ oxideav-jpegxs 0.0.9 and ticoraw 0.2.0, including a profile-signalling defect in
 [shared contracts](docs/SHARED-CODEC-API.md), including cancellation boundaries.
 The [media design](docs/MEDIA-CONTROL-DESIGN.md) retains broader scheduling goals.
 
-## Licence
-
-Code is available under AGPL-3.0-only or an Imazen commercial licence.
-Translated upstream code retains the
-[BSD-2-Clause-Patent notice](https://github.com/imazen/zenjpegxs/blob/main/LICENSE-UPSTREAM-BSD-2-Clause-Patent.md).
-
 ## License & Support
 
 **Imazen Support:** Tier 3 — Best-Effort / Niche · **Semver API:** Research
 
 Sustainably maintained by [Imazen](https://www.imazen.io). Our business, for the last 15 years, has been entirely focused on providing reliable OSS libraries, tools, and imaging servers to developers. Your support, through commercial licenses and support plans, enables this.
+
+Translated upstream code retains the [BSD-2-Clause-Patent notice](https://github.com/imazen/zenjpegxs/blob/main/LICENSE-UPSTREAM-BSD-2-Clause-Patent.md), copyright Intel Corporation. This repository and its commercial support are provided by Imazen; Intel's upstream license terms continue to apply to the translated upstream code.
 
 Dual-licensed under a [commercial permissive license](https://github.com/imazen/zenjpegxs/blob/main/LICENSE-COMMERCIAL) or [AGPL-3.0](https://github.com/imazen/zenjpegxs/blob/main/LICENSE-AGPL3):
 
