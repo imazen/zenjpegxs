@@ -14,12 +14,13 @@ while read -r repo revision; do
     trap 'rm -f "$destination/.workongoing"' EXIT
     printf "\n.workongoing\n" >> "$destination/.git/info/exclude"
     test -z "$(git -C "$destination" status --porcelain --untracked-files=no)"
-    actual=$(jj -R "$destination" log -r '@-' --no-graph -T 'commit_id')
+    actual=$(git -C "$destination" rev-parse HEAD 2>/dev/null || true)
     if [[ "$actual" != "$revision" ]]; then
-        jj -R "$destination" git fetch
-        jj -R "$destination" new "$revision" -m 'Pinned container integration dependency'
+        jj -R "$destination" git fetch || true
+        git -C "$destination" fetch origin "$revision"
+        git -C "$destination" checkout --detach "$revision"
     fi
-    actual=$(jj -R "$destination" log -r '@-' --no-graph -T 'commit_id')
+    actual=$(git -C "$destination" rev-parse HEAD)
     test "$actual" = "$revision"
     rm -f "$destination/.workongoing"
     trap - EXIT

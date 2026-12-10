@@ -13,7 +13,7 @@ The pins use compatible optional-call-control contracts and the reviewed
 [Matroska cluster-publication](https://github.com/imazen/zenextras/pull/58) APIs.
 The media gate pins zencodec and zenpixels together; see the
 [contract review](../../docs/PIXEL-AND-ENCODER-CONTRACTS.md).
-No dependency checkout is edited by the tool.
+No dependency checkout is edited by the tool. These pinned source-only container dependencies are outside the publishable `jpeg-xs` dependency graph: zenmp4/zenwebm are unpublished, and their reviewed zenpixels 0.3-compatible pin is not available as a crates.io release. The published crate itself uses only published codec-ecosystem dependencies.
 
 ```sh
 zenjpegxs-media-gate mux mp4 input.jxs output.mp4 25 1
