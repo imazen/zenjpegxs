@@ -20,7 +20,7 @@
     "rust/crates/zenjpegxs/src/encode_tests.rs": "840f3792722980bc8bbd3ecec65ba9a4b299c81a29f0829e48c378c693c01756",
     "rust/crates/zenjpegxs/examples/encode_rgb.rs": "b0ff07475f35e17ad18b17ef8054201afc37510a515f35adb202eed762cbebb8"
   },
-  "artifact_root": "/mnt/v/output/zenjpegxs/encoder-api-rates-20261110",
+  "artifact_root": "artifact-archive/zenjpegxs/encoder-api-rates-20261110",
   "resources": {
     "gates": [
       "run-heavy: done rc=0 13s | peak-RSS 0.35GiB | min-avail 25026MiB | peak-load 1.30",

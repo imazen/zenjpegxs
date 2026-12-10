@@ -80,7 +80,7 @@
     "image.rs",
     "encode_tests.rs"
   ],
-  "artifact_root": "/mnt/v/output/zenjpegxs/encoder-api-20261110",
+  "artifact_root": "artifact-archive/zenjpegxs/encoder-api-20261110",
   "resources": {
     "final-gates": [
       "run-heavy: done rc=0 12s | peak-RSS 0.06GiB | min-avail 24918MiB | peak-load 2.42",

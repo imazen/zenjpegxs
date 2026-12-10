@@ -79,7 +79,7 @@
     "No refresh of the complete upstream registered/application/video fixture suite",
     "Native Windows/Windows ARM64 execution not refreshed in this gate"
   ],
-  "artifact_directory": "/mnt/v/output/zenjpegxs/shared-contracts-20261110",
+  "artifact_directory": "artifact-archive/zenjpegxs/shared-contracts-20261110",
   "artifact_sha256": {
     "qualification.log": "aa1d49dc8fc8a117f8380dab4c38e560aeee8279bbf89ab48ea3f0a491e79425",
     "no-std-runtime.log": "2bd231467a2bf293c21731674e6bc09a8fafb0c9c6f4eb503bc62bd4ff0cf2a9",

@@ -79,7 +79,7 @@
     "rust/crates/zenjpegxs/src/encode_tests.rs": "79a517fc71c74653b5c64c8655629d2f0c899738faf99261792bf41af454c5fd",
     "rust/crates/zenjpegxs/src/encoder/wide_tests.rs": "d01ea4418289dd9e832917ba2e4d536b7d85c7ee8c0795b42de4ab7479544f04"
   },
-  "artifact_root": "/mnt/v/output/zenjpegxs/budget-api-20261110",
+  "artifact_root": "artifact-archive/zenjpegxs/budget-api-20261110",
   "resources": {
     "main-gates": [
       "run-heavy: done rc=0 16s | peak-RSS 0.42GiB | min-avail 24430MiB | peak-load 0.79",
