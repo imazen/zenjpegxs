@@ -8,6 +8,10 @@
 
 - Geometry-free `EncoderConfig` / `EncodeJob` / lazy `Encoder` take `ImageRef` at encode time. Previous fixed-shape types become `EncoderSessionConfig` / `EncoderSession`; migrate plane inputs to declared images or retain the explicit session route (4cd77ea7).
 
+### Deferred optimizations
+
+- Deep horizontal+vertical+scale/output inverse-wavelet fusion remains a future decoder-performance optimization. It is not a correctness or conformance gap: exact C-oracle encoder-byte/decoder-pixel gates pass without it. Completed output-side pieces in this release are native V210 scale+pack fusion and inverse-RCT linear-output fusion.
+
 ### Added
 
 - Publish the package as `jpeg-xs` 0.1.0; Rust code imports it as `jpeg_xs`. The command-line binaries keep their `jpegxs-enc`/`jpegxs-dec` names.
@@ -27,7 +31,7 @@
 
 - Explicit `with_target_bits_per_pixel(f64)` rate builder, `with_bpp(f64)` alias, and `with_target_bits_per_pixel_ratio(u32, u32)` for exact rates.
 
-- Backport audited SVT-JPEG-XS correctness and performance work: lossless bandwidth validation, conformance/header normalization, batched separate-sign decoding, vectorized deadzone reconstruction fusion, incremental rate control, fused deadzone packing, and sparse horizontal/vertical inverse-wavelet row skipping.
+- Backport audited SVT-JPEG-XS correctness and performance work: lossless bandwidth validation, conformance/header normalization, batched separate-sign decoding, vectorized deadzone reconstruction fusion, incremental rate control, fused deadzone packing, sparse horizontal/vertical inverse-wavelet row skipping, native V210 input/output, and inverse-RCT linear-output fusion.
 
 - Safe Rust `jpegxs-enc`/`jpegxs-dec` raw-file applications with SVT-style options, incremental packet output/strip decoding, CPU/worker controls, helpful diagnostics and C CLI process comparisons. Alternate-codec transcoding remains deferred.
 
