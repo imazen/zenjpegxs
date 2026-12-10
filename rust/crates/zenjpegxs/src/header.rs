@@ -116,21 +116,21 @@ pub(crate) struct HeaderDynamic {
 
 fn get_capabilities(r: &mut BitReader<'_>, h: &mut HeaderConst) -> Result<()> {
     if h.exist_cap {
-        return Err(Error::InvalidBitstream);
+        return crate::error::located(Error::InvalidBitstream);
     }
     h.exist_cap = true;
     if !r.enough_bytes(4) {
-        return Err(Error::BitstreamTooShort);
+        return crate::error::located(Error::BitstreamTooShort);
     }
     if r.u16() != CAP {
-        return Err(Error::InvalidBitstream);
+        return crate::error::located(Error::InvalidBitstream);
     }
     let size_bytes = r.u16().wrapping_sub(2) as u32;
     if size_bytes * 8 > MAX_CAPABILITY {
-        return Err(Error::InvalidBitstream);
+        return crate::error::located(Error::InvalidBitstream);
     }
     if !r.enough_bytes(size_bytes) {
-        return Err(Error::BitstreamTooShort);
+        return crate::error::located(Error::BitstreamTooShort);
     }
     for i in 0..size_bytes * 8 {
         h.capability[i as usize] = r.bit();
@@ -145,17 +145,17 @@ fn get_picture_header(
     d: &mut HeaderDynamic,
 ) -> Result<()> {
     if !h.exist_cap || h.exist_pih {
-        return Err(Error::InvalidBitstream);
+        return crate::error::located(Error::InvalidBitstream);
     }
     h.exist_pih = true;
     if !r.enough_bytes(PICTURE_HEADER_SIZE + 2) {
-        return Err(Error::BitstreamTooShort);
+        return crate::error::located(Error::BitstreamTooShort);
     }
     if r.u16() != PIH {
-        return Err(Error::InvalidBitstream);
+        return crate::error::located(Error::InvalidBitstream);
     }
     if r.u16() as u32 != PICTURE_HEADER_SIZE {
-        return Err(Error::InvalidBitstream);
+        return crate::error::located(Error::InvalidBitstream);
     }
     d.lcod = r.u32();
     h.ppih = r.u16() as u32;
@@ -165,42 +165,42 @@ fn get_picture_header(
     h.precinct_width = r.u16() as u32;
     h.hsl = r.u16() as u32;
     if h.hsl < 1 {
-        return Err(Error::InvalidBitstream);
+        return crate::error::located(Error::InvalidBitstream);
     }
     h.comps_num = r.u8();
     if h.comps_num < 1 || h.comps_num as i32 > SPEC_MAX_COMPONENTS {
-        return Err(Error::InvalidBitstream);
+        return crate::error::located(Error::InvalidBitstream);
     }
     h.coeff_group_size = r.u8() as i32;
     if h.coeff_group_size != 4 {
-        return Err(Error::InvalidBitstream);
+        return crate::error::located(Error::InvalidBitstream);
     }
     h.significance_group_size = r.u8() as i32;
     if h.significance_group_size != 8 {
-        return Err(Error::InvalidBitstream);
+        return crate::error::located(Error::InvalidBitstream);
     }
     d.bw = r.u8();
     let [fq, br] = r.fields_2x4();
     d.fq = fq;
     d.br = br;
     if !(d.fq == 0 || (d.bw == 18 && d.fq == 6) || (d.bw == 20 && d.fq == 8)) {
-        return Err(Error::InvalidBitstream);
+        return crate::error::located(Error::InvalidBitstream);
     }
     if d.br != 4 {
-        return Err(Error::InvalidBitstream);
+        return crate::error::located(Error::InvalidBitstream);
     }
     let [fslc, ppoc, cpih] = r.fields_134();
     d.fslc = fslc;
     if d.fslc != 0 {
-        return Err(Error::InvalidBitstream);
+        return crate::error::located(Error::InvalidBitstream);
     }
     d.ppoc = ppoc;
     if d.ppoc != 0 {
-        return Err(Error::InvalidBitstream);
+        return crate::error::located(Error::InvalidBitstream);
     }
     h.cpih = cpih;
     if h.cpih != 0 && h.cpih != 1 && h.cpih != 3 {
-        return Err(Error::InvalidBitstream);
+        return crate::error::located(Error::InvalidBitstream);
     }
     let [dh, dv] = r.fields_2x4();
     h.decom_h = dh as i32;
@@ -210,38 +210,38 @@ fn get_picture_header(
     d.rl = v[0] & 1;
     d.qpih = v[1];
     if d.qpih > 1 {
-        return Err(Error::InvalidBitstream);
+        return crate::error::located(Error::InvalidBitstream);
     }
     d.fs = v[2];
     if d.fs > 1 {
-        return Err(Error::InvalidBitstream);
+        return crate::error::located(Error::InvalidBitstream);
     }
     d.rm = v[3];
     if d.rm > 1 {
-        return Err(Error::InvalidBitstream);
+        return crate::error::located(Error::InvalidBitstream);
     }
     Ok(())
 }
 
 fn get_component_table(r: &mut BitReader<'_>, h: &mut HeaderConst) -> Result<()> {
     if !h.exist_cap || !h.exist_pih || h.exist_cdt {
-        return Err(Error::InvalidBitstream);
+        return crate::error::located(Error::InvalidBitstream);
     }
     h.exist_cdt = true;
     if !r.enough_bytes(h.comps_num as u32 * 2 + 2) {
-        return Err(Error::BitstreamTooShort);
+        return crate::error::located(Error::BitstreamTooShort);
     }
     let size_bytes = r.u16().wrapping_sub(2) as u32;
     if size_bytes != 2 * h.comps_num as u32 {
-        return Err(Error::InvalidBitstream);
+        return crate::error::located(Error::InvalidBitstream);
     }
     if h.comps_num as usize > MAX_COMPONENTS {
-        return Err(Error::InvalidBitstream);
+        return crate::error::located(Error::InvalidBitstream);
     }
     for c in 0..h.comps_num as usize {
         h.bit_depth[c] = r.u8();
         if h.bit_depth[c] < 8 || h.bit_depth[c] > 16 {
-            return Err(Error::InvalidBitstream);
+            return crate::error::located(Error::InvalidBitstream);
         }
         let [sx, sy] = r.fields_2x4();
         h.sx[c] = sx as u32;
@@ -252,22 +252,22 @@ fn get_component_table(r: &mut BitReader<'_>, h: &mut HeaderConst) -> Result<()>
 
 fn get_weights_table(r: &mut BitReader<'_>, h: &mut HeaderConst) -> Result<()> {
     if !h.exist_cap || !h.exist_pih || h.exist_wgt {
-        return Err(Error::InvalidBitstream);
+        return crate::error::located(Error::InvalidBitstream);
     }
     h.exist_wgt = true;
     if !r.enough_bytes(2) {
-        return Err(Error::BitstreamTooShort);
+        return crate::error::located(Error::BitstreamTooShort);
     }
     let size_bytes = r.u16().wrapping_sub(2) as u32;
     let bands_exist = size_bytes / 2;
     if size_bytes & 1 != 0 {
-        return Err(Error::BitstreamTooShort);
+        return crate::error::located(Error::BitstreamTooShort);
     }
     if bands_exist as usize > MAX_BANDS {
-        return Err(Error::InvalidBitstream);
+        return crate::error::located(Error::InvalidBitstream);
     }
     if !r.enough_bytes(size_bytes) {
-        return Err(Error::BitstreamTooShort);
+        return crate::error::located(Error::BitstreamTooShort);
     }
     for b in 0..bands_exist as usize {
         h.gain[b] = r.u8();
@@ -278,36 +278,36 @@ fn get_weights_table(r: &mut BitReader<'_>, h: &mut HeaderConst) -> Result<()> {
 
 fn get_nonlinearity(r: &mut BitReader<'_>, d: &mut HeaderDynamic) -> Result<()> {
     if !r.enough_bytes(3) {
-        return Err(Error::BitstreamTooShort);
+        return crate::error::located(Error::BitstreamTooShort);
     }
     let _size = r.u16();
     d.tnlt = r.u8();
     if d.tnlt == 1 {
         if !r.enough_bytes(2) {
-            return Err(Error::BitstreamTooShort);
+            return crate::error::located(Error::BitstreamTooShort);
         }
         let v = r.u16();
         d.tnlt_sigma = (v >> 15) as u8;
         d.tnlt_alpha = v & 0x7FFF;
     } else if d.tnlt == 2 {
         if !r.enough_bytes(9) {
-            return Err(Error::BitstreamTooShort);
+            return crate::error::located(Error::BitstreamTooShort);
         }
         d.tnlt_t1 = r.u32();
         d.tnlt_t2 = r.u32();
         d.tnlt_e = r.u8();
     } else {
-        return Err(Error::InvalidBitstream);
+        return crate::error::located(Error::InvalidBitstream);
     }
     Ok(())
 }
 
 fn get_cwd(r: &mut BitReader<'_>, h: &mut HeaderConst) -> Result<()> {
     if !r.enough_bytes(3) {
-        return Err(Error::BitstreamTooShort);
+        return crate::error::located(Error::BitstreamTooShort);
     }
     if r.u16() != 3 {
-        return Err(Error::InvalidBitstream);
+        return crate::error::located(Error::InvalidBitstream);
     }
     h.sd = r.u8() as i32;
     Ok(())
@@ -315,14 +315,14 @@ fn get_cwd(r: &mut BitReader<'_>, h: &mut HeaderConst) -> Result<()> {
 
 fn get_cts(r: &mut BitReader<'_>, d: &mut HeaderDynamic) -> Result<()> {
     if d.exist_cts {
-        return Err(Error::InvalidBitstream);
+        return crate::error::located(Error::InvalidBitstream);
     }
     d.exist_cts = true;
     if !r.enough_bytes(4) {
-        return Err(Error::BitstreamTooShort);
+        return crate::error::located(Error::BitstreamTooShort);
     }
     if r.u16() != 4 {
-        return Err(Error::InvalidBitstream);
+        return crate::error::located(Error::InvalidBitstream);
     }
     d.cf = r.fields_2x4()[1];
     let [e1, e2] = r.fields_2x4();
@@ -333,18 +333,18 @@ fn get_cts(r: &mut BitReader<'_>, d: &mut HeaderDynamic) -> Result<()> {
 
 fn get_crg(r: &mut BitReader<'_>, h: &HeaderConst, d: &mut HeaderDynamic) -> Result<()> {
     if d.exist_crg {
-        return Err(Error::InvalidBitstream);
+        return crate::error::located(Error::InvalidBitstream);
     }
     d.exist_crg = true;
     let n = h.comps_num as u32;
     if !r.enough_bytes(2 + n * 4) {
-        return Err(Error::BitstreamTooShort);
+        return crate::error::located(Error::BitstreamTooShort);
     }
     if r.u16() as u32 != 2 + n * 4 {
-        return Err(Error::InvalidBitstream);
+        return crate::error::located(Error::InvalidBitstream);
     }
     if n as usize > MAX_COMPONENTS {
-        return Err(Error::InvalidBitstream);
+        return crate::error::located(Error::InvalidBitstream);
     }
     for c in 0..n as usize {
         d.xcrg[c] = r.u16();
@@ -355,13 +355,13 @@ fn get_crg(r: &mut BitReader<'_>, h: &HeaderConst, d: &mut HeaderDynamic) -> Res
 
 fn get_extension(r: &mut BitReader<'_>) -> Result<()> {
     if !r.enough_bytes(4) {
-        return Err(Error::BitstreamTooShort);
+        return crate::error::located(Error::BitstreamTooShort);
     }
     let size_bytes = r.u16();
     let _tcom = r.u16();
     let size_bytes = size_bytes.wrapping_sub(4) as u32;
     if !r.enough_bytes(size_bytes) {
-        return Err(Error::BitstreamTooShort);
+        return crate::error::located(Error::BitstreamTooShort);
     }
     r.add_padding(size_bytes);
     Ok(())
@@ -375,16 +375,16 @@ pub(crate) fn get_header(
 ) -> Result<()> {
     *d = HeaderDynamic::default();
     if !r.enough_bytes(2) {
-        return Err(Error::BitstreamTooShort);
+        return crate::error::located(Error::BitstreamTooShort);
     }
     if r.u16() != SOC {
-        return Err(Error::InvalidBitstream);
+        return crate::error::located(Error::InvalidBitstream);
     }
     get_capabilities(r, h)?;
     get_picture_header(r, h, d)?;
     loop {
         if !r.enough_bytes(2) {
-            return Err(Error::BitstreamTooShort);
+            return crate::error::located(Error::BitstreamTooShort);
         }
         match r.u16() {
             CDT => get_component_table(r, h)?,
@@ -396,42 +396,45 @@ pub(crate) fn get_header(
             COM => get_extension(r)?,
             SLH => {
                 r.offset -= 2;
+                if !h.exist_cap || !h.exist_pih || !h.exist_cdt || !h.exist_wgt {
+                    return crate::error::located(Error::InvalidBitstream);
+                }
                 if d.fq == 0 {
                     for c in 1..h.comps_num as usize {
                         if h.bit_depth[0] != h.bit_depth[c] {
-                            return Err(Error::InvalidBitstream);
+                            return crate::error::located(Error::InvalidBitstream);
                         }
                     }
-                }
-                if !h.exist_cap || !h.exist_pih || !h.exist_cdt || !h.exist_wgt {
-                    return Err(Error::InvalidBitstream);
+                    if d.bw < h.bit_depth[0] || d.bw > 20 {
+                        return crate::error::located(Error::InvalidBitstream);
+                    }
                 }
                 if h.cpih != 0 {
                     for c in 1..h.comps_num as usize {
                         if h.sx[c] != h.sx[0] || h.sy[c] != h.sy[0] {
-                            return Err(Error::InvalidBitstream);
+                            return crate::error::located(Error::InvalidBitstream);
                         }
                     }
                 }
                 if h.cpih == 3 && (!d.exist_cts || !d.exist_crg) {
-                    return Err(Error::InvalidBitstream);
+                    return crate::error::located(Error::InvalidBitstream);
                 }
                 return Ok(());
             }
-            _ => return Err(Error::InvalidBitstream),
+            _ => return crate::error::located(Error::InvalidBitstream),
         }
     }
 }
 
 pub(crate) fn get_slice_header(r: &mut BitReader<'_>) -> Result<u16> {
     if !r.enough_bytes(SLICE_HEADER_SIZE) {
-        return Err(Error::BitstreamTooShort);
+        return crate::error::located(Error::BitstreamTooShort);
     }
     if r.u16() != SLH {
-        return Err(Error::InvalidBitstream);
+        return crate::error::located(Error::InvalidBitstream);
     }
     if r.u16() != 4 {
-        return Err(Error::InvalidBitstream);
+        return crate::error::located(Error::InvalidBitstream);
     }
     Ok(r.u16())
 }
@@ -488,7 +491,7 @@ fn be16(b: &[u8], i: usize) -> u32 {
 /// that the complete frame is present or that its payload can be decoded.
 pub fn probe_frame(buf: &[u8], fast_search: bool, proxy: ProxyMode) -> Result<FrameInfo> {
     if buf.is_empty() {
-        return Err(Error::BadParameter);
+        return crate::error::located(Error::BadParameter);
     }
     let size = buf.len() as u64;
     let (mut comps_num, mut sd, mut decomp_h, mut decomp_v) = (-1i32, 0i32, -1i32, -1i32);
@@ -499,31 +502,35 @@ pub fn probe_frame(buf: &[u8], fast_search: bool, proxy: ProxyMode) -> Result<Fr
     let mut offset = 0u64;
     let mut begun = false;
     let (mut width, mut height, mut bit_depth) = (0u32, 0u32, 0u32);
+    let mut bit_depths = [0u8; 8];
+    let (mut bw, mut fq) = (0u8, 0u8);
     let mut layout = None;
     let at8 = |i: u64| buf.get(i as usize).copied().unwrap_or(0) as u32;
 
     loop {
         if offset + 2 > size {
-            return Err(Error::BitstreamTooShort);
+            return crate::error::located(Error::BitstreamTooShort);
         }
         let marker = be16(buf, offset as usize) as u16;
         match marker {
             SOC => offset += 2,
             PIH => {
                 if begun {
-                    return Err(Error::InvalidBitstream);
+                    return crate::error::located(Error::InvalidBitstream);
                 }
                 if offset + 28 > size {
-                    return Err(Error::BitstreamTooShort);
+                    return crate::error::located(Error::BitstreamTooShort);
                 }
                 let header_size = be16(buf, offset as usize + 2) as u64;
                 if offset + header_size + 2 > size {
-                    return Err(Error::BitstreamTooShort);
+                    return crate::error::located(Error::BitstreamTooShort);
                 }
                 expected = be16(buf, offset as usize + 4) << 16 | be16(buf, offset as usize + 6);
                 width = be16(buf, offset as usize + 12);
                 height = be16(buf, offset as usize + 14);
                 comps_num = at8(offset + 20) as i32;
+                bw = at8(offset + 23) as u8;
+                fq = (at8(offset + 24) >> 4) as u8;
                 cpih = (at8(offset + 25) & 0xF) as u8;
                 decomp_h = (at8(offset + 26) >> 4) as i32;
                 decomp_v = (at8(offset + 26) & 0xF) as i32;
@@ -531,10 +538,10 @@ pub fn probe_frame(buf: &[u8], fast_search: bool, proxy: ProxyMode) -> Result<Fr
             }
             CWD => {
                 if begun {
-                    return Err(Error::InvalidBitstream);
+                    return crate::error::located(Error::InvalidBitstream);
                 }
                 if offset + 4 > size {
-                    return Err(Error::BitstreamTooShort);
+                    return crate::error::located(Error::BitstreamTooShort);
                 }
                 let header_size = be16(buf, offset as usize + 2) as u64;
                 sd = at8(offset + 4) as i32;
@@ -542,26 +549,27 @@ pub fn probe_frame(buf: &[u8], fast_search: bool, proxy: ProxyMode) -> Result<Fr
             }
             CDT => {
                 if begun {
-                    return Err(Error::InvalidBitstream);
+                    return crate::error::located(Error::InvalidBitstream);
                 }
                 if offset + 4 > size {
-                    return Err(Error::BitstreamTooShort);
+                    return crate::error::located(Error::BitstreamTooShort);
                 }
                 let header_size = be16(buf, offset as usize + 2) as u64;
                 if offset + header_size + 2 > size {
-                    return Err(Error::BitstreamTooShort);
+                    return crate::error::located(Error::BitstreamTooShort);
                 }
                 if !(1..=SPEC_MAX_COMPONENTS).contains(&comps_num) {
-                    return Err(Error::InvalidBitstream);
+                    return crate::error::located(Error::InvalidBitstream);
                 }
                 if (2 * comps_num + 2) as u64 > header_size {
-                    return Err(Error::InvalidBitstream);
+                    return crate::error::located(Error::InvalidBitstream);
                 }
                 let mut o = offset + 4;
                 for c in 0..comps_num as usize {
                     if c == 0 {
                         bit_depth = at8(o);
                     }
+                    bit_depths[c] = at8(o) as u8;
                     sx[c] = at8(o + 1) >> 4;
                     sy[c] = at8(o + 1) & 0xF;
                     o += 2;
@@ -570,16 +578,16 @@ pub fn probe_frame(buf: &[u8], fast_search: bool, proxy: ProxyMode) -> Result<Fr
             }
             CAP | WGT | NLT | CTS | CRG | COM => {
                 if begun {
-                    return Err(Error::InvalidBitstream);
+                    return crate::error::located(Error::InvalidBitstream);
                 }
                 if offset + 4 > size {
-                    return Err(Error::BitstreamTooShort);
+                    return crate::error::located(Error::BitstreamTooShort);
                 }
                 offset += 2 + be16(buf, offset as usize + 2) as u64;
             }
             SLH => {
                 if offset + 6 > size {
-                    return Err(Error::BitstreamTooShort);
+                    return crate::error::located(Error::BitstreamTooShort);
                 }
                 offset += 2 + be16(buf, offset as usize + 2) as u64;
                 if !begun {
@@ -590,17 +598,27 @@ pub fn probe_frame(buf: &[u8], fast_search: bool, proxy: ProxyMode) -> Result<Fr
                         || decomp_v < 0
                         || sd >= comps_num
                     {
-                        return Err(Error::InvalidBitstream);
+                        return crate::error::located(Error::InvalidBitstream);
+                    }
+                    if fq == 0 {
+                        for c in 1..comps_num as usize {
+                            if bit_depths[0] != bit_depths[c] {
+                                return crate::error::located(Error::InvalidBitstream);
+                            }
+                        }
+                        if bw < bit_depths[0] || bw > 20 {
+                            return crate::error::located(Error::InvalidBitstream);
+                        }
                     }
                     bands_num_exists = sd;
                     for c in 0..(comps_num - sd) as usize {
                         if sx[c] < 1 || sy[c] < 1 || sx[c] > 2 || sy[c] > sx[c] {
-                            return Err(Error::InvalidBitstream);
+                            return crate::error::located(Error::InvalidBitstream);
                         }
                         let nx = decomp_h;
                         let ny = decomp_v - (sy[c] as i32 - 1);
                         if ny < 0 || ny > nx {
-                            return Err(Error::InvalidBitstream);
+                            return crate::error::located(Error::InvalidBitstream);
                         }
                         bands_num_exists += 2 * ny + nx + 1;
                     }
@@ -633,7 +651,7 @@ pub fn probe_frame(buf: &[u8], fast_search: bool, proxy: ProxyMode) -> Result<Fr
                     let pixel = if bit_depth <= 8 { 1u64 } else { 2 };
                     for p in planes.iter().take(comps_num as usize) {
                         if p.width as u64 * p.height as u64 * pixel > u32::MAX as u64 {
-                            return Err(Error::InvalidBitstream);
+                            return crate::error::located(Error::InvalidBitstream);
                         }
                     }
                     layout = format.map(|format| ImageLayout {
@@ -661,17 +679,17 @@ pub fn probe_frame(buf: &[u8], fast_search: bool, proxy: ProxyMode) -> Result<Fr
             }
             _ => {
                 if !begun || bands_num_exists < 0 {
-                    return Err(Error::InvalidBitstream);
+                    return crate::error::located(Error::InvalidBitstream);
                 }
                 if (marker >> 12) != 0 {
-                    return Err(Error::InvalidBitstream);
+                    return crate::error::located(Error::InvalidBitstream);
                 }
                 if offset + 3 > size {
-                    return Err(Error::BitstreamTooShort);
+                    return crate::error::located(Error::BitstreamTooShort);
                 }
                 let precinct_size = ((marker as u32) << 8) | at8(offset + 2);
                 if precinct_size > PRECINCT_MAX_BYTES {
-                    return Err(Error::InvalidBitstream);
+                    return crate::error::located(Error::InvalidBitstream);
                 }
                 offset += precinct_size as u64 + 5;
                 offset += (bands_num_exists as u64 * 2).div_ceil(8);
@@ -720,7 +738,9 @@ pub(crate) fn write_header(
     w.fields_2x4(d.fq, 4);
     w.fields_134(0, 0, h.cpih);
     w.fields_2x4(pi.decom_h as u8, pi.decom_v as u8);
-    w.bit(!pi.use_short_header as u8);
+    let samples = u64::from(pi.width) * u64::from(pi.comps_num);
+    let enforced_long = pi.decom_v == 0 && (16376..32752).contains(&samples);
+    w.bit(enforced_long as u8);
     w.bit(d.rl);
     w.bits2(d.qpih);
     w.bits2(d.fs);

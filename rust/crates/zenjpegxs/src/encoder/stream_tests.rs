@@ -20,7 +20,7 @@ fn pull_packets_match_c_and_aborted_frame_reuse() {
                     RateControl::PerSlice,
                     RateControl::PerSliceMaxRate,
                 ] {
-                    let cfg = EncoderConfig {
+                    let cfg = EncoderSessionConfig {
                         width: 128,
                         height: 97,
                         bit_depth: depth,
@@ -35,7 +35,7 @@ fn pull_packets_match_c_and_aborted_frame_reuse() {
                         threads,
                         ..Default::default()
                     };
-                    let mut encoder = Encoder::new(cfg.clone()).unwrap();
+                    let mut encoder = EncoderSession::new(cfg.clone()).unwrap();
                     for seed in [19, 23, 19] {
                         let input =
                             crate::test_input::TestInput::new(encoder.layout(), seed, false);

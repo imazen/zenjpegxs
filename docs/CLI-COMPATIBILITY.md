@@ -28,6 +28,14 @@ Primary sources:
 `--stat-report` is defined as a macro in the encoder source but is not a
 registered option. It is excluded from the 32-option count.
 
+
+2026-12-09 lane update: audited upstream `ee54e700` adds encoder `--fps N[/D]`
+for frame-rate-aware level derivation. The Rust encoder now implements it as a
+codestream declaration input, distinct from `--limit-fps` pacing. Automatic
+profile/level selection follows the current conformance rules, including
+CHigh 444.12; explicit raw/native session construction retains its legacy
+sentinel behavior.
+
 ## Existing codec controls
 
 | Encoder options | Existing Rust control |
@@ -39,9 +47,9 @@ registered option. It is excluded from the 32-option count.
 | `--coding-signs`, `--coding-sigf`, `--coding-vpred` | `signs`, `significance`, `vertical_prediction` |
 | `--coding-raw`, `--cap-compat` | Inverted `raw_mode_disabled`, `cap_compat` |
 | `--color-transform`, `--lossless` | `color_transform`, `lossless` |
-| `--stream-profile`, `--stream-level` | `profile_override`, `level_override`; CLI name/number parsing remains frontend work |
+| `--stream-profile`, `--stream-level` | checked automatic/explicit profile and level declarations; exact raw session overrides remain available |
 | `--profile` | `cpu_profile` (`latency` / `cpu`) |
-| `--packetization-mode` | Frame packet ranges or incremental `Encoder::packets` |
+| `--packetization-mode` | Frame packet ranges or incremental `EncoderSession::packets` |
 
 These are **22 encoder option names backed by existing codec controls**. The
 remaining registered options are implemented in the frontend. Decoder `--proxy-mode`, `--output-msb-aligned` and

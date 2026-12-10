@@ -63,11 +63,11 @@ fn k_dequant_deadzone(token: Token, coeff: &mut [u16], gcli: &[u8], gtli: u8) {
 
 pub(crate) fn quantize(coeff: &mut [u16], gcli: &[u8], gtli: u8, kind: QuantType) -> Result<()> {
     if gtli > 15 || gcli.len() < coeff.len().div_ceil(4) {
-        return Err(Error::BadParameter);
+        return crate::error::located(Error::BadParameter);
     }
     if kind == QuantType::Deadzone {
         if gcli[..coeff.len().div_ceil(4)].iter().any(|&g| g > 15) {
-            return Err(Error::BadParameter);
+            return crate::error::located(Error::BadParameter);
         }
         attuned!(
             k_quant_deadzone(coeff, gcli, gtli),
@@ -90,7 +90,7 @@ fn uniform_quant(_token: Token, coeff: &mut [u16], gcli: &[u8], gtli: u8) -> Res
     for (i, v) in coeff.iter_mut().enumerate() {
         let g = gcli[i / 4];
         if g > 15 {
-            return Err(Error::BadParameter);
+            return crate::error::located(Error::BadParameter);
         }
         if g <= gtli {
             *v = 0;
@@ -107,9 +107,67 @@ fn uniform_quant(_token: Token, coeff: &mut [u16], gcli: &[u8], gtli: u8) -> Res
     Ok(())
 }
 
+#[attune(_*_t, +v4(cfg(avx512)), +v4x(cfg(avx512)), define(u16x16))]
+fn k_dequant_inv_sign_deadzone(token: Token, coeff: &mut [u16], gcli: &[u8], gtli: u8) {
+    let midpoint = if gtli == 0 { 0 } else { 1u16 << (gtli - 1) };
+    let zero = u16x16::zero_t(token);
+    let magnitude = u16x16::splat_t(token, 0x7fff);
+    let sign_bit = u16x16::splat_t(token, 0x8000);
+    let midpoint_v = u16x16::splat_t(token, midpoint);
+    let threshold = u16x16::splat_t(token, gtli as u16);
+    let signed_limit = u16x16::splat_t(token, 128);
+    let n = coeff.len() / 16 * 16;
+    let (head, tail) = coeff.as_chunks_mut::<16>();
+    for (out, groups) in head.iter_mut().zip(gcli.as_chunks::<4>().0) {
+        let g = u16x16::from_array_t(token, core::array::from_fn(|i| groups[i / 4] as u16));
+        let data = u16x16::load_t(token, out);
+        let mag = data & magnitude;
+        // GCLI values 128..255 are inactive negative signed codes in the C contract.
+        let active = g.simd_gt(threshold) & g.simd_lt(signed_limit) & mag.simd_ne(zero);
+        let dequantized = data | (active & midpoint_v);
+        let negative = (dequantized & sign_bit).simd_ne(zero);
+        let negated = zero - (dequantized & magnitude);
+        u16x16::blend(negative, negated, dequantized).store(out);
+    }
+    for (group, data) in tail.chunks_mut(4).enumerate() {
+        let active = (gcli[n / 4 + group] as i8) > gtli as i8;
+        for v in data {
+            if active && gtli != 0 && *v & 0x7fff != 0 {
+                *v |= midpoint;
+            }
+            *v = if *v & 0x8000 != 0 {
+                (*v & 0x7fff).wrapping_neg()
+            } else {
+                *v
+            };
+        }
+    }
+}
+
+/// Deadzone reconstruction and sign-magnitude inversion in one row-local pass.
+/// This deliberately preserves the separate implementation's validation and
+/// corrupt-GCLI rules while avoiding a second walk over the coefficient row.
+pub(crate) fn dequantize_inv_sign_deadzone(coeff: &mut [u16], gcli: &[u8], gtli: u8) -> Result<()> {
+    if gtli > 15 || gcli.len() < coeff.len().div_ceil(4) {
+        return crate::error::located(Error::InvalidBitstream);
+    }
+    attuned!(
+        k_dequant_inv_sign_deadzone(coeff, gcli, gtli),
+        [
+            _v4x(cfg(avx512)),
+            _v4(cfg(avx512)),
+            _v3,
+            _neon,
+            _wasm128,
+            _scalar
+        ]
+    );
+    Ok(())
+}
+
 pub(crate) fn dequantize(coeff: &mut [u16], gcli: &[u8], gtli: u8, uniform: bool) -> Result<()> {
     if gtli > 15 || gcli.len() < coeff.len().div_ceil(4) {
-        return Err(Error::InvalidBitstream);
+        return crate::error::located(Error::InvalidBitstream);
     }
     if gtli == 0 {
         return Ok(());
@@ -139,7 +197,7 @@ fn uniform_dequant(_token: Token, coeff: &mut [u16], gcli: &[u8], gtli: u8) -> R
             {
                 let scale = g - gtli as i32 + 1;
                 if !(1..32).contains(&scale) {
-                    return Err(Error::InvalidBitstream);
+                    return crate::error::located(Error::InvalidBitstream);
                 }
                 let sign = *v & 0x8000;
                 let mut val = *v & 0x7fff;
@@ -407,6 +465,44 @@ mod parity {
         });
         std::eprintln!("{report}");
     }
+    #[test]
+    fn fused_deadzone_inv_sign_matches_separate_passes_exactly() {
+        use archmage::testing::{CompileTimePolicy, for_each_token_permutation};
+        let report = for_each_token_permutation(CompileTimePolicy::Fail, |permutation| {
+            for gtli in 0..=15 {
+                for n in 0usize..=257 {
+                    let data: Vec<u16> = (0..n)
+                        .map(|i| match i % 9 {
+                            0 => 0,
+                            1 => 0x8000,
+                            2 => 0x7fff,
+                            3 => 0xffff,
+                            4 => 1,
+                            _ => (i * 7919 + n * 37 + gtli as usize) as u16,
+                        })
+                        .collect();
+                    let gcli: Vec<u8> = (0..n.div_ceil(4))
+                        .map(|i| match (i + n + gtli as usize) % 11 {
+                            0 => 0,
+                            1 => 15,
+                            2 => 127,
+                            3 => 128,
+                            4 => 255,
+                            x => (x * 3 + gtli as usize) as u8,
+                        })
+                        .collect();
+                    let mut expected = data.clone();
+                    dequantize(&mut expected, &gcli, gtli, false).unwrap();
+                    crate::kernels::inv_sign(&mut expected);
+                    let mut actual = data;
+                    dequantize_inv_sign_deadzone(&mut actual, &gcli, gtli).unwrap();
+                    assert_eq!(actual, expected, "gtli={gtli} n={n} {permutation}");
+                }
+            }
+        });
+        std::eprintln!("{report}");
+    }
+
     #[test]
     fn all_truncation_positions_match_real_c() {
         for gtli in 0..=15 {

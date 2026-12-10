@@ -58,6 +58,10 @@ to available CPUs, with a diagnostic when capped. This preserves the CLI's
 minimum-work default, rather than the library's zero-means-auto default. It does
 not reproduce SVT's internal stage-thread counts.
 
+`--fps N[/D]` declares the frame/field rate used by automatic stream-level
+selection (for example `--fps 30000/1001`). It does not pace processing.
+`--limit-fps` only paces file replay and does not change the codestream.
+
 `--asm` sets a runtime ceiling before workers start. `c` and legacy x86 ceilings
 select the scalar kernel family; `avx2` disables AVX-512 and GFNI-specific tiers.
 `max` permits all compiled, supported tiers. `neon` requires ARM64. No unsupported

@@ -29,8 +29,8 @@ impl Error {
     fn from_io(e: std::io::Error) -> Self {
         Self::io(format!("file I/O failed: {e}"))
     }
-    fn from_codec(e: jpeg_xs::Error) -> Self {
-        Self::codec(e.to_string())
+    fn from_codec(e: jpeg_xs::At<jpeg_xs::Error>) -> Self {
+        Self::codec(e.error().to_string())
     }
     fn context(mut self, text: impl AsRef<str>) -> Self {
         self.message = format!("{}: {}", text.as_ref(), self.message);

@@ -65,7 +65,7 @@ impl Drop for CDecoder {
 #[allow(clippy::too_many_arguments)]
 pub(super) fn pipeline_latency(
     frames: &[PipelineFrame<'_>],
-    cfg: EncoderConfig,
+    cfg: EncoderSessionConfig,
     rounds: usize,
     shared: bool,
     calls: bool,
@@ -95,7 +95,7 @@ pub(super) fn pipeline_latency(
     assert_eq!(error, 0);
     assert!(!d.0.is_null());
     let mut cbytes = vec![0; capacity as usize];
-    let mut encoder = Encoder::new(cfg).unwrap();
+    let mut encoder = EncoderSession::new(cfg).unwrap();
     let layout = encoder.layout();
     let instrides = layout.planes.map(|p| p.width);
     let strides = layout.planes.map(|p| p.width + 7);
@@ -427,7 +427,7 @@ pub(super) fn pipeline_latency(
 fn pooled_next<'s>(
     pool: Option<&rayon_core::ThreadPool>,
     session: &'s mut PacketEncoder<'_>,
-) -> Result<Option<&'s [u8]>, Error> {
+) -> Result<Option<&'s [u8]>> {
     if let Some(pool) = pool {
         pool.install(move || session.next_packet())
     } else {
@@ -438,7 +438,7 @@ fn pooled_next<'s>(
 fn queue_recv<T>(
     receiver: &std::sync::mpsc::Receiver<T>,
     cooperative: bool,
-) -> Result<T, std::sync::mpsc::RecvError> {
+) -> std::result::Result<T, std::sync::mpsc::RecvError> {
     if !cooperative {
         return receiver.recv();
     }

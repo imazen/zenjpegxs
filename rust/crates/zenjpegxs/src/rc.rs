@@ -1,7 +1,7 @@
 //! Release RateControl.c and PrecinctEnc.c. Cache traversal is part of the bitstream contract.
 use crate::{
     binary_search::{BinarySearch, SearchResult, Step},
-    encoder::EncoderConfig,
+    encoder::EncoderSessionConfig,
     error::{Error, Result},
     pi::*,
     pi_enc::PiEnc,
@@ -26,7 +26,7 @@ struct LineCosts {
     signs: [u16; 16],
 }
 impl LineCosts {
-    fn prepare(&mut self, coeff: &[u16], gcli: &[u8], sig: &[u8], cfg: &EncoderConfig) {
+    fn prepare(&mut self, coeff: &[u16], gcli: &[u8], sig: &[u8], cfg: &EncoderSessionConfig) {
         let mut histogram = gcli_histogram(gcli);
         self.planes[15] = 0;
         self.nonzero[15] = 0;
@@ -121,6 +121,8 @@ pub(crate) struct Precinct {
     pub total: u32,
     pub retrieved: u32,
     pub cut: bool,
+    pub rc_hint_q: u8,
+    pub rc_hint_valid: bool,
     pub raw: [u8; 30],
     pub sig_size: [u32; 30],
     pub gcli_size: [u32; 30],
@@ -149,6 +151,8 @@ impl Precinct {
             total: 0,
             retrieved: 0,
             cut: false,
+            rc_hint_q: 0,
+            rc_hint_valid: false,
             raw: [0; 30],
             sig_size: [0; 30],
             gcli_size: [0; 30],
@@ -197,7 +201,7 @@ impl Precinct {
     pub(crate) fn component_mut(&mut self, c: usize) -> &mut [u16] {
         &mut self.coeff[self.components[c].clone()]
     }
-    pub(crate) fn prepare_costs(&mut self, pi: &Pi, cfg: &EncoderConfig) {
+    pub(crate) fn prepare_costs(&mut self, pi: &Pi, cfg: &EncoderSessionConfig) {
         for c in 0..pi.comps_num as usize {
             for b in 0..pi.components[c].bands_num as usize {
                 for line in
@@ -341,7 +345,7 @@ fn band_methods(
     p: &mut Precinct,
     top: Option<&Precinct>,
     pi: &Pi,
-    cfg: &EncoderConfig,
+    cfg: &EncoderSessionConfig,
     vpred: bool,
     signs: SignHandling,
 ) -> Result<()> {
@@ -465,7 +469,7 @@ pub(crate) fn budget(
     p: &mut Precinct,
     top: Option<&Precinct>,
     pi: &Pi,
-    cfg: &EncoderConfig,
+    cfg: &EncoderSessionConfig,
     vpred: bool,
     signs: SignHandling,
 ) -> Result<u32> {
@@ -503,12 +507,363 @@ pub(crate) fn budget(
     }
     Ok(total)
 }
+#[derive(Clone, Copy, Default)]
+struct FastLineCost {
+    data: u32,
+    sig: u32,
+    gcli: u32,
+}
+
+#[derive(Clone, Copy, Default)]
+struct FastBandCost {
+    method: u8,
+    lines: [FastLineCost; MAX_BAND_LINES],
+}
+
+fn eval_packet_bytes_fast(
+    data_bits: u32,
+    sig_bits: u32,
+    gcli_bits: u32,
+    raw_enabled: bool,
+    raw_bytes: u32,
+) -> u32 {
+    let data = data_bits.div_ceil(8);
+    let sig = sig_bits.div_ceil(8);
+    let gcli = gcli_bits.div_ceil(8);
+    data + if raw_enabled && sig + gcli > raw_bytes {
+        raw_bytes
+    } else {
+        sig + gcli
+    }
+}
+
+fn eval_band_lines_fast(
+    p: &Precinct,
+    pi: &Pi,
+    cfg: &EncoderSessionConfig,
+    c: usize,
+    b: usize,
+    gtli: u8,
+) -> FastBandCost {
+    let bi = pi.p_info[p.info].b_info[c][b];
+    let rows = bi.height as usize;
+    let gw = bi.gcli_width as usize;
+    let sw = bi.significance_width as usize;
+    let band = &p.bands[c][b];
+    let t = gtli as usize;
+    let mut out = FastBandCost::default();
+    let mut best = 0;
+    let mut with_significance = 0;
+    for (y, line) in band.lines[..rows].iter().enumerate() {
+        let costs = &line.costs;
+        let planes = costs.planes[t];
+        let sum_data = planes + u32::from(costs.nonzero[t]);
+        let gcli = planes + gw as u32;
+        out.lines[y] = FastLineCost {
+            data: sum_data * 4,
+            sig: 0,
+            gcli,
+        };
+        best += gcli;
+        with_significance += sw as u32 + gcli - u32::from(costs.removed[t]);
+    }
+    if cfg.significance && rows != 0 && best > with_significance {
+        out.method = 2;
+        for (y, line) in band.lines[..rows].iter().enumerate() {
+            out.lines[y].sig = sw as u32;
+            out.lines[y].gcli -= u32::from(line.costs.removed[t]);
+        }
+    }
+    out
+}
+
+fn eval_q_budget_fast(
+    p: &Precinct,
+    pi: &Pi,
+    pe: &PiEnc,
+    cfg: &EncoderSessionConfig,
+    q: u8,
+) -> (bool, u32) {
+    let mut pkt_data = [0u32; MAX_PACKETS];
+    let mut pkt_sig = [0u32; MAX_PACKETS];
+    let mut pkt_gcli = [0u32; MAX_PACKETS];
+    let mut empty = true;
+    for pb in &pe.bands_by_priority[..pe.bands_by_priority_num] {
+        let c = pb.comp_id as usize;
+        let b = pb.band_id as usize;
+        let gtli = compute_truncation(pb.gain, pb.priority, q, 0);
+        empty &= gtli == TRUNCATION_MAX;
+        let rows = pi.p_info[p.info].b_info[c][b].height as usize;
+        if rows == 0 {
+            continue;
+        }
+        let eval = eval_band_lines_fast(p, pi, cfg, c, b, gtli);
+        for (l, line) in eval.lines[..rows].iter().enumerate() {
+            let packet = pb.pkt_idx[l] as usize;
+            debug_assert!(packet < pi.packets_num as usize);
+            pkt_data[packet] += line.data;
+            pkt_sig[packet] += line.sig;
+            pkt_gcli[packet] += line.gcli;
+        }
+    }
+    let mut total = 0;
+    for packet in 0..pi.packets_num as usize {
+        total += eval_packet_bytes_fast(
+            pkt_data[packet],
+            pkt_sig[packet],
+            pkt_gcli[packet],
+            !cfg.raw_mode_disabled,
+            pi.p_info[p.info].packet_size_gcli_raw_bytes[packet],
+        );
+    }
+    (empty, total)
+}
+
+fn search_quant_fast(
+    p: &Precinct,
+    pi: &Pi,
+    pe: &PiEnc,
+    cfg: &EncoderSessionConfig,
+    available: u32,
+) -> Result<u8> {
+    let max_q = pe.max_quant as i32;
+    let mut lo = 0i32;
+    let mut hi = max_q;
+    let mut best = -1i32;
+    let mut hint = if p.rc_hint_valid { p.rc_hint_q } else { 6 };
+    if i32::from(hint) > max_q {
+        hint = (max_q >> 1) as u8;
+    }
+    let hint = i32::from(hint);
+    let (empty, mut cost) = eval_q_budget_fast(p, pi, pe, cfg, hint as u8);
+    if empty {
+        hi = hint - 1;
+    } else if cost <= available {
+        best = hint;
+        hi = hint - 1;
+        if hi >= lo {
+            let (empty, c) = eval_q_budget_fast(p, pi, pe, cfg, hi as u8);
+            cost = c;
+            if empty {
+                hi -= 1;
+            } else if cost <= available {
+                best = hi;
+                hi -= 1;
+            } else {
+                lo = hi + 1;
+            }
+        }
+    } else {
+        lo = hint + 1;
+        if lo <= hi {
+            let (empty, c) = eval_q_budget_fast(p, pi, pe, cfg, lo as u8);
+            cost = c;
+            if empty {
+                hi = lo - 1;
+            } else if cost <= available {
+                best = lo;
+                hi = lo - 1;
+            } else {
+                lo += 1;
+            }
+        }
+    }
+    while lo <= hi {
+        let mid = (lo + hi) >> 1;
+        let (empty, cost) = eval_q_budget_fast(p, pi, pe, cfg, mid as u8);
+        if empty {
+            hi = mid - 1;
+        } else if cost <= available {
+            best = mid;
+            hi = mid - 1;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    if best < 0 {
+        return crate::error::located(Error::EncodeFrame);
+    }
+    Ok(best as u8)
+}
+
+#[derive(Clone, Copy)]
+struct FastState {
+    gtli: [u8; MAX_BANDS],
+    bands: [FastBandCost; MAX_BANDS],
+    pkt_data: [u32; MAX_PACKETS],
+    pkt_sig: [u32; MAX_PACKETS],
+    pkt_gcli: [u32; MAX_PACKETS],
+    total: u32,
+}
+
+fn build_fast_state(
+    p: &Precinct,
+    pi: &Pi,
+    pe: &PiEnc,
+    cfg: &EncoderSessionConfig,
+    q: u8,
+) -> FastState {
+    let mut state = FastState {
+        gtli: [0; MAX_BANDS],
+        bands: [FastBandCost::default(); MAX_BANDS],
+        pkt_data: [0; MAX_PACKETS],
+        pkt_sig: [0; MAX_PACKETS],
+        pkt_gcli: [0; MAX_PACKETS],
+        total: 0,
+    };
+    for (k, pb) in pe.bands_by_priority[..pe.bands_by_priority_num]
+        .iter()
+        .enumerate()
+    {
+        let c = pb.comp_id as usize;
+        let b = pb.band_id as usize;
+        let gtli = compute_truncation(pb.gain, pb.priority, q, 0);
+        state.gtli[k] = gtli;
+        let rows = pi.p_info[p.info].b_info[c][b].height as usize;
+        if rows == 0 {
+            continue;
+        }
+        state.bands[k] = eval_band_lines_fast(p, pi, cfg, c, b, gtli);
+        for (l, line) in state.bands[k].lines[..rows].iter().enumerate() {
+            let packet = pb.pkt_idx[l] as usize;
+            debug_assert!(packet < pi.packets_num as usize);
+            state.pkt_data[packet] += line.data;
+            state.pkt_sig[packet] += line.sig;
+            state.pkt_gcli[packet] += line.gcli;
+        }
+    }
+    for packet in 0..pi.packets_num as usize {
+        state.total += eval_packet_bytes_fast(
+            state.pkt_data[packet],
+            state.pkt_sig[packet],
+            state.pkt_gcli[packet],
+            !cfg.raw_mode_disabled,
+            pi.p_info[p.info].packet_size_gcli_raw_bytes[packet],
+        );
+    }
+    state
+}
+
+fn fast_state_total(
+    precinct: &Precinct,
+    pi: &Pi,
+    cfg: &EncoderSessionConfig,
+    state: &FastState,
+) -> u32 {
+    (0..pi.packets_num as usize)
+        .map(|packet| {
+            eval_packet_bytes_fast(
+                state.pkt_data[packet],
+                state.pkt_sig[packet],
+                state.pkt_gcli[packet],
+                !cfg.raw_mode_disabled,
+                pi.p_info[precinct.info].packet_size_gcli_raw_bytes[packet],
+            )
+        })
+        .sum()
+}
+
+fn search_qr_fast(
+    p: &mut Precinct,
+    pi: &Pi,
+    pe: &PiEnc,
+    cfg: &EncoderSessionConfig,
+    available: u32,
+) -> Result<(u8, u8, u32)> {
+    #[cfg(test)]
+    let legacy = {
+        let q = search_quant(p, None, pi, pe, cfg, available, false, SignHandling::Off)?;
+        let (r, data) =
+            search_refine(p, None, pi, pe, cfg, q, available, false, SignHandling::Off)?;
+        p.reset(pi);
+        (q, r, data)
+    };
+    let q = search_quant_fast(p, pi, pe, cfg, available)?;
+    let mut state = build_fast_state(p, pi, pe, cfg, q);
+    let mut best_r = 0u8;
+    let mut cursor = 0usize;
+    let bands = &pe.bands_by_priority[..pe.bands_by_priority_num];
+    for r in 0..pe.max_refinement as u8 {
+        while cursor < bands.len() && bands[cursor].priority < r {
+            cursor += 1;
+        }
+        let mut end = cursor;
+        while end < bands.len() && bands[end].priority == r {
+            end += 1;
+        }
+        if cursor == end {
+            best_r = r + 1;
+            continue;
+        }
+
+        let mut candidate = state;
+        let mut any = false;
+        for j in cursor..end {
+            let pb = bands[j];
+            let c = pb.comp_id as usize;
+            let b = pb.band_id as usize;
+            let rows = pi.p_info[p.info].b_info[c][b].height as usize;
+            let new_gtli = compute_truncation(pb.gain, pb.priority, q, r + 1);
+            if rows == 0 {
+                candidate.gtli[j] = new_gtli;
+                continue;
+            }
+            if new_gtli == candidate.gtli[j] {
+                continue;
+            }
+            any = true;
+            let eval = eval_band_lines_fast(p, pi, cfg, c, b, new_gtli);
+            for (l, line) in eval.lines[..rows].iter().enumerate() {
+                let packet = pb.pkt_idx[l] as usize;
+                debug_assert!(packet < pi.packets_num as usize);
+                candidate.pkt_data[packet] =
+                    candidate.pkt_data[packet] - candidate.bands[j].lines[l].data + line.data;
+                candidate.pkt_sig[packet] =
+                    candidate.pkt_sig[packet] - candidate.bands[j].lines[l].sig + line.sig;
+                candidate.pkt_gcli[packet] =
+                    candidate.pkt_gcli[packet] - candidate.bands[j].lines[l].gcli + line.gcli;
+            }
+            candidate.gtli[j] = new_gtli;
+            candidate.bands[j] = eval;
+        }
+        if !any {
+            state = candidate;
+            best_r = r + 1;
+            cursor = end;
+            continue;
+        }
+        candidate.total = fast_state_total(p, pi, cfg, &candidate);
+        if candidate.total <= available {
+            state = candidate;
+            best_r = r + 1;
+            cursor = end;
+        } else {
+            break;
+        }
+    }
+
+    if p.truncation(pi, q, best_r) {
+        return crate::error::located(Error::EncodeFrame);
+    }
+    let data = budget(p, None, pi, cfg, false, SignHandling::Off)?;
+    debug_assert_eq!(data, state.total);
+    p.rc_hint_q = q;
+    p.rc_hint_valid = true;
+    let result = (q, best_r, data);
+    #[cfg(test)]
+    assert_eq!(
+        result, legacy,
+        "fast and legacy rate-control decisions differ"
+    );
+    Ok(result)
+}
+
 fn search_quant(
     p: &mut Precinct,
     top: Option<&Precinct>,
     pi: &Pi,
     pe: &PiEnc,
-    cfg: &EncoderConfig,
+    cfg: &EncoderSessionConfig,
     available: u32,
     vpred: bool,
     signs: SignHandling,
@@ -527,7 +882,7 @@ fn search_quant(
     let mut step = Step::Begin;
     let q = loop {
         match search.next(step) {
-            SearchResult::Error => return Err(Error::EncodeFrame),
+            SearchResult::Error => return crate::error::located(Error::EncodeFrame),
             SearchResult::Found(q) => break q as u8,
             SearchResult::Continue(q) => {
                 if p.truncation(pi, q as u8, 0) {
@@ -563,14 +918,14 @@ fn search_quant(
             return Ok(test);
         }
     }
-    Err(Error::EncodeFrame)
+    crate::error::located(Error::EncodeFrame)
 }
 fn search_refine(
     p: &mut Precinct,
     top: Option<&Precinct>,
     pi: &Pi,
     pe: &PiEnc,
-    cfg: &EncoderConfig,
+    cfg: &EncoderSessionConfig,
     q: u8,
     available: u32,
     vpred: bool,
@@ -586,7 +941,7 @@ fn search_refine(
     let mut last = None;
     loop {
         match search.next(step) {
-            SearchResult::Error => return Err(Error::EncodeFrame),
+            SearchResult::Error => return crate::error::located(Error::EncodeFrame),
             SearchResult::Found(r) => {
                 let cost = if let Some((test, cost)) = last {
                     if test == r {
@@ -623,7 +978,7 @@ pub(crate) fn precinct(
     mut top: Option<&mut Precinct>,
     pi: &Pi,
     pe: &PiEnc,
-    cfg: &EncoderConfig,
+    cfg: &EncoderSessionConfig,
     available: u32,
 ) -> Result<()> {
     let vpred = cfg.vertical_prediction != VerticalPrediction::Disabled;
@@ -635,17 +990,17 @@ pub(crate) fn precinct(
         p.padding = 0;
         p.total = p.headers(pi) + budget(p, top.as_deref(), pi, cfg, vpred, signs)?;
         return if p.total > crate::header::PRECINCT_MAX_BYTES {
-            Err(Error::EncodeFrame)
+            crate::error::located(Error::EncodeFrame)
         } else {
             Ok(())
         };
     }
     if available > crate::header::PRECINCT_MAX_BYTES {
-        return Err(Error::EncodeFrame);
+        return crate::error::located(Error::EncodeFrame);
     }
     let headers = p.headers(pi);
     if available <= headers {
-        return Err(Error::ImpossibleCompression);
+        return crate::error::located(Error::ImpossibleCompression);
     }
     if vpred
         && let Some(top) = top.as_mut()
@@ -655,21 +1010,29 @@ pub(crate) fn precinct(
         top.need_recalculate = false;
     }
     let data_available = available - headers;
-    let q = search_quant(p, top.as_deref(), pi, pe, cfg, data_available, vpred, signs)?;
-    let (r, data) = search_refine(
-        p,
-        top.as_deref(),
-        pi,
-        pe,
-        cfg,
-        q,
-        data_available,
-        vpred,
-        signs,
-    )?;
+    let fast = !vpred && signs == SignHandling::Off;
+    let (q, r, data) = if fast {
+        search_qr_fast(p, pi, pe, cfg, data_available)?
+    } else {
+        let q = search_quant(p, top.as_deref(), pi, pe, cfg, data_available, vpred, signs)?;
+        let (r, data) = search_refine(
+            p,
+            top.as_deref(),
+            pi,
+            pe,
+            cfg,
+            q,
+            data_available,
+            vpred,
+            signs,
+        )?;
+        (q, r, data)
+    };
     p.quant = q;
     p.refinement = r;
-    p.padding = data_available.checked_sub(data).ok_or(Error::EncodeFrame)?;
+    p.padding = data_available
+        .checked_sub(data)
+        .ok_or_else(|| whereat::at!(Error::EncodeFrame))?;
     p.total = available;
     Ok(())
 }
@@ -677,7 +1040,7 @@ pub(crate) fn slice(
     precincts: &mut [Precinct],
     pi: &Pi,
     pe: &PiEnc,
-    cfg: &EncoderConfig,
+    cfg: &EncoderSessionConfig,
     available: u32,
 ) -> Result<()> {
     let signs = if cfg.signs == SignHandling::Full {
@@ -687,7 +1050,7 @@ pub(crate) fn slice(
     };
     let n = precincts.len();
     if available.div_ceil(n as u32) > crate::header::PRECINCT_MAX_BYTES {
-        return Err(Error::EncodeFrame);
+        return crate::error::located(Error::EncodeFrame);
     }
     let headers: u32 = precincts
         .iter_mut()
@@ -697,7 +1060,7 @@ pub(crate) fn slice(
         })
         .sum();
     if available <= headers {
-        return Err(Error::ImpossibleCompression);
+        return crate::error::located(Error::ImpossibleCompression);
     }
     let avail = available - headers;
     let mut search = BinarySearch::new(
@@ -709,7 +1072,7 @@ pub(crate) fn slice(
     let mut step = Step::Begin;
     let q = loop {
         match search.next(step) {
-            SearchResult::Error => return Err(Error::EncodeFrame),
+            SearchResult::Error => return crate::error::located(Error::EncodeFrame),
             SearchResult::Found(q) => break q as u8,
             SearchResult::Continue(q) => {
                 let mut total = 0;
@@ -740,7 +1103,7 @@ pub(crate) fn slice(
     let mut step = Step::Begin;
     let r = loop {
         match search.next(step) {
-            SearchResult::Error => return Err(Error::EncodeFrame),
+            SearchResult::Error => return crate::error::located(Error::EncodeFrame),
             SearchResult::Found(r) => break r as u8,
             SearchResult::Continue(r) => {
                 let mut total = 0;
@@ -767,10 +1130,12 @@ pub(crate) fn slice(
         p.quant = q;
         p.refinement = r;
         if p.truncation(pi, q, r) {
-            return Err(Error::EncodeFrame);
+            return crate::error::located(Error::EncodeFrame);
         }
         let data = budget(p, None, pi, cfg, false, signs)?;
-        padding = padding.checked_sub(data).ok_or(Error::EncodeFrame)?;
+        padding = padding
+            .checked_sub(data)
+            .ok_or_else(|| whereat::at!(Error::EncodeFrame))?;
         p.padding = if i + 1 == n { padding } else { 0 };
         p.total += data + p.padding;
     }

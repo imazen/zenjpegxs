@@ -1,0 +1,92 @@
+{
+  "scope": "Shared-contract API review; enumerated conformance and independent pixel gates, not exhaustive coverage or latency measurement",
+  "source_parent": "773f6e2d0031",
+  "source_sha256": {
+    "rust/crates/zenjpegxs/src/codec.rs": "38c73ac93860f8a3727adba5b2ad3d88b16a46519923e399173aee7384ed5782",
+    "rust/crates/zenjpegxs/src/codec/incremental.rs": "b056d64ecc17c5e6dd6e1102be85eb759115ecb42e2b3750cf3e82aac0ec503e",
+    "rust/crates/zenjpegxs/src/codec/media.rs": "0385031d0a42b0e6bfbcb144d4f16b7c7136a34ffa177507a15fac361f24713b",
+    "rust/crates/zenjpegxs/tests/shared_contracts.rs": "ce7ef79e5d0f28bd102d08d55541ebe9e37fae6218f0d17850d45a76b4e093d4",
+    "rust/crates/zenjpegxs/tests/media_contracts.rs": "b320424eb9d9cddc8c0f469bc78adba8969c43d0a1b21606cdda91c445b8bb3a",
+    "rust/Cargo.lock": "c422b439b6a7f602c74cf0e35ad492d018159c5d7f2ea7757ae266a29e5c7e18"
+  },
+  "dependencies": {
+    "zencodec_main": "1fb997bb88e7405e6a315bf1f0b22f71e99be272",
+    "zenpixels_cohort": "fde59b96632557592cffa9b7301acd8db96ed078",
+    "graph": "Pinned git contracts and paired registry patch; no external codec in the product dependency graph"
+  },
+  "linux": {
+    "commands": "just shared-contract-check; just shared-contract-no-std-test",
+    "workspace": "all-targets, media and AVX-512; existing product units 59/59 and private FFI duplicate units 59/59",
+    "shared_image": {
+      "passed": 12,
+      "failed": 0,
+      "ignored": 0
+    },
+    "shared_media": {
+      "passed": 3,
+      "failed": 0,
+      "ignored": 0
+    },
+    "no_std_runtime": "Same 12 image + 3 media tests pass with product std disabled; harness/development dependencies retain std",
+    "other_checks": [
+      "warnings-denied workspace all-target Clippy",
+      "workspace doctests",
+      "no_std + media product compile",
+      "wasm32-unknown-unknown no_std + media product compile",
+      "Rust 1.89 no_std + media product compile"
+    ],
+    "run_heavy_lines": [
+      "run-heavy: done rc=0 1s | peak-RSS 0.24GiB | min-avail 25235MiB | peak-load 0.40",
+      "run-heavy: done rc=0 14s | peak-RSS 0.30GiB | min-avail 24450MiB | peak-load 0.61",
+      "run-heavy: done rc=0 0s | peak-RSS 0.27GiB | min-avail 25116MiB | peak-load 0.59",
+      "run-heavy: done rc=0 0s | peak-RSS 0.16GiB | min-avail 24902MiB | peak-load 0.59",
+      "run-heavy: done rc=0 0s | peak-RSS 0.16GiB | min-avail 24866MiB | peak-load 0.55",
+      "run-heavy: done rc=0 0s | peak-RSS 0.23GiB | min-avail 24906MiB | peak-load 0.55",
+      "run-heavy: done rc=0 1s | peak-RSS 0.25GiB | min-avail 25242MiB | peak-load 0.64"
+    ]
+  },
+  "macos_arm64": {
+    "product_units": 59,
+    "image_integration": 12,
+    "media_integration": 3,
+    "failed": 0,
+    "ignored": 0,
+    "source_identity": "All three adapter module SHA-256 values matched Linux source",
+    "run_heavy_lines": [
+      "run-heavy: done rc=0 5s | peak-RSS 0.28GiB | min-avail 9039MiB | peak-load 1.84"
+    ],
+    "availability_note": "The macOS wrapper labels reclaimable-page availability as a proxy; no cgroup cap claim"
+  },
+  "independent_pixels": {
+    "media_configurations": 16,
+    "media_source_and_C_decoded_frames": 48,
+    "strided_packed_C_decoded_frames": 4,
+    "media_axes": "RGB/RGBA/YUV422/YUV420 x 8/10/12/14 bits; 3 changing frames, padded rows and explicit code placement",
+    "packed_axes": "RGB8/RGBA8 x fixed-rate/lossless, padded packed source; C pixels equal Rust output, source pixels also exact when lossless"
+  },
+  "incremental": "Current testkit contract and capability checks on fixed-rate/lossless RGB, RCT RGB and RGBA; one-byte and larger chunking, truncation and cancellation. Controlled CodecSet path additionally tests suspension, managed retention, early rows, completed details and zero-budget refusal.",
+  "failing_first_controls": {
+    "sink_begin_timeout": "1 failed before; original timeout and no later sink effects pass after",
+    "external_color": "2 failed before; narrow RGB range and incompatible grayscale ICC controls pass after"
+  },
+  "limits": [
+    "Shared packed image route is 8-bit RGB/RGBA; native/media component routes are broader",
+    "Image encoding and media session publication use complete frames; native packet output remains separate",
+    "Lossless incremental decode buffers the complete compressed frame",
+    "StorageBudget covers retained compressed copies, excluding native and transient scratch",
+    "max_memory_bytes is refused; full phase/progress reporting remains open",
+    "No new throughput, paced deadline or transport latency measurement",
+    "No refresh of the complete upstream registered/application/video fixture suite",
+    "Native Windows/Windows ARM64 execution not refreshed in this gate"
+  ],
+  "artifact_directory": "artifact-archive/zenjpegxs/shared-contracts-20261110",
+  "artifact_sha256": {
+    "qualification.log": "aa1d49dc8fc8a117f8380dab4c38e560aeee8279bbf89ab48ea3f0a491e79425",
+    "no-std-runtime.log": "2bd231467a2bf293c21731674e6bc09a8fafb0c9c6f4eb503bc62bd4ff0cf2a9",
+    "mac-arm64.log": "c89a7dbe542e6f3767d6b999927d4ed22251faa18b5af904c126d11df45174d6",
+    "sink-cancel-before.log": "1be6c5dd133ab8fbf84b00760a2e9232b70cd397ce2f195f94cbf3eb82633c6c",
+    "sink-cancel-after.log": "09c5cc54f9b0f00bc696beb1e1e0604e55f7a16e9516148b2db430d82f845cb0",
+    "external-color-before.log": "f6456697774adfaa770a9e61882393845359ab712c077e38826adfc5329b4b78",
+    "external-color-after.log": "9335dc858ec44910f89f0f002d2cc4e631b23c75beb4f0f4abbb7ab186df1e0b"
+  }
+}

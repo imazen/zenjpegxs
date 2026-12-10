@@ -41,7 +41,10 @@ pub unsafe extern "C" fn xs_rust_pi_new(
                 Box::into_raw(Box::new(pi)).cast()
             }
             Err(e) => {
-                *status = crate::decoder_error(e);
+                *status = {
+                    let (error, _) = e.decompose();
+                    crate::decoder_error(error)
+                };
                 core::ptr::null_mut()
             }
         }
@@ -76,7 +79,10 @@ pub unsafe extern "C" fn xs_rust_pi_proxy(
                 Box::into_raw(Box::new(pi)).cast()
             }
             Err(e) => {
-                *status = crate::decoder_error(e);
+                *status = {
+                    let (error, _) = e.decompose();
+                    crate::decoder_error(error)
+                };
                 core::ptr::null_mut()
             }
         }

@@ -166,7 +166,7 @@ fn main() {
     let uniform = std::env::var_os("XS_BENCH_UNIFORM").is_some();
     let lossless = std::env::var_os("XS_BENCH_LOSSLESS").is_some();
     assert!(!(uniform && lossless), "choose one explicit benchmark mode");
-    let cfg = EncoderConfig {
+    let cfg = EncoderSessionConfig {
         lossless,
         quantization: if uniform {
             QuantType::Uniform
@@ -257,7 +257,7 @@ fn main() {
     let used = ce.encode(&input, stride, &mut out);
     assert_eq!(&out[..used], expected);
     drop(ce);
-    let mut re = Encoder::new(cfg.clone()).unwrap();
+    let mut re = EncoderSession::new(cfg.clone()).unwrap();
     assert_eq!(re.encode(src(&input, w)).unwrap().data, expected);
     drop(re);
     let stream = Arc::new(expected);
@@ -297,7 +297,7 @@ fn main() {
                 let mut session = None;
                 g.bench("Rust/reuse-output", move |b| {
                     let (e, frame) = session.get_or_insert_with(|| {
-                        let mut e = Encoder::new(cfg.clone()).unwrap();
+                        let mut e = EncoderSession::new(cfg.clone()).unwrap();
                         let frame = e.encode(src(&input, w)).unwrap();
                         assert_eq!(frame.data, &**stream);
                         (e, frame)
@@ -349,7 +349,7 @@ fn main() {
                 let mut encoder = None;
                 g.bench("Rust/owned-output", move |b| {
                     let e = encoder.get_or_insert_with(|| {
-                        let mut e = Encoder::new(cfg.clone()).unwrap();
+                        let mut e = EncoderSession::new(cfg.clone()).unwrap();
                         assert_eq!(e.encode(src(&input, w)).unwrap().data, &**stream);
                         e
                     });

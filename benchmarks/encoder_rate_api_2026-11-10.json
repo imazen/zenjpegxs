@@ -1,0 +1,40 @@
+{
+  "date": "2026-11-10",
+  "source_commit": "f478ed814bbd",
+  "scope": "Numeric target-rate builders and naming; updates the open native encoder API review. No new performance measurements.",
+  "signatures": [
+    "with_target_bits_per_pixel(f64) -> Self",
+    "with_bpp(f64) -> Self",
+    "with_target_bits_per_pixel_ratio(u32, u32) -> Self"
+  ],
+  "numeric_policy": "Positive finite rates round to nearest millionth bit and reduce to a u32 ratio. Targets rounding to zero or outside that ratio range fail during lossy encoding. Lossless ignores BPP. Exact ratios bypass float rounding.",
+  "tests": {
+    "linux_workspace_all_targets": "pass; 51 product units, zero failures/ignores; AVX-512 enabled",
+    "no_std_api": "7 passed, zero failures/ignores; explicit encode_tests selection",
+    "macos_arm64": "2 numeric_rate tests passed, zero failures/ignores; other 49 product tests filtered in this focused run",
+    "rust_1_89": "product checks with and without std pass",
+    "other": "workspace doctests, warnings-denied clippy and runnable public example pass"
+  },
+  "source_sha256": {
+    "rust/crates/zenjpegxs/src/encode.rs": "83c9bd106f01eb19607dcbb47c72bd09ed3be4be8d0e8398e01c73bcf1d67e8e",
+    "rust/crates/zenjpegxs/src/encode_tests.rs": "840f3792722980bc8bbd3ecec65ba9a4b299c81a29f0829e48c378c693c01756",
+    "rust/crates/zenjpegxs/examples/encode_rgb.rs": "b0ff07475f35e17ad18b17ef8054201afc37510a515f35adb202eed762cbebb8"
+  },
+  "artifact_root": "artifact-archive/zenjpegxs/encoder-api-rates-20261110",
+  "resources": {
+    "gates": [
+      "run-heavy: done rc=0 13s | peak-RSS 0.35GiB | min-avail 25026MiB | peak-load 1.30",
+      "run-heavy: done rc=0 2s | peak-RSS 0.26GiB | min-avail 25370MiB | peak-load 1.30",
+      "run-heavy: done rc=0 1s | peak-RSS 0.22GiB | min-avail 25166MiB | peak-load 1.30",
+      "run-heavy: done rc=0 0s | peak-RSS 0.24GiB | min-avail 25025MiB | peak-load 1.30",
+      "run-heavy: done rc=0 1s | peak-RSS 0.15GiB | min-avail 24905MiB | peak-load 1.30",
+      "run-heavy: done rc=0 0s | peak-RSS 0.22GiB | min-avail 24872MiB | peak-load 1.20"
+    ],
+    "msrv": [
+      "run-heavy: done rc=0 1s | peak-RSS 0.17GiB | min-avail 25436MiB | peak-load 0.93"
+    ],
+    "mac": [
+      "run-heavy: done rc=0 1s | peak-RSS 0.27GiB | min-avail 9938MiB | peak-load 1.71"
+    ]
+  }
+}

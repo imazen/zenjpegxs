@@ -1,8 +1,9 @@
 //! Blocking fixture transport around the actual reusable Rust sessions. C++
 //! handles C queue-shaped test plumbing; this module owns every codec operation.
 use crate::{
-    ColourFormat, CpuProfile, Decoder, DecoderConfig, EncodedFrame, Encoder, EncoderConfig, Error,
-    ImageLayout, PlanesMut, PlanesRef, QuantType, RateControl, SignHandling, VerticalPrediction,
+    ColourFormat, CpuProfile, Decoder, DecoderConfig, EncodedFrame, EncoderSession,
+    EncoderSessionConfig, Error, ImageLayout, PlanesMut, PlanesRef, QuantType, RateControl,
+    SignHandling, VerticalPrediction,
 };
 use core::ffi::c_void;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -26,7 +27,7 @@ pub extern "C" fn xs_rust_frame_calls(kind: u32) -> u64 {
     FRAME_CALLS[kind as usize].load(Ordering::Relaxed)
 }
 
-fn format(code: u32) -> Result<ColourFormat, Error> {
+fn format(code: u32) -> crate::error::Result<ColourFormat> {
     Ok(match code {
         1 | 6 => ColourFormat::Gray,
         2 => ColourFormat::Yuv420,
@@ -37,7 +38,8 @@ fn format(code: u32) -> Result<ColourFormat, Error> {
         8 => ColourFormat::Rgb,
         9 => ColourFormat::Rgba,
         21 => ColourFormat::PackedYuv444OrRgb,
-        _ => return Err(Error::BadParameter),
+        22 => ColourFormat::PackedV210,
+        _ => return crate::error::located(Error::BadParameter),
     })
 }
 fn format_code(f: ColourFormat) -> u32 {
@@ -51,15 +53,16 @@ fn format_code(f: ColourFormat) -> u32 {
         ColourFormat::Rgb => 8,
         ColourFormat::Rgba => 9,
         ColourFormat::PackedYuv444OrRgb => 21,
+        ColourFormat::PackedV210 => 22,
     }
 }
-fn config(p: &[u32]) -> Result<EncoderConfig, Error> {
+fn config(p: &[u32]) -> crate::error::Result<EncoderSessionConfig> {
     for i in [12, 14, 15, 16, 17, 18, 21] {
         if p[i] > 1 {
-            return Err(Error::BadParameter);
+            return crate::error::located(Error::BadParameter);
         }
     }
-    Ok(EncoderConfig {
+    Ok(EncoderSessionConfig {
         width: p[0],
         height: p[1],
         bit_depth: p[2].try_into().map_err(|_| Error::BadParameter)?,
@@ -72,27 +75,27 @@ fn config(p: &[u32]) -> Result<EncoderConfig, Error> {
         quantization: match p[9] {
             0 => QuantType::Deadzone,
             1 => QuantType::Uniform,
-            _ => return Err(Error::BadParameter),
+            _ => return crate::error::located(Error::BadParameter),
         },
         rate_control: match p[10] {
             0 => RateControl::PerPrecinct,
             1 => RateControl::PerPrecinctMovePadding,
             2 => RateControl::PerSlice,
             3 => RateControl::PerSliceMaxRate,
-            _ => return Err(Error::BadParameter),
+            _ => return crate::error::located(Error::BadParameter),
         },
         signs: match p[11] {
             0 => SignHandling::Off,
             1 => SignHandling::Fast,
             2 => SignHandling::Full,
-            _ => return Err(Error::BadParameter),
+            _ => return crate::error::located(Error::BadParameter),
         },
         significance: p[12] != 0,
         vertical_prediction: match p[13] {
             0 => VerticalPrediction::Disabled,
             1 => VerticalPrediction::ZeroResidual,
             2 => VerticalPrediction::ZeroCoefficients,
-            _ => return Err(Error::BadParameter),
+            _ => return crate::error::located(Error::BadParameter),
         },
         raw_mode_disabled: p[14] != 0,
         cap_compat: p[15] != 0,
@@ -102,7 +105,7 @@ fn config(p: &[u32]) -> Result<EncoderConfig, Error> {
         cpu_profile: match p[19] {
             0 => CpuProfile::LowLatency,
             1 => CpuProfile::LowCpu,
-            _ => return Err(Error::BadParameter),
+            _ => return crate::error::located(Error::BadParameter),
         },
         threads: p[20].max(1) as usize,
         slice_packetization: p[21] != 0,
@@ -116,6 +119,10 @@ fn status(error: Error) -> i32 {
         Error::EncodeFrame => 0x80002035u32 as i32,
         e => crate::decoder_error(e),
     }
+}
+fn status_at(error: whereat::At<Error>) -> i32 {
+    let (error, _) = error.decompose();
+    status(error)
 }
 fn layout_words(layout: ImageLayout) -> [u32; 13] {
     let mut result = [0; 13];
@@ -133,7 +140,7 @@ fn layout_words(layout: ImageLayout) -> [u32; 13] {
     result
 }
 struct EncodeSession {
-    encoder: Encoder,
+    encoder: EncoderSession,
     frame: EncodedFrame,
 }
 struct DecodeSession {
@@ -141,7 +148,7 @@ struct DecodeSession {
     packet: Option<super::packet::PacketInput>,
 }
 
-fn handle<T>(value: T) -> Result<*mut c_void, Error> {
+fn handle<T>(value: T) -> crate::error::Result<*mut c_void> {
     let mut storage = Vec::new();
     storage
         .try_reserve_exact(1)
@@ -165,7 +172,7 @@ pub unsafe extern "C" fn xs_rust_encoder_new(
     // SAFETY: the fixture provides initialized descriptors and disjoint outputs.
     unsafe {
         let created = config(crate::input(params, 25))
-            .and_then(Encoder::new)
+            .and_then(EncoderSession::new)
             .and_then(|encoder| {
                 crate::output(layout, 13).copy_from_slice(&layout_words(encoder.layout()));
                 handle(EncodeSession {
@@ -182,7 +189,7 @@ pub unsafe extern "C" fn xs_rust_encoder_new(
                 session
             }
             Err(e) => {
-                *out_status = status(e);
+                *out_status = status_at(e);
                 core::ptr::null_mut()
             }
         }
@@ -196,7 +203,7 @@ unsafe fn gather<T: Copy + Default>(
     strides: &[u32],
     allocations: &[u32],
     layout: ImageLayout,
-) -> Result<[Vec<T>; 4], Error> {
+) -> crate::error::Result<[Vec<T>; 4]> {
     let mut buffers: [Vec<T>; 4] = core::array::from_fn(|_| Vec::new());
     for c in 0..layout.plane_count as usize {
         let p = layout.planes[c];
@@ -208,7 +215,7 @@ unsafe fn gather<T: Copy + Default>(
             };
         let stride = strides[c] as usize;
         if sources[c].is_null() {
-            return Err(Error::BadParameter);
+            return crate::error::located(Error::BadParameter);
         }
         crate::types::check_rows(
             allocations[c] as usize / core::mem::size_of::<T>(),
@@ -265,7 +272,7 @@ pub unsafe extern "C" fn xs_rust_encoder_encode(
             }
         })()
     };
-    result.map_or_else(status, |()| 0)
+    result.map_or_else(status_at, |()| 0)
 }
 
 /// # Safety
@@ -376,6 +383,7 @@ pub unsafe extern "C" fn xs_rust_decoder_new_mode(
                         threads: threads.max(1) as usize,
                         proxy,
                         msb_aligned: msb != 0,
+                        output_format: crate::decoder::DecoderOutputFormat::Planar,
                     },
                 )?)
             } else {
@@ -387,6 +395,7 @@ pub unsafe extern "C" fn xs_rust_decoder_new_mode(
                     threads: threads.max(1) as usize,
                     proxy,
                     msb_aligned: msb != 0,
+                    output_format: crate::decoder::DecoderOutputFormat::Planar,
                 },
             )?;
             crate::output(layout, 13).copy_from_slice(&layout_words(decoder.layout()));
@@ -398,7 +407,7 @@ pub unsafe extern "C" fn xs_rust_decoder_new_mode(
                 session
             }
             Err(e) => {
-                *out_status = status(e);
+                *out_status = status_at(e);
                 core::ptr::null_mut()
             }
         }
@@ -432,7 +441,7 @@ pub unsafe extern "C" fn xs_rust_decoder_decode(
             false,
         )
     };
-    result.map_or_else(status, |()| 0)
+    result.map_or_else(status_at, |()| 0)
 }
 
 fn check_output(
@@ -440,11 +449,11 @@ fn check_output(
     pointers: &[*mut c_void],
     strides: &[u32],
     allocations: &[u32],
-) -> Result<(), Error> {
+) -> crate::error::Result<()> {
     let pixel_size = if layout.bit_depth <= 8 { 1 } else { 2 };
     for c in 0..layout.plane_count as usize {
         if pointers[c].is_null() {
-            return Err(Error::BadParameter);
+            return crate::error::located(Error::BadParameter);
         }
         let p = layout.planes[c];
         crate::types::check_rows(
@@ -464,7 +473,7 @@ unsafe fn decode_view(
     strides: *const u32,
     allocations: *const u32,
     packet: bool,
-) -> Result<(), Error> {
+) -> crate::error::Result<()> {
     // SAFETY: all descriptors and exclusive output allocations obey the same
     // contract as xs_rust_decoder_decode. Input is disjoint from those outputs.
     unsafe {
@@ -537,7 +546,7 @@ pub unsafe extern "C" fn xs_rust_decoder_check_output(
             crate::input(allocations, 4),
         )
     };
-    result.map_or_else(status, |()| 0)
+    result.map_or_else(status_at, |()| 0)
 }
 
 /// # Safety
@@ -560,7 +569,7 @@ pub unsafe extern "C" fn xs_rust_decoder_push(
         let result = state
             .packet
             .as_mut()
-            .ok_or(Error::BadParameter)
+            .ok_or_else(|| whereat::at!(Error::BadParameter))
             .and_then(|p| p.push(crate::input(bytes, length)));
         match result {
             Ok((n, complete)) => {
@@ -568,7 +577,7 @@ pub unsafe extern "C" fn xs_rust_decoder_push(
                 *ready = u8::from(complete);
                 0
             }
-            Err(e) => status(e),
+            Err(e) => status_at(e),
         }
     }
 }
@@ -592,10 +601,10 @@ pub unsafe extern "C" fn xs_rust_decoder_finish_packet(
                 FRAME_CALLS[1].fetch_add(1, Ordering::Relaxed);
                 PACKET_CALLS.fetch_add(1, Ordering::Relaxed);
                 if packet.malformed_lcod {
-                    return Err(Error::InvalidBitstream);
+                    return crate::error::located(Error::InvalidBitstream);
                 }
                 if !packet.complete {
-                    return Err(Error::BitstreamTooShort);
+                    return crate::error::located(Error::BitstreamTooShort);
                 }
                 let layout = state.decoder.layout();
                 let pointers = crate::input(outputs, 4);
@@ -625,10 +634,10 @@ pub unsafe extern "C" fn xs_rust_decoder_finish_packet(
                 packet.complete = false;
                 Ok(())
             })(),
-            None => Err(Error::BadParameter),
+            None => crate::error::located(Error::BadParameter),
         }
     };
-    result.map_or_else(status, |()| 0)
+    result.map_or_else(status_at, |()| 0)
 }
 /// # Safety
 /// session is NULL or an exclusively owned decoder handle, released once.
@@ -663,7 +672,7 @@ pub extern "C" fn xs_rust_level(w: u32, h: u32, num: u32, den: u32, lossless: u3
 #[unsafe(no_mangle)]
 pub extern "C" fn xs_rust_alignment_defaults() -> u32 {
     crate::called();
-    u32::from(EncoderConfig::default().msb_aligned)
+    u32::from(EncoderSessionConfig::default().msb_aligned)
         | (u32::from(DecoderConfig::default().msb_aligned) << 1)
 }
 
@@ -723,7 +732,7 @@ pub unsafe extern "C" fn xs_rust_probe(
                 }
                 0
             }
-            Err(e) => status(e),
+            Err(e) => status_at(e),
         }
     }
 }

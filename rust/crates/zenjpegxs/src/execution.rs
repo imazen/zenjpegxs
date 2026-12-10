@@ -21,7 +21,7 @@ impl Workers {
                 && rayon_core::current_num_threads() <= threads
             {
                 return std::panic::catch_unwind(std::panic::AssertUnwindSafe(operation))
-                    .map_err(|_| failure)?;
+                    .map_err(|_| whereat::at!(failure))?;
             }
             if self
                 .pool
@@ -39,7 +39,7 @@ impl Workers {
             return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 pool.install(operation)
             }))
-            .map_err(|_| failure)?;
+            .map_err(|_| whereat::at!(failure))?;
         }
         #[cfg(any(not(feature = "std"), target_arch = "wasm32"))]
         let _ = (threads, failure);
@@ -66,7 +66,7 @@ mod native {
             state
                 .threads
                 .try_reserve_exact(count)
-                .map_err(|_| failure)?;
+                .map_err(|_| whereat::at!(failure))?;
             let pool = rayon_core::ThreadPoolBuilder::new()
                 .num_threads(count)
                 .spawn_handler(|thread| {
@@ -81,7 +81,7 @@ mod native {
                     Ok(())
                 })
                 .build()
-                .map_err(|_| failure)?;
+                .map_err(|_| whereat::at!(failure))?;
             // Every worker enters its scheduler before any frame can return.
             // This initializes the epoch/TLS state even on lightly loaded pools.
             pool.broadcast(|_| {
@@ -124,7 +124,7 @@ mod tests {
     #[test]
     fn sessions_retain_send_sync_and_unwind_contracts() {
         fn contract<T: Send + Sync + core::panic::UnwindSafe + core::panic::RefUnwindSafe>() {}
-        contract::<crate::Encoder>();
+        contract::<crate::EncoderSession>();
         contract::<crate::Decoder>();
     }
 
@@ -146,11 +146,11 @@ mod tests {
                 2
             );
             assert!(workers.pool.is_none());
-            let failure: core::result::Result<(), super::Error> =
+            let failure: crate::error::Result<()> =
                 workers.run(4, super::Error::BadParameter, || {
                     panic!("host-pool job failure")
                 });
-            assert!(matches!(failure, Err(super::Error::BadParameter)));
+            assert!(matches!(failure, Err(e) if matches!(e.error(), super::Error::BadParameter)));
             assert_eq!(
                 workers
                     .run(4, super::Error::BadParameter, || Ok(17))
@@ -222,16 +222,16 @@ mod tests {
         use super::*;
         let mut workers = Workers::default();
         assert_eq!(
-            workers.run(2, Error::InvalidBitstream, || Err::<(), _>(
-                Error::BitstreamTooShort
-            )),
-            Err(Error::BitstreamTooShort)
+            workers.run(2, Error::InvalidBitstream, || {
+                Err::<(), _>(whereat::at!(Error::BitstreamTooShort))
+            }),
+            crate::error::located(Error::BitstreamTooShort)
         );
         assert_eq!(
             workers.run::<()>(2, Error::InvalidBitstream, || panic!(
                 "worker recovery control"
             )),
-            Err(Error::InvalidBitstream)
+            crate::error::located(Error::InvalidBitstream)
         );
         assert_eq!(
             workers.run(2, Error::InvalidBitstream, || Ok(join(|| 17, || 29))),

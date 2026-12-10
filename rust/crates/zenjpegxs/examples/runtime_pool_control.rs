@@ -2,8 +2,10 @@
 //! frames, C calls or the FFI boundary. This is not a codec correctness test.
 #![forbid(unsafe_code)]
 
+whereat::define_at_crate_info!();
+
 #[cfg(test)]
-use jpeg_xs::{Decoder, Encoder};
+use jpeg_xs::{Decoder, EncoderSession};
 
 #[allow(dead_code)]
 #[path = "../src/error.rs"]

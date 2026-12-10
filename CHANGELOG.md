@@ -1,16 +1,37 @@
 # Changelog
 
-## [Unreleased]
+## [0.1.0] - 2026-12-09
 
 ### QUEUED BREAKING CHANGES
 
-- None; the crate is unpublished and its initial API is under development.
+- Checked encoder settings are private, output budget has one typed policy, and `job().encoder()` returns `Result`. Explicit lossless/fixed-budget conflicts refuse; profile/level declarations are checked and unknown frame rate no longer claims a named rate level.
+
+- Geometry-free `EncoderConfig` / `EncodeJob` / lazy `Encoder` take `ImageRef` at encode time. Previous fixed-shape types become `EncoderSessionConfig` / `EncoderSession`; migrate plane inputs to declared images or retain the explicit session route (4cd77ea7).
+
+### Deferred optimizations
+
+- Deep horizontal+vertical+scale/output inverse-wavelet fusion remains a future decoder-performance optimization. It is not a correctness or conformance gap: exact C-oracle encoder-byte/decoder-pixel gates pass without it. Completed output-side pieces in this release are native V210 scale+pack fusion and inverse-RCT linear-output fusion.
 
 ### Added
 
-- Rename the unpublished package from `jpegxs` to `jpeg-xs`; Rust code now imports `jpeg_xs`. The command-line binaries keep their `jpegxs-enc`/`jpegxs-dec` names.
+- Publish the package as `jpeg-xs` 0.1.0; Rust code imports it as `jpeg_xs`. The command-line binaries keep their `jpegxs-enc`/`jpegxs-dec` names.
+
+- Native errors carry `whereat` location traces across the public frame/packet APIs; optional zencodec and media adapters preserve native detail in Pattern B `CodecError` envelopes.
+
+- Resolve codec-ecosystem dependencies from published crates.io releases without git pins, patches, or exact development-version requirements.
 
 - Automatic GitHub Actions CI: full C-oracle suite on Linux x86-64/ARM64 and macOS ARM64; C byte/pixel fixture replay on Windows x86-64/ARM64, i686 (multilib) and wasm32-wasip1; MSRV 1.89, package-size gate and coverage. `jpeg-xs` now packages with an exclude list instead of an include list.
+
+- Optional zencodec image jobs and zencodec-media frame sessions, including
+  mandatory interpretation boundaries, checked controls, bounded queues,
+  native incremental reconstruction and shared testkit/C-decoder qualification
+  (API review pending).
+- Exact frame-byte targets, rational rate/clock types, explicit profile/level/transform selection, and an explicit native namespace. Unsupported future coding modes are not exposed as working setters.
+- Wide V0 packet-length protection with an independent C-decoder lossless regression (b7c9217e).
+
+- Explicit `with_target_bits_per_pixel(f64)` rate builder, `with_bpp(f64)` alias, and `with_target_bits_per_pixel_ratio(u32, u32)` for exact rates.
+
+- Backport audited SVT-JPEG-XS correctness and performance work: lossless bandwidth validation, conformance/header normalization, batched separate-sign decoding, vectorized deadzone reconstruction fusion, incremental rate control, fused deadzone packing, sparse horizontal/vertical inverse-wavelet row skipping, native V210 input/output, and inverse-RCT linear-output fusion.
 
 - Safe Rust `jpegxs-enc`/`jpegxs-dec` raw-file applications with SVT-style options, incremental packet output/strip decoding, CPU/worker controls, helpful diagnostics and C CLI process comparisons. Alternate-codec transcoding remains deferred.
 

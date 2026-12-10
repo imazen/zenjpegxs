@@ -104,7 +104,7 @@ pub unsafe extern "C" fn xs_rust_inverse_frame(
             let cfg = *config;
             let (h, d) = cfg.headers();
             if cfg.components > 4 {
-                return Err(crate::Error::BadParameter);
+                return crate::error::located(crate::Error::BadParameter);
             }
             let sources = crate::input(sources, 4);
             let raw_offsets = crate::input(offsets, 40);

@@ -118,6 +118,12 @@ lifting3!(
     |h, o0, o2, _t| h + ((o0 + o2).shr_arithmetic::<1>()),
     |h, o0, o2| h.wrapping_add(o0.wrapping_add(o2) >> 1)
 );
+lifting2!(
+    k_avg,
+    dec_avg,
+    |a, b, _t| (a + b).shr_arithmetic::<1>(),
+    |a, b| a.wrapping_add(b) >> 1
+);
 lifting2!(k_add, dec_add, |a, b, _t| a + b, |a, b| a.wrapping_add(b));
 
 // Forward vertical lifting.
@@ -257,6 +263,84 @@ pub(crate) fn idwt_h(lf: Lf<'_>, hf: &[u16], out: &mut [i32], len: usize, shift:
         ),
         Lf::S32(data) => attuned!(
             k_idwt_h(data, hf, out, len, shift),
+            [
+                _v4x(cfg(avx512)),
+                _v4(cfg(avx512)),
+                _v3,
+                _neon,
+                _wasm128,
+                _scalar
+            ]
+        ),
+    }
+}
+
+#[attune(_*_t, +v4(cfg(avx512)), +v4x(cfg(avx512)), define(i32x8))]
+fn k_idwt_h_zero<L: LowCoefficient>(
+    token: Token,
+    lf: &[L],
+    out: &mut [i32],
+    len: usize,
+    shift: u32,
+) {
+    let lf = &lf[..len.div_ceil(2)];
+    let out = &mut out[..len];
+    out[0] = lf[0].scaled(shift);
+    let n = len.saturating_sub(2) / 2;
+    let bulk = n / 8 * 8;
+    let mut previous = i32x8::splat_t(token, out[0]);
+    for (low, dst) in lf[1..bulk + 1]
+        .as_chunks::<8>()
+        .0
+        .iter()
+        .zip(out[1..2 * bulk + 1].as_chunks_mut::<16>().0.iter_mut())
+    {
+        let e = i32x8::from_array_t(token, low.map(L::signed));
+        let e = if L::SHIFT {
+            e.shl_uniform(shift & 31)
+        } else {
+            e
+        };
+        let ea = e.to_array();
+        let pa = previous.to_array();
+        let ep = [pa[7], ea[0], ea[1], ea[2], ea[3], ea[4], ea[5], ea[6]];
+        let odd = ((i32x8::from_array_t(token, ep) + e).shr_arithmetic::<1>()).to_array();
+        *dst = core::array::from_fn(|i| if i & 1 == 0 { odd[i / 2] } else { ea[i / 2] });
+        previous = e;
+    }
+    let mut k = bulk;
+    while k < n {
+        let e = lf[k + 1].scaled(shift);
+        out[2 * k + 2] = e;
+        out[2 * k + 1] = out[2 * k].wrapping_add(e) >> 1;
+        k += 1;
+    }
+    if len & 1 != 0 {
+        let e = lf[k + 1].scaled(shift);
+        out[2 * k + 2] = e;
+        out[2 * k + 1] = out[2 * k].wrapping_add(e) >> 1;
+    } else {
+        out[2 * k + 1] = out[2 * k];
+    }
+}
+
+/// Horizontal inverse transform for a band row whose high-pass input is known
+/// to be zero. This is the scalar port of upstream's NULL-HF fast path.
+pub(crate) fn idwt_h_zero(lf: Lf<'_>, out: &mut [i32], len: usize, shift: u32) {
+    match lf {
+        Lf::S16(data) => attuned!(
+            k_idwt_h_zero(data, out, len, shift),
+            [
+                _v4x(cfg(avx512)),
+                _v4(cfg(avx512)),
+                _v3,
+                _neon,
+                _wasm128,
+                _scalar
+            ]
+        ),
+        Lf::S32(data) => attuned!(
+            k_idwt_h_zero(data, out, len, shift),
             [
                 _v4x(cfg(avx512)),
                 _v4(cfg(avx512)),
@@ -599,6 +683,195 @@ pub(crate) fn inverse_rct(c0: &mut [i32], c1: &mut [i32], c2: &mut [i32]) {
     }
 }
 
+#[inline(always)]
+fn inverse_rct_one(i0: i32, i1: i32, i2: i32) -> (i32, i32, i32) {
+    let o1 = i0.wrapping_sub(i1.wrapping_add(i2) >> 2);
+    (o1.wrapping_add(i2), o1, o1.wrapping_add(i1))
+}
+
+#[attune(_*_t, +v4(cfg(avx512)), +v4x(cfg(avx512)), define(i32x8))]
+fn k_inverse_rct_scale_out_8(
+    token: Token,
+    c0: &[i32],
+    c1: &[i32],
+    c2: &[i32],
+    out0: &mut [u8],
+    out1: &mut [u8],
+    out2: &mut [u8],
+    add: i32,
+    round: i32,
+    dzeta: u32,
+    max: i32,
+) {
+    let n = c0.len().min(out0.len());
+    let Some((low, high)) = scale_bounds(round, dzeta, max).filter(|_| max <= u8::MAX as i32)
+    else {
+        for x in 0..n {
+            let (r, g, b) = inverse_rct_one(c0[x], c1[x], c2[x]);
+            out0[x] = scale_one(r, add, round, dzeta, max) as u8;
+            out1[x] = scale_one(g, add, round, dzeta, max) as u8;
+            out2[x] = scale_one(b, add, round, dzeta, max) as u8;
+        }
+        return;
+    };
+    let bulk = n / 16 * 16;
+    let low = i32x8::splat_t(token, low);
+    let high = i32x8::splat_t(token, high);
+    let bias = i32x8::splat_t(token, add);
+    let rounding = i32x8::splat_t(token, round);
+    for x in (0..bulk).step_by(16) {
+        let at0 = x;
+        let i0a = i32x8::from_slice_t(token, &c0[at0..at0 + 8]);
+        let i1a = i32x8::from_slice_t(token, &c1[at0..at0 + 8]);
+        let i2a = i32x8::from_slice_t(token, &c2[at0..at0 + 8]);
+        let at1 = x + 8;
+        let i0b = i32x8::from_slice_t(token, &c0[at1..at1 + 8]);
+        let i1b = i32x8::from_slice_t(token, &c1[at1..at1 + 8]);
+        let i2b = i32x8::from_slice_t(token, &c2[at1..at1 + 8]);
+        let o1a = i0a - (i1a + i2a).shr_arithmetic_uniform(2);
+        let o1b = i0b - (i1b + i2b).shr_arithmetic_uniform(2);
+        let ra = ((o1a + i2a + bias).max(low).min(high) + rounding).shr_arithmetic_uniform(dzeta);
+        let rb = ((o1b + i2b + bias).max(low).min(high) + rounding).shr_arithmetic_uniform(dzeta);
+        let ga = ((o1a + bias).max(low).min(high) + rounding).shr_arithmetic_uniform(dzeta);
+        let gb = ((o1b + bias).max(low).min(high) + rounding).shr_arithmetic_uniform(dzeta);
+        let ba = ((o1a + i1a + bias).max(low).min(high) + rounding).shr_arithmetic_uniform(dzeta);
+        let bb = ((o1b + i1b + bias).max(low).min(high) + rounding).shr_arithmetic_uniform(dzeta);
+        let words = ra.narrow_saturating_i16(rb);
+        let bytes = words.narrow_saturating_u8(words).to_array();
+        out0[x..x + 16].copy_from_slice(&bytes[..16]);
+        let words = ga.narrow_saturating_i16(gb);
+        let bytes = words.narrow_saturating_u8(words).to_array();
+        out1[x..x + 16].copy_from_slice(&bytes[..16]);
+        let words = ba.narrow_saturating_i16(bb);
+        let bytes = words.narrow_saturating_u8(words).to_array();
+        out2[x..x + 16].copy_from_slice(&bytes[..16]);
+    }
+    for x in bulk..n {
+        let (r, g, b) = inverse_rct_one(c0[x], c1[x], c2[x]);
+        out0[x] = scale_one(r, add, round, dzeta, max) as u8;
+        out1[x] = scale_one(g, add, round, dzeta, max) as u8;
+        out2[x] = scale_one(b, add, round, dzeta, max) as u8;
+    }
+}
+
+/// Inverse RCT of one row followed directly by linear output scaling.
+/// This is exactly `inverse_rct` on a copy followed by `scale_out_8`, without
+/// materializing the transformed component rows.
+pub(crate) fn inverse_rct_scale_out_8(
+    c0: &[i32],
+    c1: &[i32],
+    c2: &[i32],
+    out0: &mut [u8],
+    out1: &mut [u8],
+    out2: &mut [u8],
+    add: i32,
+    round: i32,
+    dzeta: u32,
+    max: i32,
+) {
+    attuned!(
+        k_inverse_rct_scale_out_8(c0, c1, c2, out0, out1, out2, add, round, dzeta, max),
+        [
+            _v4x(cfg(avx512)),
+            _v4(cfg(avx512)),
+            _v3,
+            _neon,
+            _wasm128,
+            _scalar
+        ]
+    )
+}
+
+#[attune(_*_t, +v4(cfg(avx512)), +v4x(cfg(avx512)), define(i32x8))]
+fn k_inverse_rct_scale_out_16(
+    token: Token,
+    c0: &[i32],
+    c1: &[i32],
+    c2: &[i32],
+    out0: &mut [u16],
+    out1: &mut [u16],
+    out2: &mut [u16],
+    add: i32,
+    round: i32,
+    dzeta: u32,
+    max: i32,
+    msb: u32,
+) {
+    let n = c0.len().min(out0.len());
+    let Some((low, high)) =
+        scale_bounds(round, dzeta, max).filter(|_| max <= u16::MAX as i32 && msb < 16)
+    else {
+        for x in 0..n {
+            let (r, g, b) = inverse_rct_one(c0[x], c1[x], c2[x]);
+            out0[x] = (scale_one(r, add, round, dzeta, max) as u16) << msb;
+            out1[x] = (scale_one(g, add, round, dzeta, max) as u16) << msb;
+            out2[x] = (scale_one(b, add, round, dzeta, max) as u16) << msb;
+        }
+        return;
+    };
+    let bulk = n / 16 * 16;
+    let low = i32x8::splat_t(token, low);
+    let high = i32x8::splat_t(token, high);
+    let bias = i32x8::splat_t(token, add);
+    let rounding = i32x8::splat_t(token, round);
+    for x in (0..bulk).step_by(16) {
+        let at0 = x;
+        let i0a = i32x8::from_slice_t(token, &c0[at0..at0 + 8]);
+        let i1a = i32x8::from_slice_t(token, &c1[at0..at0 + 8]);
+        let i2a = i32x8::from_slice_t(token, &c2[at0..at0 + 8]);
+        let at1 = x + 8;
+        let i0b = i32x8::from_slice_t(token, &c0[at1..at1 + 8]);
+        let i1b = i32x8::from_slice_t(token, &c1[at1..at1 + 8]);
+        let i2b = i32x8::from_slice_t(token, &c2[at1..at1 + 8]);
+        let o1a = i0a - (i1a + i2a).shr_arithmetic_uniform(2);
+        let o1b = i0b - (i1b + i2b).shr_arithmetic_uniform(2);
+        let ra = ((o1a + i2a + bias).max(low).min(high) + rounding).shr_arithmetic_uniform(dzeta);
+        let rb = ((o1b + i2b + bias).max(low).min(high) + rounding).shr_arithmetic_uniform(dzeta);
+        let ga = ((o1a + bias).max(low).min(high) + rounding).shr_arithmetic_uniform(dzeta);
+        let gb = ((o1b + bias).max(low).min(high) + rounding).shr_arithmetic_uniform(dzeta);
+        let ba = ((o1a + i1a + bias).max(low).min(high) + rounding).shr_arithmetic_uniform(dzeta);
+        let bb = ((o1b + i1b + bias).max(low).min(high) + rounding).shr_arithmetic_uniform(dzeta);
+        out0[x..x + 16].copy_from_slice(&ra.narrow_saturating_u16(rb).shl_uniform(msb).to_array());
+        out1[x..x + 16].copy_from_slice(&ga.narrow_saturating_u16(gb).shl_uniform(msb).to_array());
+        out2[x..x + 16].copy_from_slice(&ba.narrow_saturating_u16(bb).shl_uniform(msb).to_array());
+    }
+    for x in bulk..n {
+        let (r, g, b) = inverse_rct_one(c0[x], c1[x], c2[x]);
+        out0[x] = (scale_one(r, add, round, dzeta, max) as u16) << msb;
+        out1[x] = (scale_one(g, add, round, dzeta, max) as u16) << msb;
+        out2[x] = (scale_one(b, add, round, dzeta, max) as u16) << msb;
+    }
+}
+
+/// Inverse RCT of one row followed directly by linear output scaling.
+/// This is exactly `inverse_rct` on a copy followed by `scale_out_16`, without
+/// materializing the transformed component rows.
+pub(crate) fn inverse_rct_scale_out_16(
+    c0: &[i32],
+    c1: &[i32],
+    c2: &[i32],
+    out0: &mut [u16],
+    out1: &mut [u16],
+    out2: &mut [u16],
+    add: i32,
+    round: i32,
+    dzeta: u32,
+    max: i32,
+    msb: u32,
+) {
+    attuned!(
+        k_inverse_rct_scale_out_16(c0, c1, c2, out0, out1, out2, add, round, dzeta, max, msb),
+        [
+            _v4x(cfg(avx512)),
+            _v4(cfg(avx512)),
+            _v3,
+            _neon,
+            _wasm128,
+            _scalar
+        ]
+    )
+}
+
 /// `forward_rct_line`.
 #[attune(all(pub(crate)), +v4(cfg(avx512)), +v4x(cfg(avx512)))]
 pub(crate) fn forward_rct(c0: &mut [i32], c1: &mut [i32], c2: &mut [i32]) {
@@ -618,6 +891,69 @@ mod parity {
     use alloc::{vec, vec::Vec};
     use archmage::testing::{CompileTimePolicy, for_each_token_permutation};
     use zenjpegxs_cref::kernels as cref;
+
+    #[test]
+    fn inverse_rct_output_fusion_matches_copy_inverse_then_scale() {
+        let report = for_each_token_permutation(CompileTimePolicy::Fail, |permutation| {
+            for n in 0..=65 {
+                let c0: Vec<i32> = (0..n)
+                    .map(|i| {
+                        [i32::MIN, -524289, -1, 0, 17, 2047, i32::MAX][i % 7].wrapping_add(i as i32)
+                    })
+                    .collect();
+                let c1: Vec<i32> = (0..n)
+                    .map(|i| {
+                        [i32::MAX, 4096, -3, 0, -31, 511, i32::MIN][i % 7].wrapping_sub(i as i32)
+                    })
+                    .collect();
+                let c2: Vec<i32> = (0..n)
+                    .map(|i| {
+                        [123i32, -2048, 5, 0, 91, 1023, -65536][i % 7].wrapping_add((i * 13) as i32)
+                    })
+                    .collect();
+                for (add, round, dzeta, max) in [
+                    (1 << 19, 1 << 11, 12, 255),
+                    (1 << 19, 1 << 7, 8, 4095),
+                    (0, 0, 16, 65535),
+                    (i32::MAX, i32::MAX, 0, 255),
+                ] {
+                    let mut e0 = c0.clone();
+                    let mut e1 = c1.clone();
+                    let mut e2 = c2.clone();
+                    inverse_rct(&mut e0, &mut e1, &mut e2);
+                    let mut x0 = vec![0u8; n];
+                    let mut x1 = vec![0u8; n];
+                    let mut x2 = vec![0u8; n];
+                    scale_out_8(&e0, &mut x0, add, round, dzeta, max);
+                    scale_out_8(&e1, &mut x1, add, round, dzeta, max);
+                    scale_out_8(&e2, &mut x2, add, round, dzeta, max);
+                    let mut a0 = vec![0u8; n];
+                    let mut a1 = vec![0u8; n];
+                    let mut a2 = vec![0u8; n];
+                    inverse_rct_scale_out_8(
+                        &c0, &c1, &c2, &mut a0, &mut a1, &mut a2, add, round, dzeta, max,
+                    );
+                    assert_eq!((a0, a1, a2), (x0, x1, x2), "{permutation} n={n} u8");
+                    for msb in [0, 4, 15] {
+                        let mut x0 = vec![0u16; n];
+                        let mut x1 = vec![0u16; n];
+                        let mut x2 = vec![0u16; n];
+                        scale_out_16(&e0, &mut x0, add, round, dzeta, max, msb);
+                        scale_out_16(&e1, &mut x1, add, round, dzeta, max, msb);
+                        scale_out_16(&e2, &mut x2, add, round, dzeta, max, msb);
+                        let mut a0 = vec![0u16; n];
+                        let mut a1 = vec![0u16; n];
+                        let mut a2 = vec![0u16; n];
+                        inverse_rct_scale_out_16(
+                            &c0, &c1, &c2, &mut a0, &mut a1, &mut a2, add, round, dzeta, max, msb,
+                        );
+                        assert_eq!((a0, a1, a2), (x0, x1, x2), "{permutation} n={n} msb={msb}");
+                    }
+                }
+            }
+        });
+        let _ = report;
+    }
 
     #[test]
     fn scaling_blocks_preserve_wide_rounding_and_tails() {
@@ -680,7 +1016,7 @@ mod parity {
                 }
             }
         });
-        eprintln!("{report}");
+        std::eprintln!("{report}");
     }
 
     #[test]
@@ -702,7 +1038,7 @@ mod parity {
         let b: Vec<i32> = data.iter().rev().copied().collect();
         let c: Vec<i32> = data.iter().map(|v| v / 3).collect();
         let report = for_each_token_permutation(CompileTimePolicy::Fail, |perm| {
-            eprintln!("dispatch permutation {perm}");
+            std::eprintln!("dispatch permutation {perm}");
             let edges = [
                 i32::MIN,
                 i32::MIN + (1 << 19),
@@ -740,6 +1076,15 @@ mod parity {
                         cref::idwt32(&low32, &high16, n, shift as u8),
                         "idwt32 n={n} {perm}"
                     );
+                    let zero16 = vec![0u16; n / 2];
+                    let mut dense = vec![0; n];
+                    let mut sparse = vec![0; n];
+                    idwt_h(Lf::S16(&low16), &zero16, &mut dense, n, shift);
+                    idwt_h_zero(Lf::S16(&low16), &mut sparse, n, shift);
+                    assert_eq!(sparse, dense, "zero idwt16 n={n} {perm}");
+                    idwt_h(Lf::S32(&low32), &zero16, &mut dense, n, shift);
+                    idwt_h_zero(Lf::S32(&low32), &mut sparse, n, shift);
+                    assert_eq!(sparse, dense, "zero idwt32 n={n} {perm}");
                 }
             }
             for n in 0..=257 {
@@ -874,6 +1219,20 @@ mod parity {
                     }
                     assert_eq!(out, expected, "vertical n={n} {perm}");
                 }
+                let lf = &a[..n];
+                let zero = &vec![0; n];
+                let mut dense = vec![19; 4 * n];
+                dec_even(&mut dense[2 * n..3 * n], lf, zero, zero);
+                let (prev, rest) = dense.split_at_mut(n);
+                let (odd, even) = rest.split_at_mut(n);
+                dec_odd(odd, zero, prev, &even[..n]);
+                let mut sparse = vec![19; 4 * n];
+                sparse.copy_from_slice(&dense);
+                sparse[2 * n..3 * n].copy_from_slice(lf);
+                let (prev, rest) = sparse.split_at_mut(n);
+                let (odd, even) = rest.split_at_mut(n);
+                dec_avg(odd, prev, &even[..n]);
+                assert_eq!(sparse, dense, "zero vertical n={n} {perm}");
             }
         });
         std::eprintln!("{report}");

@@ -5,6 +5,8 @@
 
 extern crate alloc;
 
+whereat::define_at_crate_info!();
+
 mod stages;
 
 include!(concat!(env!("OUT_DIR"), "/codec_modules.rs"));
@@ -14,11 +16,20 @@ pub(crate) use decoder::{
     DecodedInfo, Decoder, DecoderConfig, PacketDecoder, PacketFramer, PacketKind,
 };
 #[allow(unused_imports)]
-pub(crate) use encoder::{EncodedFrame, Encoder, EncoderConfig};
+pub(crate) use encode::{EncodeJob, Encoder, EncoderConfig};
+#[allow(unused_imports)]
+pub(crate) use encoder::{EncodedFrame, EncoderSession, EncoderSessionConfig, PacketEncoder};
+#[allow(unused_imports)]
+pub(crate) use encoding_options::{
+    BitsPerPixel, ColorTransform, FrameRate, Level, LevelSelection, OutputBudget, Profile,
+    ProfileSelection,
+};
 #[allow(unused_imports)]
 pub(crate) use error::Error;
 #[allow(unused_imports)]
 pub(crate) use header::{FrameInfo, probe_frame};
+#[allow(unused_imports)]
+pub(crate) use image::ImageRef;
 #[allow(unused_imports)]
 pub(crate) use types::{
     ColourFormat, CpuProfile, ImageLayout, PlaneLayout, PlanesMut, PlanesRef, ProxyMode, QuantType,
@@ -617,7 +628,7 @@ fn decoder_error(error: crate::Error) -> i32 {
     }) as i32
 }
 
-fn decode_owned(decoder: &mut crate::Decoder, bytes: &[u8]) -> Result<(), crate::Error> {
+fn decode_owned(decoder: &mut crate::Decoder, bytes: &[u8]) -> crate::error::Result<()> {
     let layout = decoder.layout();
     let sizes = layout
         .planes
@@ -683,7 +694,7 @@ pub unsafe extern "C" fn xs_rust_decode_pair(
             decode_owned(&mut decoder, a)?;
             if !b.is_null() {
                 if bn == 0 {
-                    return Err(crate::Error::BitstreamTooShort);
+                    return crate::error::located(crate::Error::BitstreamTooShort);
                 }
                 decode_owned(&mut decoder, input(b, bn))?;
             }
@@ -692,7 +703,10 @@ pub unsafe extern "C" fn xs_rust_decode_pair(
     };
     match result {
         Ok(()) => 0,
-        Err(e) => decoder_error(e),
+        Err(e) => {
+            let (error, _) = e.decompose();
+            decoder_error(error)
+        }
     }
 }
 

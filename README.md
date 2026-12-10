@@ -3,6 +3,9 @@
 <!-- crates.io:skip-start -->
 [![CI](https://img.shields.io/github/actions/workflow/status/imazen/zenjpegxs/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/imazen/zenjpegxs/actions/workflows/ci.yml)
 <!-- crates.io:skip-end -->
+[![crates.io](https://img.shields.io/crates/v/jpeg-xs.svg?style=flat-square)](https://crates.io/crates/jpeg-xs)
+[![docs.rs](https://img.shields.io/docsrs/jpeg-xs?style=flat-square)](https://docs.rs/jpeg-xs)
+[![MSRV 1.89](https://img.shields.io/badge/MSRV-1.89-blue.svg?style=flat-square)](https://github.com/imazen/zenjpegxs)
 
 <a href="#license--support">
   <picture>
@@ -12,9 +15,7 @@
   </picture>
 </a>
 
-JPEG XS encoding and decoding in safe Rust, built on
-[SVT-JPEG-XS](https://github.com/OpenVisualCloud/SVT-JPEG-XS) 0.10.0.
-The crate is unpublished; its initial frame and packet APIs have been reviewed.
+jpeg-xs encodes and decodes JPEG XS video in safe, portable Rust. It is designed for low-latency production workflows, offers frame and packet APIs, and reuses memory efficiently across repeated images.
 
 The codec accepts borrowed, strided pixel planes, reuses session storage, and
 supports frame and ordered-packet calls. Slice-local packet decoding reconstructs
@@ -26,52 +27,55 @@ through archmage/magetypes 0.9.33.
 ## Use
 
 The package is named `jpeg-xs`; Rust code imports it as `jpeg_xs`. Rust 1.89 or newer is required.
-`std` is enabled by default; `--no-default-features` builds with `no_std + alloc`
-and one worker. Check the library from this checkout with:
 
-```sh
-cargo check --manifest-path rust/Cargo.toml -p jpeg-xs
+```toml
+[dependencies]
+jpeg-xs = "0.1"
 ```
+
+`std` is enabled by default; `--no-default-features` builds with `no_std + alloc`
+and one worker.
 
 This example encodes three planar RGB channels with padded rows, then reuses
 the output allocation for another frame. Strides count samples, including for
 16-bit input:
 
 ```rust
-use jpeg_xs::{ColourFormat, Encoder, EncoderConfig, Error, PlanesRef};
+use jpeg_xs::{ColourFormat, EncoderConfig, ImageRef};
 
-fn main() -> Result<(), Error> {
-    let config = EncoderConfig {
-        width: 64,
-        height: 64,
-        bit_depth: 8,
-        format: ColourFormat::Rgb,
-        bpp_numerator: 4,
-        color_transform: true,
-        threads: 1,
-        ..Default::default()
-    };
-    let mut encoder = Encoder::new(config)?;
+fn main() -> jpeg_xs::Result<()> {
+    let config = EncoderConfig::new()
+        .with_target_bits_per_pixel(4.0)
+        .with_color_transform(true)
+        .with_threads(1);
     let stride = 72;
-    let plane = vec![128u8; stride * 64];
-    let planes = PlanesRef::U8([
-        (&plane, stride),
-        (&plane, stride),
-        (&plane, stride),
-        (&[], 0),
-    ]);
-    let mut output = encoder.encode(planes)?;
-    assert!(!output.data.is_empty());
-    encoder.encode_into(planes, &mut output)?;
+    let plane = vec![128u8; stride * 63 + 64];
+    let image = ImageRef::from_u8(64, 64, ColourFormat::Rgb, [
+        (&plane, stride), (&plane, stride), (&plane, stride), (&[], 0),
+    ])?;
+    // A one-shot encode creates its own job and binds geometry at this call.
+    let first = config.clone().encode(image)?;
+    // A retained executor reuses native state for matching video frames.
+    let mut encoder = config.job().encoder()?;
+    let mut output = encoder.encode(image)?;
+    assert_eq!(output.data, first.data);
+    encoder.encode_into(image, &mut output)?;
+    assert_eq!(output.data, first.data);
     Ok(())
 }
 ```
 
 See the [complete example](rust/crates/zenjpegxs/examples/encode_rgb.rs),
 [output reuse](docs/ENCODER-OUTPUT-REUSE.md) and [packet API](docs/PACKET-API.md).
-The packet API has completed its initial API review. The native constructor
-currently binds a fixed-shape session; the [API contract review](docs/PIXEL-AND-ENCODER-CONTRACTS.md)
-explains the missing geometry-free config/job layer and pixel-cohort migration.
+`with_bpp(4.0)` is a short alias for `with_target_bits_per_pixel(4.0)`.
+Reusable `EncoderConfig` settings have no dimensions or pixel format. A job
+creates a lazy executor; each `ImageRef` supplies its own geometry and storage.
+See the [API guide and migration](docs/ENCODER-API.md) for one-shot, retained and
+packet encoding, and the scope of the zencodec design alignment. The
+[revised API proposal](docs/ENCODER-API-DESIGN.md) separates output budgets,
+fidelity, shared jobs and native/video sessions; the shared image/media integration is described in the
+[shared API guide](docs/SHARED-CODEC-API.md). Remaining coding extensions stay
+tracked separately.
 
 The [command-line tools](rust/crates/jpegxs-cli/README.md), `jpegxs-enc` and
 `jpegxs-dec`, accept SVT-style raw-frame/codestream arguments with helpful
@@ -126,21 +130,17 @@ remain unqualified.
 The [interoperability audit](docs/INTEROPERABILITY.md) records tests against
 oxideav-jpegxs 0.0.9 and ticoraw 0.2.0, including a profile-signalling defect in
 49/133 of our/SVT default configurations. Explicit profile/level controls pass
-45/45 with unmodified OxideAV at 8/10/12-bit fixed rate. The proposed
-[media session, queue and cancellation controls](docs/MEDIA-CONTROL-DESIGN.md)
-are not implemented yet.
-
-## Licence
-
-Code is available under AGPL-3.0-only or an Imazen commercial licence.
-Translated upstream code retains the
-[BSD-2-Clause-Patent notice](https://github.com/imazen/zenjpegxs/blob/main/LICENSE-UPSTREAM-BSD-2-Clause-Patent.md).
+45/45 with unmodified OxideAV at 8/10/12-bit fixed rate. Optional shared image jobs and bounded media sessions now implement the
+[shared contracts](docs/SHARED-CODEC-API.md), including cancellation boundaries.
+The [media design](docs/MEDIA-CONTROL-DESIGN.md) retains broader scheduling goals.
 
 ## License & Support
 
 **Imazen Support:** Tier 3 — Best-Effort / Niche · **Semver API:** Research
 
 Sustainably maintained by [Imazen](https://www.imazen.io). Our business, for the last 15 years, has been entirely focused on providing reliable OSS libraries, tools, and imaging servers to developers. Your support, through commercial licenses and support plans, enables this.
+
+Translated upstream code retains the [BSD-2-Clause-Patent notice](https://github.com/imazen/zenjpegxs/blob/main/LICENSE-UPSTREAM-BSD-2-Clause-Patent.md), copyright Intel Corporation. This repository and its commercial support are provided by Imazen; Intel's upstream license terms continue to apply to the translated upstream code.
 
 Dual-licensed under a [commercial permissive license](https://github.com/imazen/zenjpegxs/blob/main/LICENSE-COMMERCIAL) or [AGPL-3.0](https://github.com/imazen/zenjpegxs/blob/main/LICENSE-AGPL3):
 

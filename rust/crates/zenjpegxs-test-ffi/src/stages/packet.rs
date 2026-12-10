@@ -17,7 +17,7 @@ pub(super) struct PacketInput {
     malformed_remaining: usize,
 }
 impl PacketInput {
-    pub(super) fn new(input: &[u8], config: DecoderConfig) -> Result<Self, Error> {
+    pub(super) fn new(input: &[u8], config: DecoderConfig) -> crate::error::Result<Self> {
         let mut constant = header::HeaderConst::default();
         let mut dynamic = header::HeaderDynamic::default();
         let mut r = BitReader::new(input);
@@ -44,7 +44,7 @@ impl PacketInput {
             malformed_remaining: dynamic.lcod as usize,
         })
     }
-    pub(super) fn push(&mut self, input: &[u8]) -> Result<(usize, bool), Error> {
+    pub(super) fn push(&mut self, input: &[u8]) -> crate::error::Result<(usize, bool)> {
         self.complete = false;
         // Preserve the original C error-frame contract for an Lcod shorter than
         // its header: consume exactly Lcod bytes, queue an error, never stall.
@@ -78,7 +78,7 @@ impl PacketInput {
                                     .decoder
                                     .decode_packet(packet, PlanesMut::$variant(views))?;
                                 if done != last {
-                                    return Err(Error::InvalidBitstream);
+                                    return crate::error::located(Error::InvalidBitstream);
                                 }
                             }};
                         }
@@ -95,7 +95,7 @@ impl PacketInput {
                     return Ok((used, true));
                 }
             } else if n == 0 {
-                return Err(Error::InvalidBitstream);
+                return crate::error::located(Error::InvalidBitstream);
             }
         }
         Ok((used, false))

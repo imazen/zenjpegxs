@@ -30,34 +30,37 @@ impl PacketDecoder {
     /// Lossless/variable-size packet framing follows the C packet API rejection.
     pub fn new(header: &[u8], config: DecoderConfig) -> Result<Self> {
         let mut header_scratch = Vec::new();
-        let (_, dynamic) = parse_into(header, &mut header_scratch)?;
+        let (_, dynamic) = parse_into(header, &mut header_scratch).at()?;
         if dynamic.fq == 0 || dynamic.lcod == 0 {
-            return Err(Error::BadParameter);
+            return crate::error::located(Error::BadParameter);
         }
-        let decoder = Decoder::new(&header_scratch, config)?;
+        let decoder = Decoder::new(&header_scratch, config).at()?;
         let whole = decoder.header.cpih != 0 && !decoder.rct_precinct;
         let pi = &decoder.pi;
         let mut coeff = Coefficients::metadata(pi)?;
+        let coeff_lines = if whole {
+            pi.precincts_line_num as usize
+        } else {
+            pi.precincts_per_slice.min(pi.precincts_line_num) as usize + 2
+        };
         coeff.data = Aligned::zeroed(
             coeff
                 .stride
-                .checked_mul(if whole {
-                    pi.precincts_line_num as usize
-                } else {
-                    pi.precincts_per_slice.min(pi.precincts_line_num) as usize + 2
-                })
-                .ok_or(Error::OutOfMemory)?,
+                .checked_mul(coeff_lines)
+                .ok_or_else(|| whereat::at!(Error::OutOfMemory))?,
         )?;
+        coeff.nz = unpack::zeros(coeff_lines * 4)?;
+        coeff.nz.fill(!0);
         let mut precincts = Vec::new();
         precincts
             .try_reserve_exact(pi.precincts_col_num as usize + 1)
-            .map_err(|_| Error::OutOfMemory)?;
+            .map_err(|_| whereat::at!(Error::OutOfMemory))?;
         for _ in 0..=pi.precincts_col_num {
             precincts.push(DecPrecinct::new(pi)?);
         }
-        let state = Reconstruction::new(pi, decoder.rct_precinct)?;
+        let state = Reconstruction::new(pi, decoder.rct_precinct, decoder.output_v210())?;
         let whole_buffers = if whole {
-            Some(TransformBuffers::new(pi, true, false)?)
+            Some(TransformBuffers::new(pi, true, false, false)?)
         } else {
             None
         };
@@ -117,6 +120,7 @@ impl PacketDecoder {
     /// Any error poisons this frame; begin another frame with `start_frame`.
     pub fn decode_packet(&mut self, packet: &[u8], output: PlanesMut<'_>) -> Result<bool> {
         self.decode_packets(core::slice::from_ref(&packet), output)
+            .at()
     }
     /// Global output ranges for a bounded batch of consecutive slice packets.
     /// The batch must fit the configured worker budget and remaining slices.
@@ -129,7 +133,7 @@ impl PacketDecoder {
                 .checked_add(count)
                 .is_none_or(|n| n > pi.slice_num as usize)
         {
-            return Err(Error::BadParameter);
+            return crate::error::located(Error::BadParameter);
         }
         let mut rows = self.rows();
         for (c, row) in rows.iter_mut().enumerate().take(pi.comps_num as usize) {
@@ -154,13 +158,13 @@ impl PacketDecoder {
     /// `rows_for_packets(packets.len())` before providing the output buffers.
     pub fn decode_packets(&mut self, packets: &[&[u8]], output: PlanesMut<'_>) -> Result<bool> {
         if self.failed || self.next >= self.decoder.pi.slice_num as usize {
-            return Err(Error::BadParameter);
+            return crate::error::located(Error::BadParameter);
         }
-        self.rows_for_packets(packets.len())?;
+        self.rows_for_packets(packets.len()).at()?;
         let result = if packets.len() == 1 {
-            self.decode_inner(packets[0], output)
+            self.decode_inner(packets[0], output).at()
         } else {
-            self.decode_batch(packets, output)
+            self.decode_batch(packets, output).at()
         };
         if result.is_err() {
             self.failed = true;
@@ -170,35 +174,44 @@ impl PacketDecoder {
     fn decode_batch(&mut self, packets: &[&[u8]], output: PlanesMut<'_>) -> Result<bool> {
         let rows = self.rows_for_packets(packets.len())?;
         let pi = &self.decoder.pi;
-        if matches!(output, PlanesMut::U8(_)) != (self.decoder.layout.bit_depth <= 8) {
-            return Err(Error::BadParameter);
-        }
-        for (c, row) in rows.iter().enumerate().take(pi.comps_num as usize) {
-            output.check(c, pi.components[c].width, row.end - row.start)?;
+        if self.decoder.output_v210() {
+            if !matches!(output, PlanesMut::V210(_)) {
+                return crate::error::located(Error::BadParameter);
+            }
+            output.check_v210(pi.width, rows[0].end - rows[0].start)?;
+        } else {
+            if matches!(output, PlanesMut::U8(_)) != (self.decoder.layout.bit_depth <= 8)
+                || matches!(output, PlanesMut::V210(_))
+            {
+                return crate::error::located(Error::BadParameter);
+            }
+            for (c, row) in rows.iter().enumerate().take(pi.comps_num as usize) {
+                output.check(c, pi.components[c].width, row.end - row.start)?;
+            }
         }
         self.packed.clear();
         self.ranges.clear();
         self.ranges
             .try_reserve(packets.len())
-            .map_err(|_| Error::OutOfMemory)?;
+            .map_err(|_| whereat::at!(Error::OutOfMemory))?;
         let mut consumed = self.consumed;
         for (i, packet) in packets.iter().enumerate() {
             let slice = self.next + i;
             let last = slice + 1 == pi.slice_num as usize;
             consumed = consumed
                 .checked_add(packet.len())
-                .ok_or(Error::InvalidBitstream)?;
+                .ok_or_else(|| whereat::at!(Error::InvalidBitstream))?;
             if consumed > self.dynamic.lcod as usize {
-                return Err(Error::InvalidBitstream);
+                return crate::error::located(Error::InvalidBitstream);
             }
             let payload = if last {
                 if packet.len() < 2 {
-                    return Err(Error::BitstreamTooShort);
+                    return crate::error::located(Error::BitstreamTooShort);
                 }
                 if packet[packet.len() - 2..] != header::EOC.to_be_bytes()
                     || consumed != self.dynamic.lcod as usize
                 {
-                    return Err(Error::InvalidBitstream);
+                    return crate::error::located(Error::InvalidBitstream);
                 }
                 &packet[..packet.len() - 2]
             } else {
@@ -207,7 +220,7 @@ impl PacketDecoder {
             let start = self.packed.len();
             self.packed
                 .try_reserve(payload.len())
-                .map_err(|_| Error::OutOfMemory)?;
+                .map_err(|_| whereat::at!(Error::OutOfMemory))?;
             self.packed.extend_from_slice(payload);
             let count = (pi.precincts_line_num as usize - slice * pi.precincts_per_slice as usize)
                 .min(pi.precincts_per_slice as usize);
@@ -218,16 +231,28 @@ impl PacketDecoder {
         let offset = first - self.coeff.first_precinct;
         let end = (offset + count)
             .checked_mul(self.coeff.stride)
-            .ok_or(Error::OutOfMemory)?;
+            .ok_or_else(|| whereat::at!(Error::OutOfMemory))?;
         if self.coeff.data.len() < end {
             self.coeff.data.resize_zeroed(end)?;
         }
+        let nz_end = (offset + count) * 4;
+        if self.coeff.nz.len() < nz_end {
+            let old_len = self.coeff.nz.len();
+            self.coeff
+                .nz
+                .try_reserve(nz_end - old_len)
+                .map_err(|_| whereat::at!(Error::OutOfMemory))?;
+            self.coeff.nz.resize(nz_end, 0);
+            self.coeff.nz[old_len..].fill(!0);
+        }
         while self.unpack.len() < packets.len() {
-            self.unpack.try_reserve(1).map_err(|_| Error::OutOfMemory)?;
+            self.unpack
+                .try_reserve(1)
+                .map_err(|_| whereat::at!(Error::OutOfMemory))?;
             let mut context = Vec::new();
             context
                 .try_reserve_exact(pi.precincts_col_num as usize + 1)
-                .map_err(|_| Error::OutOfMemory)?;
+                .map_err(|_| whereat::at!(Error::OutOfMemory))?;
             for _ in 0..=pi.precincts_col_num {
                 context.push(DecPrecinct::new(pi)?);
             }
@@ -247,6 +272,7 @@ impl PacketDecoder {
                 self.next,
                 &self.ranges,
                 &mut self.coeff.data[offset * self.coeff.stride..end],
+                &mut self.coeff.nz[offset * 4..nz_end],
                 self.coeff.stride,
                 &self.coeff.offsets,
                 &mut self.unpack[..packets.len()],
@@ -271,9 +297,12 @@ impl PacketDecoder {
             while self.transforms.len() < packets.len() {
                 self.transforms
                     .try_reserve(1)
-                    .map_err(|_| Error::OutOfMemory)?;
-                self.transforms
-                    .push(Reconstruction::new(pi, self.decoder.rct_precinct)?);
+                    .map_err(|_| whereat::at!(Error::OutOfMemory))?;
+                self.transforms.push(Reconstruction::new(
+                    pi,
+                    self.decoder.rct_precinct,
+                    self.decoder.output_v210(),
+                )?);
             }
             // Slice workers initialize their boundary state from the retained
             // coefficients. Clear arenas at frame reset, not once per batch.
@@ -300,6 +329,20 @@ impl PacketDecoder {
                         &mut self.transforms[..packets.len()],
                         word_output,
                     ),
+                    PlanesMut::V210(plane) => {
+                        let mut planes = core::array::from_fn(|_| (&mut [][..], 0));
+                        planes[0] = core::mem::take(plane);
+                        self.decoder.slice_jobs(
+                            &self.coeff,
+                            &self.dynamic,
+                            self.next,
+                            self.next + packets.len(),
+                            planes,
+                            output.first_y,
+                            &mut self.transforms[..packets.len()],
+                            v210_output,
+                        )
+                    }
                 }
             })?;
             #[cfg(not(feature = "std"))]
@@ -317,6 +360,10 @@ impl PacketDecoder {
             self.coeff
                 .data
                 .copy_within(start..start + retain * self.coeff.stride, 0);
+            let nz_start = (next - retain - self.coeff.first_precinct) * 4;
+            self.coeff
+                .nz
+                .copy_within(nz_start..nz_start + retain * 4, 0);
             self.coeff.first_precinct = next - retain;
         }
         self.next += packets.len();
@@ -329,29 +376,38 @@ impl PacketDecoder {
         let consumed = self
             .consumed
             .checked_add(packet.len())
-            .ok_or(Error::InvalidBitstream)?;
+            .ok_or_else(|| whereat::at!(Error::InvalidBitstream))?;
         if consumed > self.dynamic.lcod as usize {
-            return Err(Error::InvalidBitstream);
+            return crate::error::located(Error::InvalidBitstream);
         }
         let payload = if last {
             if packet.len() < 2 {
-                return Err(Error::BitstreamTooShort);
+                return crate::error::located(Error::BitstreamTooShort);
             }
             if packet[packet.len() - 2..] != header::EOC.to_be_bytes()
                 || consumed != self.dynamic.lcod as usize
             {
-                return Err(Error::InvalidBitstream);
+                return crate::error::located(Error::InvalidBitstream);
             }
             &packet[..packet.len() - 2]
         } else {
             packet
         };
         let rows = self.rows();
-        if matches!(output, PlanesMut::U8(_)) != (self.decoder.layout.bit_depth <= 8) {
-            return Err(Error::BadParameter);
-        }
-        for (c, range) in rows.iter().enumerate().take(pi.comps_num as usize) {
-            output.check(c, pi.components[c].width, range.end - range.start)?;
+        if self.decoder.output_v210() {
+            if !matches!(output, PlanesMut::V210(_)) {
+                return crate::error::located(Error::BadParameter);
+            }
+            output.check_v210(pi.width, rows[0].end - rows[0].start)?;
+        } else {
+            if matches!(output, PlanesMut::U8(_)) != (self.decoder.layout.bit_depth <= 8)
+                || matches!(output, PlanesMut::V210(_))
+            {
+                return crate::error::located(Error::BadParameter);
+            }
+            for (c, range) in rows.iter().enumerate().take(pi.comps_num as usize) {
+                output.check(c, pi.components[c].width, range.end - range.start)?;
+            }
         }
         let first = self.next * pi.precincts_per_slice as usize;
         let count = (pi.precincts_line_num as usize - first).min(pi.precincts_per_slice as usize);
@@ -362,6 +418,7 @@ impl PacketDecoder {
             self.next,
             payload,
             &mut self.coeff.data[offset * self.coeff.stride..(offset + count) * self.coeff.stride],
+            &mut self.coeff.nz[offset * 4..(offset + count) * 4],
             self.coeff.stride,
             &self.coeff.offsets,
             &mut self.precincts,
@@ -395,6 +452,10 @@ impl PacketDecoder {
             self.coeff
                 .data
                 .copy_within(start..start + retain * self.coeff.stride, 0);
+            let nz_start = (next - retain - self.coeff.first_precinct) * 4;
+            self.coeff
+                .nz
+                .copy_within(nz_start..nz_start + retain * 4, 0);
             self.coeff.first_precinct = next - retain;
         }
         self.next += 1;
@@ -404,17 +465,18 @@ impl PacketDecoder {
     /// Reuse this session for a later header with the same constant configuration.
     pub fn start_frame(&mut self, header: &[u8]) -> Result<()> {
         self.failed = true;
-        let (constant, dynamic) = parse_into(header, &mut self.header_scratch)?;
+        let (constant, dynamic) = parse_into(header, &mut self.header_scratch).at()?;
         if constant != self.decoder.header {
-            return Err(Error::ConfigChange);
+            return crate::error::located(Error::ConfigChange);
         }
         if dynamic.fq == 0 || dynamic.lcod == 0 {
-            return Err(Error::BadParameter);
+            return crate::error::located(Error::BadParameter);
         }
         self.dynamic = dynamic;
         self.next = 0;
         self.consumed = header.len();
         self.coeff.first_precinct = 0;
+        self.coeff.nz.fill(!0);
         self.state.reset();
         for state in &mut self.transforms {
             state.reset();
@@ -426,8 +488,13 @@ impl PacketDecoder {
 fn parse_into(bytes: &[u8], buffer: &mut Vec<u8>) -> Result<(HeaderConst, HeaderDynamic)> {
     buffer.clear();
     buffer
-        .try_reserve_exact(bytes.len().checked_add(2).ok_or(Error::OutOfMemory)?)
-        .map_err(|_| Error::OutOfMemory)?;
+        .try_reserve_exact(
+            bytes
+                .len()
+                .checked_add(2)
+                .ok_or_else(|| whereat::at!(Error::OutOfMemory))?,
+        )
+        .map_err(|_| whereat::at!(Error::OutOfMemory))?;
     buffer.extend_from_slice(bytes);
     buffer.extend_from_slice(&header::SLH.to_be_bytes());
     let mut constant = HeaderConst::default();
@@ -435,7 +502,7 @@ fn parse_into(bytes: &[u8], buffer: &mut Vec<u8>) -> Result<(HeaderConst, Header
     let mut r = BitReader::new(buffer);
     header::get_header(&mut r, &mut constant, &mut dynamic)?;
     if r.offset as usize != bytes.len() {
-        return Err(Error::InvalidBitstream);
+        return crate::error::located(Error::InvalidBitstream);
     }
     Ok((constant, dynamic))
 }
@@ -443,9 +510,115 @@ fn parse_into(bytes: &[u8], buffer: &mut Vec<u8>) -> Result<(HeaderConst, Header
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn lossless_frame(depth: u8) -> Vec<u8> {
+        let mut encoder = crate::EncoderSession::new(crate::EncoderSessionConfig {
+            width: 128,
+            height: 32,
+            bit_depth: depth,
+            format: crate::ColourFormat::Yuv444,
+            lossless: true,
+            threads: 1,
+            ..Default::default()
+        })
+        .unwrap();
+        let input = crate::test_input::TestInput::new(encoder.layout(), 23, false);
+        encoder.encode(input.planes()).unwrap().data
+    }
+
+    fn with_bw(mut frame: Vec<u8>, bw: u8) -> Vec<u8> {
+        let pih = frame
+            .windows(2)
+            .position(|p| p == header::PIH.to_be_bytes())
+            .unwrap();
+        frame[pih + 23] = bw;
+        frame
+    }
+
+    fn parse(frame: &[u8]) -> Result<()> {
+        let mut constant = HeaderConst::default();
+        let mut dynamic = HeaderDynamic::default();
+        header::get_header(&mut BitReader::new(frame), &mut constant, &mut dynamic)
+    }
+
+    #[test]
+    fn lossless_bw_precision_bounds_are_enforced_before_decoding() {
+        for depth in [8, 10, 12, 14] {
+            let frame = lossless_frame(depth);
+            for bw in [depth, 20] {
+                let changed = with_bw(frame.clone(), bw);
+                assert_eq!(parse(&changed), Ok(()), "depth={depth} bw={bw}");
+                assert!(
+                    Decoder::new(
+                        &changed,
+                        DecoderConfig {
+                            threads: 1,
+                            ..Default::default()
+                        },
+                    )
+                    .is_ok(),
+                    "depth={depth} bw={bw}"
+                );
+                assert_eq!(
+                    crate::probe_frame(&changed, true, crate::ProxyMode::Full)
+                        .map(|f| f.frame_size),
+                    Ok(frame.len() as u32),
+                    "depth={depth} bw={bw}"
+                );
+            }
+            for bw in [depth - 1, 21] {
+                let changed = with_bw(frame.clone(), bw);
+                assert_eq!(
+                    parse(&changed),
+                    crate::error::located(Error::InvalidBitstream),
+                    "depth={depth} bw={bw}"
+                );
+                assert_eq!(
+                    Decoder::new(
+                        &changed,
+                        DecoderConfig {
+                            threads: 1,
+                            ..Default::default()
+                        },
+                    )
+                    .err(),
+                    Some(whereat::at!(Error::InvalidBitstream)),
+                    "depth={depth} bw={bw}"
+                );
+                assert_eq!(
+                    crate::probe_frame(&changed, true, crate::ProxyMode::Full),
+                    crate::error::located(Error::InvalidBitstream),
+                    "depth={depth} bw={bw}"
+                );
+
+                let mut framer = crate::PacketFramer::new(changed.len());
+                assert_eq!(
+                    framer.feed(&changed),
+                    crate::error::located(Error::InvalidBitstream),
+                    "depth={depth} bw={bw}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn lossless_bw_validation_requires_mandatory_tables() {
+        let frame = with_bw(lossless_frame(8), 21);
+        let cdt = frame
+            .windows(2)
+            .position(|p| p == header::CDT.to_be_bytes())
+            .unwrap();
+        let mut missing_cdt = frame[..cdt].to_vec();
+        missing_cdt.extend_from_slice(&frame[cdt + 10..]);
+        assert_eq!(
+            parse(&missing_cdt),
+            crate::error::located(Error::InvalidBitstream)
+        );
+    }
+
     #[test]
     fn oversized_nominal_slice_height_does_not_allocate_nominal_rows() {
-        let mut encoder = crate::Encoder::new(crate::EncoderConfig {
+        let mut encoder = crate::EncoderSession::new(crate::EncoderSessionConfig {
             width: 128,
             height: 4,
             bit_depth: 8,

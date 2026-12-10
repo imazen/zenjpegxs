@@ -61,6 +61,20 @@ fn spread(value: u16) -> u64 {
     (value | (value << 3)) & 0x1111_1111_1111_1111
 }
 
+#[inline(always)]
+fn deadzone_mask(gtli: u8) -> u16 {
+    if gtli < 15 {
+        0x7fff & !((1u16 << gtli) - 1)
+    } else {
+        0
+    }
+}
+
+#[inline(always)]
+fn deadzone_lane(value: u16, mask: u16, fused: bool) -> u16 {
+    if fused && value & mask == 0 { 0 } else { value }
+}
+
 // This helper has no ISA requirements, so it can always inline inside the
 // selected leaf. An outlined closure here adds a call to every code group and
 // prevents the writer's local accumulator/cursor from staying in registers.
@@ -93,15 +107,29 @@ fn pack_data_standard<const PADDED: bool>(
     gcli: &[u8],
     gtli: u8,
     signs: SignHandling,
+    fused_deadzone: bool,
 ) {
+    let dz_mask = deadzone_mask(gtli);
     let mut local = w.local();
     let (groups, tail) = coeff.as_chunks::<4>();
     for (data, &g) in groups.iter().zip(gcli) {
         if g > gtli {
-            let planes = (attuned!(spread(data[0]), [_v3, _scalar]) << 3)
-                | (attuned!(spread(data[1]), [_v3, _scalar]) << 2)
-                | (attuned!(spread(data[2]), [_v3, _scalar]) << 1)
-                | attuned!(spread(data[3]), [_v3, _scalar]);
+            let planes = (attuned!(
+                spread(deadzone_lane(data[0], dz_mask, fused_deadzone)),
+                [_v3, _scalar]
+            ) << 3)
+                | (attuned!(
+                    spread(deadzone_lane(data[1], dz_mask, fused_deadzone)),
+                    [_v3, _scalar]
+                ) << 2)
+                | (attuned!(
+                    spread(deadzone_lane(data[2], dz_mask, fused_deadzone)),
+                    [_v3, _scalar]
+                ) << 1)
+                | attuned!(
+                    spread(deadzone_lane(data[3], dz_mask, fused_deadzone)),
+                    [_v3, _scalar]
+                );
             put_group_planes(&mut local, planes, g, gtli, signs);
         }
     }
@@ -110,15 +138,41 @@ fn pack_data_standard<const PADDED: bool>(
         data[..tail.len()].copy_from_slice(tail);
         let g = gcli[groups.len()];
         if g > gtli {
-            let planes = (attuned!(spread(data[0]), [_v3, _scalar]) << 3)
-                | (attuned!(spread(data[1]), [_v3, _scalar]) << 2)
-                | (attuned!(spread(data[2]), [_v3, _scalar]) << 1)
-                | attuned!(spread(data[3]), [_v3, _scalar]);
+            let planes = (attuned!(
+                spread(deadzone_lane(data[0], dz_mask, fused_deadzone)),
+                [_v3, _scalar]
+            ) << 3)
+                | (attuned!(
+                    spread(deadzone_lane(data[1], dz_mask, fused_deadzone)),
+                    [_v3, _scalar]
+                ) << 2)
+                | (attuned!(
+                    spread(deadzone_lane(data[2], dz_mask, fused_deadzone)),
+                    [_v3, _scalar]
+                ) << 1)
+                | attuned!(
+                    spread(deadzone_lane(data[3], dz_mask, fused_deadzone)),
+                    [_v3, _scalar]
+                );
             put_group_planes(&mut local, planes, g, gtli, signs);
         }
     }
     let state = local.into_state();
     w.restore_state(state);
+}
+
+fn pack_data_impl<const PADDED: bool>(
+    w: &mut RunWriter<'_, '_, PADDED>,
+    coeff: &[u16],
+    gcli: &[u8],
+    gtli: u8,
+    signs: SignHandling,
+    fused_deadzone: bool,
+) {
+    attuned!(
+        pack_data_gfni(w, coeff, gcli, gtli, signs, fused_deadzone),
+        [_v3_gfni_crypto, _scalar]
+    );
 }
 
 fn pack_data<const PADDED: bool>(
@@ -128,10 +182,17 @@ fn pack_data<const PADDED: bool>(
     gtli: u8,
     signs: SignHandling,
 ) {
-    attuned!(
-        pack_data_gfni(w, coeff, gcli, gtli, signs),
-        [_v3_gfni_crypto, _scalar]
-    );
+    pack_data_impl(w, coeff, gcli, gtli, signs, false);
+}
+
+fn pack_data_deadzone<const PADDED: bool>(
+    w: &mut RunWriter<'_, '_, PADDED>,
+    coeff: &[u16],
+    gcli: &[u8],
+    gtli: u8,
+    signs: SignHandling,
+) {
+    pack_data_impl(w, coeff, gcli, gtli, signs, true);
 }
 
 #[attune(_scalar_t)]
@@ -142,8 +203,9 @@ fn pack_data_gfni<const PADDED: bool>(
     gcli: &[u8],
     gtli: u8,
     signs: SignHandling,
+    fused_deadzone: bool,
 ) {
-    pack_data_standard(w, coeff, gcli, gtli, signs);
+    pack_data_standard(w, coeff, gcli, gtli, signs, fused_deadzone);
 }
 
 // Four groups per transpose, translated from SVT's GFNI packer
@@ -157,6 +219,7 @@ fn pack_data_gfni<const PADDED: bool>(
     gcli: &[u8],
     gtli: u8,
     signs: SignHandling,
+    fused_deadzone: bool,
 ) {
     let byte_order = _mm256_broadcastsi128_si256(_mm_setr_epi8(
         0, 2, 4, 6, 1, 3, 5, 7, 8, 10, 12, 14, 9, 11, 13, 15,
@@ -180,10 +243,19 @@ fn pack_data_gfni<const PADDED: bool>(
         if groups.iter().all(|&g| g <= gtli) {
             continue;
         }
-        let t = _mm256_gf2p8affine_epi64_epi8::<0>(
-            unit,
-            _mm256_shuffle_epi8(_mm256_loadu_si256(data), byte_order),
-        );
+        let raw = _mm256_loadu_si256(data);
+        let coefficients = if fused_deadzone {
+            let zero = _mm256_setzero_si256();
+            let active = _mm256_cmpeq_epi16(
+                _mm256_and_si256(raw, _mm256_set1_epi16(deadzone_mask(gtli) as i16)),
+                zero,
+            );
+            _mm256_andnot_si256(active, raw)
+        } else {
+            raw
+        };
+        let t =
+            _mm256_gf2p8affine_epi64_epi8::<0>(unit, _mm256_shuffle_epi8(coefficients, byte_order));
         let swapped = _mm256_or_si256(
             _mm256_and_si256(_mm256_srli_epi16::<4>(t), low),
             _mm256_andnot_si256(low, _mm256_slli_epi16::<4>(t)),
@@ -208,14 +280,14 @@ fn pack_data_gfni<const PADDED: bool>(
     let state = local.into_state();
     w.restore_state(state);
     if n < coeff.len() {
-        pack_data_standard(w, &coeff[n..], &gcli[n / 4..], gtli, signs);
+        pack_data_standard(w, &coeff[n..], &gcli[n / 4..], gtli, signs, fused_deadzone);
     }
 }
 
 fn align_check(w: &mut BitWriter<'_>, start: u32, expected: u32) -> Result<()> {
     w.align();
     if w.offset - start != expected {
-        Err(Error::EncodeFrame)
+        crate::error::located(Error::EncodeFrame)
     } else {
         Ok(())
     }
@@ -241,10 +313,17 @@ pub(crate) fn precinct(
     p: &mut Precinct,
     pi: &Pi,
     signs: SignHandling,
+    fused_deadzone: bool,
 ) -> Result<()> {
     let start = w.used_bytes();
     let header = (40 + 2 * pi.bands_num_exists).div_ceil(8);
-    let bytes = p.total.checked_sub(header).ok_or(Error::EncodeFrame)?;
+    let bytes = p
+        .total
+        .checked_sub(header)
+        .ok_or_else(|| whereat::at!(Error::EncodeFrame))?;
+    if bytes >= (1 << 24) {
+        return crate::error::located(Error::EncodeFrame);
+    }
     let length_at = w.used_bits();
     w.u24(bytes);
     w.u8(p.quant);
@@ -268,10 +347,21 @@ pub(crate) fn precinct(
         let y = pkt.line_idx as usize;
         let entries = &pi.p_info[p.info].packet_bands[i];
         if !entries.valid {
-            return Err(Error::EncodeFrame);
+            return crate::error::located(Error::EncodeFrame);
         }
         if entries.as_slice().is_empty() {
             continue;
+        }
+        let (data_bits, gcli_bits, sign_bits) = if pi.use_short_header {
+            (15, 13, 11)
+        } else {
+            (20, 20, 15)
+        };
+        if p.data_size[i] >= (1 << data_bits)
+            || p.gcli_size[i] >= (1 << gcli_bits)
+            || p.sign_size[i] >= (1 << sign_bits)
+        {
+            return crate::error::located(Error::EncodeFrame);
         }
         let sign_at = crate::header::write_packet_header(
             w,
@@ -352,7 +442,11 @@ pub(crate) fn precinct(
                 let b = g.band_id as usize;
                 let band = &p.bands[c][b];
                 let line = p.line(c, b, y);
-                pack_data(&mut run, line.coeff, line.gcli, band.gtli, signs);
+                if fused_deadzone {
+                    pack_data_deadzone(&mut run, line.coeff, line.gcli, band.gtli, signs);
+                } else {
+                    pack_data(&mut run, line.coeff, line.gcli, band.gtli, signs);
+                }
             }
             run.finish();
         } else {
@@ -363,7 +457,11 @@ pub(crate) fn precinct(
                 let b = g.band_id as usize;
                 let band = &p.bands[c][b];
                 let line = p.line(c, b, y);
-                pack_data(&mut run, line.coeff, line.gcli, band.gtli, signs);
+                if fused_deadzone {
+                    pack_data_deadzone(&mut run, line.coeff, line.gcli, band.gtli, signs);
+                } else {
+                    pack_data(&mut run, line.coeff, line.gcli, band.gtli, signs);
+                }
             }
             run.finish();
         }
@@ -386,11 +484,11 @@ pub(crate) fn precinct(
             let actual = w.offset - start;
             if signs == SignHandling::Full {
                 if actual != p.sign_size[i] {
-                    return Err(Error::EncodeFrame);
+                    return crate::error::located(Error::EncodeFrame);
                 }
             } else {
                 if actual > p.sign_size[i] {
-                    return Err(Error::EncodeFrame);
+                    return crate::error::located(Error::EncodeFrame);
                 }
                 w.update_bits(sign_at, actual, if pi.use_short_header { 11 } else { 15 });
                 retrieved += p.sign_size[i] - actual;
@@ -398,7 +496,7 @@ pub(crate) fn precinct(
         }
     }
     if w.offset - start != p.total - p.padding - retrieved {
-        return Err(Error::EncodeFrame);
+        return crate::error::located(Error::EncodeFrame);
     }
     if signs == SignHandling::Fast {
         p.retrieved = retrieved;
@@ -454,6 +552,56 @@ mod tests {
                             );
                             assert!(actual[bytes + 8..].iter().all(|&v| v == 0xa5));
                         }
+                    }
+                }
+            }
+        });
+        std::eprintln!("{report}");
+    }
+
+    #[test]
+    fn fused_deadzone_matches_quantized_input_exactly() {
+        use archmage::testing::{CompileTimePolicy, for_each_token_permutation};
+        let report = for_each_token_permutation(CompileTimePolicy::Fail, |permutation| {
+            for n in 0usize..=97 {
+                for gtli in 0..=15 {
+                    let data: Vec<u16> = (0..n)
+                        .map(|i| {
+                            let magnitude = ((i * 7919 + n * 131 + gtli as usize * 17) as u16)
+                                & ((1u16 << ((i + n) % 16)) - 1);
+                            let sign = u16::from((i + n + gtli as usize).is_multiple_of(3)) << 15;
+                            // Include occasional negative zero and magnitudes straddling gtli.
+                            sign | if i.is_multiple_of(7) { 0 } else { magnitude }
+                        })
+                        .collect();
+                    let groups: Vec<u8> = (0..n.div_ceil(4))
+                        .map(|i| ((i * 7 + n) & 15) as u8)
+                        .collect();
+                    for start in 0..8 {
+                        let mut quantized = data.clone();
+                        crate::quant::quantize(&mut quantized, &groups, gtli, QuantType::Deadzone)
+                            .unwrap();
+                        let run = |fused: bool, input: &[u16]| {
+                            let mut bytes = vec![0xa5; 256];
+                            let mut w = BitWriter::new(&mut bytes);
+                            for _ in 0..start {
+                                w.bit(1);
+                            }
+                            let mut r = w.run_writer();
+                            if fused {
+                                pack_data_deadzone(&mut r, input, &groups, gtli, SignHandling::Off);
+                            } else {
+                                pack_data(&mut r, input, &groups, gtli, SignHandling::Off);
+                            }
+                            r.finish();
+                            let cursor = (w.offset, w.bits_used);
+                            (bytes, cursor.0, cursor.1)
+                        };
+                        assert_eq!(
+                            run(true, &data),
+                            run(false, &quantized),
+                            "n={n} gtli={gtli} start={start} {permutation}"
+                        );
                     }
                 }
             }
@@ -520,7 +668,9 @@ mod tests {
                                     if optimized {
                                         pack_data(&mut r, &data, &groups, gtli, signs);
                                     } else {
-                                        pack_data_standard(&mut r, &data, &groups, gtli, signs);
+                                        pack_data_standard(
+                                            &mut r, &data, &groups, gtli, signs, false,
+                                        );
                                     }
                                     r.finish();
                                     let cursor = (w.offset, w.bits_used);

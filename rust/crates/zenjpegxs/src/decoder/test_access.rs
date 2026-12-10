@@ -26,7 +26,7 @@ pub(crate) fn scale_lines(
             y,
             input
                 .get(y * stride..y * stride + w)
-                .ok_or(Error::BadParameter)?,
+                .ok_or_else(|| whereat::at!(Error::BadParameter))?,
             &d,
             &mut output,
         )?;
@@ -71,18 +71,21 @@ pub(crate) fn reconstruct(
             for y in 0..band.height as usize {
                 let src = offsets[c][b] as usize + y * w;
                 let dst = y / rows * coeff.stride + coeff.offsets[c][b] + y % rows * w;
-                coeff.data[dst..dst + w]
-                    .copy_from_slice(bands[c].get(src..src + w).ok_or(Error::BadParameter)?);
+                coeff.data[dst..dst + w].copy_from_slice(
+                    bands[c]
+                        .get(src..src + w)
+                        .ok_or_else(|| whereat::at!(Error::BadParameter))?,
+                );
             }
         }
     }
     let mut output = Output::new(output);
     if decoder.header.cpih != 0 && !decoder.rct_precinct {
-        let mut buffers = TransformBuffers::new(pi, true, false)?;
+        let mut buffers = TransformBuffers::new(pi, true, false, false)?;
         let mut planes = Default::default();
         decoder.whole_frame(&coeff, &d, &mut output, &mut buffers, &mut planes)
     } else {
-        let mut state = Reconstruction::new(pi, decoder.rct_precinct)?;
+        let mut state = Reconstruction::new(pi, decoder.rct_precinct, decoder.output_v210())?;
         decoder.slices_range(
             &coeff,
             &d,

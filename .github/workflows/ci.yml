@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -51,6 +52,11 @@ jobs:
       - name: Tests
         working-directory: rust
         run: cargo test --locked --workspace --all-targets
+      - name: Shared image and media contracts
+        working-directory: rust
+        run: |
+          cargo test --locked -p jpeg-xs --features media --test shared_contracts --test media_contracts
+          cargo clippy --locked --workspace --all-targets --features jpeg-xs/media -- -D warnings
       - name: Doctests
         working-directory: rust
         run: cargo test --locked --workspace --doc
@@ -212,7 +218,7 @@ jobs:
           git -C reference/SVT-JPEG-XS checkout --quiet "$sha"
       - name: Coverage
         working-directory: rust
-        run: cargo llvm-cov --locked -p jpeg-xs --all-targets --lcov --output-path lcov.info
+        run: cargo llvm-cov --locked -p jpeg-xs --all-targets --features media --lcov --output-path lcov.info
       - uses: codecov/codecov-action@v7
         with:
           files: rust/lcov.info

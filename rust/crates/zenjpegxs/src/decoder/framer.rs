@@ -58,12 +58,12 @@ impl PacketFramer {
     /// Returns the exact byte count consumed; retain the remainder for later.
     pub fn feed(&mut self, input: &[u8]) -> Result<usize> {
         if self.failed || self.eof {
-            return Err(Error::BadParameter);
+            return crate::error::located(Error::BadParameter);
         }
         if self.ready.is_some() {
             return Ok(0);
         }
-        let result = self.feed_inner(input);
+        let result = self.feed_inner(input).at();
         if result.is_err() {
             self.failed = true;
         }
@@ -77,17 +77,17 @@ impl PacketFramer {
                 .checked_add(target)
                 .is_none_or(|n| n > self.expected)
         {
-            return Err(Error::InvalidBitstream);
+            return crate::error::located(Error::InvalidBitstream);
         }
         if target > self.max {
-            return Err(Error::BadParameter);
+            return crate::error::located(Error::BadParameter);
         }
         let take = target
             .saturating_sub(self.bytes.len())
             .min(input.len() - *used);
         self.bytes
             .try_reserve(take)
-            .map_err(|_| Error::OutOfMemory)?;
+            .map_err(|_| whereat::at!(Error::OutOfMemory))?;
         self.bytes.extend_from_slice(&input[*used..*used + take]);
         *used += take;
         Ok(self.bytes.len() >= target)
@@ -101,7 +101,7 @@ impl PacketFramer {
                         return Ok(used);
                     }
                     if self.bytes[..2] != header::SOC.to_be_bytes() {
-                        return Err(Error::InvalidBitstream);
+                        return crate::error::located(Error::InvalidBitstream);
                     }
                     self.at = 2;
                 }
@@ -121,7 +121,7 @@ impl PacketFramer {
                     let mut reader = BitReader::new(&self.bytes);
                     header::get_header(&mut reader, &mut constant, &mut dynamic)?;
                     if reader.offset as usize != self.at {
-                        return Err(Error::InvalidBitstream);
+                        return crate::error::located(Error::InvalidBitstream);
                     }
                     if self.decoder.as_ref().is_none_or(|d| d.header != constant) {
                         self.decoder = Some(Decoder::from_header(
@@ -144,12 +144,12 @@ impl PacketFramer {
                 let len =
                     u16::from_be_bytes([self.bytes[self.at + 2], self.bytes[self.at + 3]]) as usize;
                 if len < 2 {
-                    return Err(Error::InvalidBitstream);
+                    return crate::error::located(Error::InvalidBitstream);
                 }
                 self.end = Some(
                     self.at
                         .checked_add(2 + len)
-                        .ok_or(Error::InvalidBitstream)?,
+                        .ok_or_else(|| whereat::at!(Error::InvalidBitstream))?,
                 );
             } else {
                 let pi = &self.decoder.as_ref().unwrap().pi;
@@ -165,7 +165,7 @@ impl PacketFramer {
                     }
                     let mut r = BitReader::new(&self.bytes);
                     if header::get_slice_header(&mut r)? as usize != self.slice {
-                        return Err(Error::InvalidBitstream);
+                        return crate::error::located(Error::InvalidBitstream);
                     }
                     self.at = 6;
                 }
@@ -183,14 +183,14 @@ impl PacketFramer {
                             return Ok(used);
                         }
                         if self.bytes[self.at..] != header::EOC.to_be_bytes() {
-                            return Err(Error::InvalidBitstream);
+                            return crate::error::located(Error::InvalidBitstream);
                         }
                     }
                     if last
                         && self.expected != 0
                         && self.frame_bytes + self.bytes.len() != self.expected
                     {
-                        return Err(Error::InvalidBitstream);
+                        return crate::error::located(Error::InvalidBitstream);
                     }
                     self.ready = Some(PacketKind::Slice { last });
                     return Ok(used);
@@ -201,25 +201,28 @@ impl PacketFramer {
                 let p = &self.bytes[self.at..];
                 let len = (p[0] as usize) << 16 | (p[1] as usize) << 8 | p[2] as usize;
                 if len > header::PRECINCT_MAX_BYTES as usize {
-                    return Err(Error::InvalidBitstream);
+                    return crate::error::located(Error::InvalidBitstream);
                 }
                 self.end = Some(
                     self.at
                         .checked_add(header_bytes + len)
-                        .ok_or(Error::InvalidBitstream)?,
+                        .ok_or_else(|| whereat::at!(Error::InvalidBitstream))?,
                 );
             }
         }
     }
     /// Release the ready unit, allowing input consumption to resume.
     pub fn advance(&mut self) -> Result<()> {
-        let kind = self.ready.take().ok_or(Error::BadParameter)?;
+        let kind = self
+            .ready
+            .take()
+            .ok_or_else(|| whereat::at!(Error::BadParameter))?;
         if matches!(kind, PacketKind::Slice { .. }) {
             self.frame_bytes = match self.frame_bytes.checked_add(self.bytes.len()) {
                 Some(n) => n,
                 None => {
                     self.failed = true;
-                    return Err(Error::InvalidBitstream);
+                    return crate::error::located(Error::InvalidBitstream);
                 }
             };
         }
@@ -247,11 +250,11 @@ impl PacketFramer {
     /// Release a ready packet before calling this method.
     pub fn finish(&mut self) -> Result<()> {
         if self.failed || self.ready.is_some() {
-            return Err(Error::BadParameter);
+            return crate::error::located(Error::BadParameter);
         }
         if !self.header || !self.bytes.is_empty() {
             self.failed = true;
-            return Err(Error::BitstreamTooShort);
+            return crate::error::located(Error::BitstreamTooShort);
         }
         self.eof = true;
         Ok(())

@@ -1,13 +1,15 @@
 [package]
 name = "jpeg-xs"
-version = "0.0.1"
+version = "0.1.0"
 description = "JPEG XS encoder and decoder in safe Rust, built on SVT-JPEG-XS"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-publish = false
-readme = "../../../README.md"
+documentation = "https://docs.rs/jpeg-xs"
+keywords = ["jpeg-xs", "video", "codec", "broadcast", "low-latency"]
+categories = ["multimedia::video", "compression"]
+readme = "../../../README.crates.md"
 exclude = [
     "/tests/**", "/benches/**", "/examples/**", "/fuzz/**", "/docs/**",
     "/benchmarks/**", "/scripts/**", "/tools/**", "/testdata/**",
@@ -20,16 +22,26 @@ unexpected_cfgs = { level = "warn", check-cfg = ["cfg(zenjpegxs_internal_tests)"
 [features]
 default = ["std"]
 std = ["archmage/std", "magetypes/std", "dep:rayon-core"]
+zencodec = ["dep:zencodec", "dep:zenpixels", "dep:zenmeta"]
+media = ["zencodec", "dep:zencodec-media"]
 avx512 = ["archmage/avx512", "magetypes/avx512"]
 
 [dependencies]
-archmage = { version = "=0.9.33", default-features = false, features = ["macros"] }
-magetypes = { version = "=0.9.33", default-features = false }
+whereat = { version = "0.1.5", default-features = false }
+zenmeta = { version = "0.1.0", optional = true, default-features = false }
+zencodec = { version = ">=0.2.0, <0.3.0", optional = true, default-features = false }
+zencodec-media = { version = "0.1.0", optional = true, default-features = false }
+zenpixels = { version = ">=0.6.0, <0.7.0", optional = true, default-features = false }
+archmage = { version = "0.9.33", default-features = false, features = ["macros"] }
+magetypes = { version = "0.9.33", default-features = false }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-rayon-core = { version = "=1.13.0", optional = true }
+rayon-core = { version = "1.13.0", optional = true }
 
 [dev-dependencies]
-codec-corpus = "=1.1.0"
-archmage = { version = "=0.9.33", features = ["testable_dispatch"] }
+zencodec-io = { version = "0.1.0", features = ["std"] }
+zencodec-testkit = { version = ">=0.2.0, <0.3.0" }
+zencodec-media-testkit = { version = "0.1.0" }
+codec-corpus = "1.1.0"
+archmage = { version = "0.9.33", features = ["testable_dispatch"] }
 zenjpegxs-cref = { path = "../zenjpegxs-cref" }

@@ -48,7 +48,10 @@ pub(super) fn text(encode: bool) -> String {
                 "Frame count; 0 means all complete frames (default). Larger explicit counts replay the input."
             }
             "--limit-fps" => {
-                "0 disables pacing (default); otherwise 1–240 frames/s. Does not add timestamps to raw output."
+                "0 disables pacing (default); otherwise 1–240 frames/s. Pacing only; use --fps for the declared sample rate."
+            }
+            "--fps" => {
+                "Declared frame/field rate as N or N/D (for example 60 or 30000/1001); used for automatic stream level selection."
             }
             "--packetization-mode" => {
                 "0 frame mode (default), 1 incremental slice mode. Lossless packet decoding falls back to frame mode."
@@ -74,7 +77,7 @@ pub(super) fn text(encode: bool) -> String {
                 "0/1 variable-size exact coding (default 0); incompatible with MSB input and packet encoding."
             }
             "--stream-profile" => {
-                "auto/light422/light444/lightsubline422/main420/main422/main444/main4444/high420/high444/high4444, or a 16-bit codeword."
+                "auto/light422/light444/lightsubline422/main420/main422/main444/main4444/high420/high444/high4444/chigh444, or a 16-bit codeword."
             }
             "--stream-level" => {
                 "auto/unrestricted/1k-1/2k-1/4k-1/4k-2/4k-3/5k-1/8k-1/8k-2/8k-3/10k-1, or a 16-bit codeword."

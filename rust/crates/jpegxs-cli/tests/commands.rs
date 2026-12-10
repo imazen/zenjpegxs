@@ -300,6 +300,52 @@ fn force_decode_attempts_checked_decoder_after_bad_length() {
 }
 
 #[test]
+fn signaled_fps_and_conformance_declarations_are_emitted() {
+    let r = root("declarations");
+    let input = r.join("in.raw");
+    let stream = r.join("out.jxs");
+    fs::write(&input, vec![80; 64 * 64 * 3]).unwrap();
+    ok(invoke(
+        true,
+        &[
+            "-i",
+            input.to_str().unwrap(),
+            "-b",
+            stream.to_str().unwrap(),
+            "-w",
+            "64",
+            "-h",
+            "64",
+            "--colour-format",
+            "rgb",
+            "--input-depth",
+            "8",
+            "--bpp",
+            "8",
+            "--fps",
+            "30000/1001",
+            "-n",
+            "1",
+            "-v",
+            "0",
+        ],
+    ));
+    let bytes = fs::read(&stream).unwrap();
+    let pih = bytes
+        .windows(2)
+        .position(|w| w == [0xff, 0x12])
+        .expect("PIH marker");
+    let ppih = u16::from_be_bytes([bytes[pih + 8], bytes[pih + 9]]);
+    let plev = u16::from_be_bytes([bytes[pih + 10], bytes[pih + 11]]);
+    assert_eq!(ppih, 0x4a44, "default Rl=1 RGB stream is CHigh 444.12");
+    assert_eq!(
+        plev,
+        (1 << 10) | 12,
+        "30000/1001 fps selects 1k-1 and the 9bpp sublevel"
+    );
+}
+
+#[test]
 fn pacing_and_band_diagnostics() {
     let r = root("paced");
     let input = r.join("in.raw");

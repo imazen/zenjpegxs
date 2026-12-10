@@ -43,7 +43,7 @@ fn main() {
         | y4m::Colorspace::C420paldv => ColourFormat::Yuv420,
         other => panic!("unsupported source colorspace {other:?}"),
     };
-    let cfg = EncoderConfig {
+    let cfg = EncoderSessionConfig {
         width: source.get_width().try_into().unwrap(),
         height: source.get_height().try_into().unwrap(),
         format,
@@ -54,7 +54,7 @@ fn main() {
         slice_packetization: true,
         ..Default::default()
     };
-    let mut encoder = Encoder::new(cfg.clone()).unwrap();
+    let mut encoder = EncoderSession::new(cfg.clone()).unwrap();
     let layout = encoder.layout();
     let strides = layout.planes.map(|p| p.width);
     let mut inputs = Vec::with_capacity(count);

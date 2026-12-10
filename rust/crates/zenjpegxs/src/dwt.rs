@@ -1,6 +1,6 @@
 //! Dwt.c and GcStageProcess.c. Safe indices retain the C temporary layout and swaps.
 use crate::{
-    aligned::Aligned, encoder::EncoderConfig, error::Result, kernels, pi::*, pi_enc::PiEnc,
+    aligned::Aligned, encoder::EncoderSessionConfig, error::Result, kernels, pi::*, pi_enc::PiEnc,
     rc::Precinct, types::*,
 };
 
@@ -17,7 +17,7 @@ pub(crate) mod test_access {
         bw: u8,
     ) -> Result<[Vec<i32>; 3]> {
         let pi = Pi::compute(false, 3, 4, 8, width, 1, 0, 0, 0, &[1; 4], &[1; 4], 0, 1)?;
-        let cfg = EncoderConfig {
+        let cfg = EncoderSessionConfig {
             width,
             height: 1,
             bit_depth: depth,
@@ -443,7 +443,7 @@ impl DwtContext {
         c: usize,
         y: usize,
         pi: &Pi,
-        cfg: &EncoderConfig,
+        cfg: &EncoderSessionConfig,
         input: &PlanesRef<'_>,
         bw: u8,
     ) {
@@ -452,8 +452,9 @@ impl DwtContext {
             return;
         }
         let packed = cfg.format == ColourFormat::PackedYuv444OrRgb;
-        if !packed && !cfg.color_transform {
-            Self::load_planar(input, c, y, cfg, bw, &mut self.mem[at..at + w]);
+        let v210 = cfg.format == ColourFormat::PackedV210;
+        if !packed && !v210 && !cfg.color_transform {
+            Self::load_planar(input, c, y, cfg, bw, pi.width, &mut self.mem[at..at + w]);
             return;
         }
 
@@ -473,6 +474,15 @@ impl DwtContext {
                     };
                     ((v as i32) << shift) - (1 << (bw - 1))
                 }
+                PlanesRef::V210((data, stride)) => {
+                    let row = &data[y * stride..];
+                    let v = match c {
+                        0 => crate::v210::sample_y(row, x),
+                        1 => crate::v210::sample_cb(row, x),
+                        _ => crate::v210::sample_cr(row, x),
+                    };
+                    ((v as i32) << (bw - cfg.bit_depth)) - (1 << (bw - 1))
+                }
             }
         };
         if cfg.color_transform && c < 3 {
@@ -482,7 +492,7 @@ impl DwtContext {
                 // RCT input is planar RGB. Scale each contiguous plane through
                 // the same attuned kernels as the independent-component path.
                 for (plane, dst) in row.chunks_exact_mut(w).enumerate() {
-                    Self::load_planar(input, plane, y, cfg, bw, dst);
+                    Self::load_planar(input, plane, y, cfg, bw, pi.width, dst);
                 }
                 let (r, gb) = row.split_at_mut(w);
                 let (g, b) = gb.split_at_mut(w);
@@ -503,8 +513,9 @@ impl DwtContext {
         input: &PlanesRef<'_>,
         c: usize,
         y: usize,
-        cfg: &EncoderConfig,
+        cfg: &EncoderSessionConfig,
         bw: u8,
+        frame_width: u32,
         dst: &mut [i32],
     ) {
         let w = dst.len();
@@ -529,6 +540,17 @@ impl DwtContext {
                     );
                 }
             }
+            PlanesRef::V210((data, stride)) => {
+                let row = &data[y * stride..y * stride + crate::v210::line_bytes(frame_width)];
+                for (x, dst) in dst.iter_mut().enumerate() {
+                    let v = match c {
+                        0 => crate::v210::sample_y(row, x),
+                        1 => crate::v210::sample_cb(row, x),
+                        _ => crate::v210::sample_cr(row, x),
+                    };
+                    *dst = ((v as i32) << (bw - cfg.bit_depth)) - (1 << (bw - 1));
+                }
+            }
         }
     }
 
@@ -536,7 +558,7 @@ impl DwtContext {
         &mut self,
         pi: &Pi,
         pe: &PiEnc,
-        cfg: &EncoderConfig,
+        cfg: &EncoderSessionConfig,
         input: &PlanesRef<'_>,
         idx: usize,
         first: bool,
@@ -706,7 +728,7 @@ impl LowCpuContext {
         &mut self,
         pi: &Pi,
         pe: &PiEnc,
-        cfg: &EncoderConfig,
+        cfg: &EncoderSessionConfig,
         input: &PlanesRef<'_>,
         c: usize,
         idx: usize,

@@ -352,14 +352,14 @@ profile-disassemble binary symbol output:
 
 optimize-check suite log:
     test ! -e '{{log}}'
-    cd rust && TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 12G --jobs 4 -- bash -ec 'cargo fmt -p jpeg-xs; cargo clippy --workspace --all-targets -- -D warnings; cargo test --workspace; cargo build --release -p jpeg-xs --example identity; cargo build --release -p zenjpegxs-cref --example performance; target/release/examples/identity "$1"' -- '{{suite}}' 2>&1 | tee '{{log}}'
+    cd rust && TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 12G --jobs 4 -- bash -ec 'cargo fmt -p jpegxs; cargo clippy --workspace --all-targets -- -D warnings; cargo test --workspace; cargo build --release -p jpeg-xs --example identity; cargo build --release -p zenjpegxs-cref --example performance; target/release/examples/identity "$1"' -- '{{suite}}' 2>&1 | tee '{{log}}'
 
 optimize-portability log:
     test ! -e '{{log}}'
     cd rust && TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 12G --jobs 4 -- bash -ec 'cargo clippy -p jpeg-xs --lib --no-default-features -- -D warnings; for target in wasm32-unknown-unknown wasm32-wasip1 aarch64-unknown-linux-gnu armv7-unknown-linux-gnueabihf i686-unknown-linux-gnu; do cargo check -p jpeg-xs --lib --target "$target"; done' 2>&1 | tee '{{log}}'
 
-profile-output-reuse binary output frames profile threads:
-    TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 12G --jobs 4 -- python3 tools/profile-output-reuse.py '{{binary}}' '{{output}}' --frames '{{frames}}' --profile '{{profile}}' --threads '{{threads}}'
+profile-output-reuse binary output frames profile threads api="native":
+    TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 12G --jobs 4 -- python3 tools/profile-output-reuse.py '{{binary}}' '{{output}}' --frames '{{frames}}' --profile '{{profile}}' --threads '{{threads}}' --api '{{api}}'
 
 allocation-matrix binary baseline output source flags="":
     TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 12G --jobs 4 -- python3 tools/measure-allocations.py '{{binary}}' '{{baseline}}' '{{output}}' --source-commit '{{source}}' {{flags}} 2>&1 | tee '{{output}}.log'
@@ -554,6 +554,31 @@ cli-workspace log:
 benchmark-report python="python3":
     TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 4G --jobs 2 -- '{{python}}' tools/render-benchmark-report.py benchmarks/i270_frame_calls_2026-11-09.json benchmarks/reports/i270_2026-11-09.html
 
-# Package jpeg-xs the way crates.io builds it, and print the file list and size.
+# Geometry-free native encoder API and the unchanged low-level/C contracts.
+encoder-api-test:
+    cd rust && cargo fmt -p jpeg-xs -p zenjpegxs-cref -p zenjpegxs-test-ffi -p jpegxs-cli --check
+    TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 6G --jobs 4 -- cargo test --manifest-path rust/Cargo.toml --workspace --all-targets --features avx512
+    TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 6G --jobs 4 -- cargo test --manifest-path rust/Cargo.toml -p jpeg-xs --lib --no-default-features encode_tests
+    TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 6G --jobs 4 -- cargo test --manifest-path rust/Cargo.toml --workspace --doc
+    TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 6G --jobs 4 -- cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets --features avx512 -- -D warnings
+    TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 6G --jobs 4 -- cargo check --manifest-path rust/Cargo.toml -p jpeg-xs --lib --no-default-features
+    TMPDIR="$HOME/tmp" '{{heavy_runner}}' --mem 6G --jobs 4 -- cargo run --manifest-path rust/Cargo.toml -p jpeg-xs --example encode_rgb
+
+# Shared contracts pinned to zencodec main; serializes with the upstream lane.
+shared-contract-test:
+    flock "$HOME/tmp/jpegxs-20261110-heavy.lock" {{heavy_runner}} --mem 6G --jobs 4 -- cargo test --manifest-path rust/Cargo.toml -p jpeg-xs --features media --test shared_contracts --test media_contracts
+
+shared-contract-check:
+    flock "$HOME/tmp/jpegxs-20261110-heavy.lock" {{heavy_runner}} --mem 6G --jobs 4 -- cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets --features jpeg-xs/media,jpeg-xs/avx512 -- -D warnings
+    flock "$HOME/tmp/jpegxs-20261110-heavy.lock" {{heavy_runner}} --mem 6G --jobs 4 -- cargo test --manifest-path rust/Cargo.toml --workspace --all-targets --features jpeg-xs/media,jpeg-xs/avx512
+    flock "$HOME/tmp/jpegxs-20261110-heavy.lock" {{heavy_runner}} --mem 4G --jobs 4 -- cargo test --manifest-path rust/Cargo.toml --workspace --doc --features jpeg-xs/media
+    flock "$HOME/tmp/jpegxs-20261110-heavy.lock" {{heavy_runner}} --mem 4G --jobs 4 -- cargo check --manifest-path rust/Cargo.toml -p jpeg-xs --no-default-features --features media
+    flock "$HOME/tmp/jpegxs-20261110-heavy.lock" {{heavy_runner}} --mem 4G --jobs 4 -- cargo check --manifest-path rust/Cargo.toml -p jpeg-xs --no-default-features --features media --target wasm32-unknown-unknown
+    flock "$HOME/tmp/jpegxs-20261110-heavy.lock" {{heavy_runner}} --mem 4G --jobs 4 -- cargo +1.89.0 check --manifest-path rust/Cargo.toml -p jpeg-xs --no-default-features --features media
+
+shared-contract-no-std-test:
+    flock "$HOME/tmp/jpegxs-20261110-heavy.lock" {{heavy_runner}} --mem 6G --jobs 4 -- cargo test --manifest-path rust/Cargo.toml -p jpeg-xs --no-default-features --features media --test shared_contracts --test media_contracts
+
+# Package jpeg-xs as crates.io builds it.
 package:
     cd rust && cargo package --locked -p jpeg-xs && cargo package --list -p jpeg-xs && ls -l target/package/jpeg-xs-*.crate

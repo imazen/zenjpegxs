@@ -1,0 +1,125 @@
+{
+  "date": "2026-11-10",
+  "api_commit": "4cd77ea76d8c",
+  "scope": "Native geometry-free encoder settings, owned jobs, lazy retained execution, and validated borrowed input; not generic zencodec trait/media adapter conformance.",
+  "product_tests": {
+    "linux_std_avx512": {
+      "passed": 49,
+      "failed": 0,
+      "ignored": 0
+    },
+    "macos_arm64_std": {
+      "passed": 49,
+      "failed": 0,
+      "ignored": 0
+    },
+    "linux_no_std_api_selection": {
+      "passed": 5,
+      "failed": 0,
+      "ignored": 0,
+      "filter": "encode_tests"
+    }
+  },
+  "additional_checks": [
+    "Workspace all-target tests with AVX-512, including the unchanged test-only C boundary",
+    "Workspace doctests, including the public API example",
+    "Workspace clippy with warnings denied",
+    "Native media-tool five unit tests",
+    "Standalone interoperability and WASM tool compilation",
+    "Rust 1.89 product compilation with and without std",
+    "Runnable strided encode/output-reuse example"
+  ],
+  "heaptrack": {
+    "scope": "1024x768 strided RGB8, changed/repeated inputs, independent C byte checks, one versus ten loop frames after identical warmup; libtest whole-process allocation totals, not constructor-only counts.",
+    "api": "job",
+    "profiles": [
+      "LowLatency with RCT",
+      "LowCpu independent RGB"
+    ],
+    "pairs": [
+      {
+        "profile": 0,
+        "threads": 1,
+        "allocations_1_frame": 1216,
+        "allocations_10_frames": 1216,
+        "difference": 0
+      },
+      {
+        "profile": 0,
+        "threads": 4,
+        "allocations_1_frame": 1322,
+        "allocations_10_frames": 1322,
+        "difference": 0
+      },
+      {
+        "profile": 1,
+        "threads": 1,
+        "allocations_1_frame": 2258,
+        "allocations_10_frames": 2258,
+        "difference": 0
+      },
+      {
+        "profile": 1,
+        "threads": 4,
+        "allocations_1_frame": 2354,
+        "allocations_10_frames": 2354,
+        "difference": 0
+      }
+    ]
+  },
+  "source_sha256": {
+    "rust/crates/zenjpegxs/src/encode.rs": "0e59468b666ce518f634ca764fe30741a5ba70c9534e4a5c4300e2e8a17fd731",
+    "rust/crates/zenjpegxs/src/image.rs": "e6b020f7641a1ef918799d15dc0026dcbc38a95c0b784ba49d2c2fc2320dc239",
+    "rust/crates/zenjpegxs/src/encode_tests.rs": "5ccc267ffcb15af77ef321a86a3b13111fb76b6c199fb0f426d9e97f6a9178f9",
+    "rust/crates/zenjpegxs/src/encoder.rs": "54de019c16356450aff7fb921a5d30dd2e879fb88392e3be83f1ef76fe042c3c",
+    "rust/crates/zenjpegxs/src/encoder/reuse_tests.rs": "ff097aeb23a4a59385d442d1fbddf0ca7699413df39adebcf22717ff167fb2d0",
+    "tools/profile-output-reuse.py": "9a05c7bd226546b81c54a2dd624a44c9b1e307b2fa82e9e3f466c7536f37d01b"
+  },
+  "macos_source_match": [
+    "encode.rs",
+    "image.rs",
+    "encode_tests.rs"
+  ],
+  "artifact_root": "artifact-archive/zenjpegxs/encoder-api-20261110",
+  "resources": {
+    "final-gates": [
+      "run-heavy: done rc=0 12s | peak-RSS 0.06GiB | min-avail 24918MiB | peak-load 2.42",
+      "run-heavy: done rc=0 1s | peak-RSS 0.03GiB | min-avail 25306MiB | peak-load 2.28",
+      "run-heavy: done rc=0 2s | peak-RSS 0.35GiB | min-avail 24944MiB | peak-load 2.28",
+      "run-heavy: done rc=0 1s | peak-RSS 0.24GiB | min-avail 24979MiB | peak-load 2.28",
+      "run-heavy: done rc=0 1s | peak-RSS 0.26GiB | min-avail 25287MiB | peak-load 2.28",
+      "run-heavy: done rc=0 1s | peak-RSS 0.28GiB | min-avail 25050MiB | peak-load 2.17"
+    ],
+    "mac-tests": [
+      "run-heavy: done rc=0 11s | peak-RSS 0.62GiB | min-avail 9574MiB | peak-load 2.27"
+    ],
+    "heap-controls": [
+      "run-heavy: done rc=0 0s | peak-RSS 0.11GiB | min-avail 25376MiB | peak-load 1.95",
+      "run-heavy: done rc=0 1s | peak-RSS 0.11GiB | min-avail 25249MiB | peak-load 1.95",
+      "run-heavy: done rc=0 0s | peak-RSS 0.11GiB | min-avail 25230MiB | peak-load 1.95",
+      "run-heavy: done rc=0 0s | peak-RSS 0.11GiB | min-avail 25107MiB | peak-load 1.95",
+      "run-heavy: done rc=0 1s | peak-RSS 0.11GiB | min-avail 25084MiB | peak-load 1.95",
+      "run-heavy: done rc=0 0s | peak-RSS 0.11GiB | min-avail 25031MiB | peak-load 1.96",
+      "run-heavy: done rc=0 0s | peak-RSS 0.11GiB | min-avail 25309MiB | peak-load 1.96",
+      "run-heavy: done rc=0 1s | peak-RSS 0.11GiB | min-avail 25198MiB | peak-load 1.96"
+    ],
+    "media-tests": [
+      "run-heavy: done rc=0 1s | peak-RSS 0.31GiB | min-avail 25399MiB | peak-load 1.45"
+    ],
+    "interop-check": [
+      "run-heavy: done rc=0 5s | peak-RSS 0.20GiB | min-avail 24718MiB | peak-load 1.73"
+    ],
+    "wasm-tool-check": [
+      "run-heavy: done rc=0 0s | peak-RSS 0.21GiB | min-avail 24840MiB | peak-load 1.73"
+    ],
+    "msrv": [
+      "run-heavy: done rc=0 2s | peak-RSS 0.20GiB | min-avail 25346MiB | peak-load 1.59"
+    ]
+  },
+  "limits": [
+    "The complete no_std libtest attempt found the existing packet batch-4 scenario incompatible with its normalized one-worker limit. Its std assertion is unchanged; the explicit no_std API test selection and no_std product checks pass. Initial failed logs are preserved.",
+    "Full upstream registered-case/sweep/application matrices were not rerun for this API-only refactor. Existing native unit C assertions and new API C byte controls pass.",
+    "No new MP/s or packet/network latency measurement; allocation claims apply to the four measured job-API controls.",
+    "Generic zencodec trait implementation, canonical pixel/frame adapter, metadata policies, resource limits and Pulse remain separate work."
+  ]
+}

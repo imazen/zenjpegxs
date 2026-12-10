@@ -1,13 +1,13 @@
 //! Unpublished independent-codec assessment. Disagreements are retained, never skipped.
 #![forbid(unsafe_code)]
+use jpeg_xs::*;
 use oxideav_jpegxs::{Components, EncodeOptions, Plane};
 use serde_json::{Value, json};
 use std::fs;
 use std::path::Path;
-use jpeg_xs::*;
 #[path = "../../../rust/crates/zenjpegxs/src/oracle_config.rs"]
 mod oracle_config;
-type Res<T> = Result<T, String>;
+type Res<T> = std::result::Result<T, String>;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Pixels {
@@ -291,7 +291,7 @@ fn zen_encode_declared(
     v: u8,
     declaration: Option<(u16, u16)>,
 ) -> Res<Vec<u8>> {
-    let mut config = EncoderConfig {
+    let mut config = EncoderSessionConfig {
         width: c.width,
         height: c.height,
         bit_depth: c.bit_depths[0],
@@ -309,7 +309,7 @@ fn zen_encode_declared(
         config.profile_override = profile;
         config.level_override = level;
     }
-    let mut e = Encoder::new(config.clone()).map_err(|e| e.to_string())?;
+    let mut e = EncoderSession::new(config.clone()).map_err(|e| e.to_string())?;
     let mut b: [Vec<u8>; 4] =
         core::array::from_fn(|i| c.planes.get(i).map_or(Vec::new(), |p| p.data.clone()));
     let strides = core::array::from_fn(|i| {

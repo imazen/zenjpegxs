@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn dimensions_are_rejected_before_rate_size_arithmetic() {
     assert!(matches!(
-        Encoder::new(EncoderConfig {
+        EncoderSession::new(EncoderSessionConfig {
             width: u32::MAX,
             height: u32::MAX,
             bit_depth: 8,
@@ -12,12 +12,12 @@ fn dimensions_are_rejected_before_rate_size_arithmetic() {
             threads: 1,
             ..Default::default()
         }),
-        Err(Error::BadParameter)
+        Err(e) if matches!(e.error(), Error::BadParameter)
     ));
 }
 use crate::test_input::TestInput;
 
-fn check_packets(encoder: &Encoder, frame: &EncodedFrame) {
+fn check_packets(encoder: &EncoderSession, frame: &EncodedFrame) {
     if encoder.config.slice_packetization {
         assert_eq!(frame.packets.len(), encoder.pi.slice_num as usize + 1);
         assert_eq!(frame.packets[0], 0..encoder.header.len());
@@ -57,7 +57,7 @@ fn reused_output_matches_c_after_content_changes_and_errors() {
                                     VerticalPrediction::ZeroResidual,
                                     VerticalPrediction::ZeroCoefficients,
                                 ] {
-                                    let cfg = EncoderConfig {
+                                    let cfg = EncoderSessionConfig {
                                         width: 128,
                                         height: 48,
                                         bit_depth: depth,
@@ -84,7 +84,7 @@ fn reused_output_matches_c_after_content_changes_and_errors() {
         }
     }
     for depth in [8, 12] {
-        verify_reuse(EncoderConfig {
+        verify_reuse(EncoderSessionConfig {
             width: 128,
             height: 35,
             bit_depth: depth,
@@ -111,7 +111,7 @@ fn large_slices_recycle_precincts_with_changed_content() {
                     VerticalPrediction::ZeroResidual,
                     VerticalPrediction::ZeroCoefficients,
                 ] {
-                    verify_reuse(EncoderConfig {
+                    verify_reuse(EncoderSessionConfig {
                         width: 128,
                         height: 1025,
                         slice_height: 1025,
@@ -139,7 +139,7 @@ fn large_slices_recycle_precincts_with_changed_content() {
                 }
             }
         }
-        verify_reuse(EncoderConfig {
+        verify_reuse(EncoderSessionConfig {
             width: 128,
             height: 1025,
             slice_height: 1025,
@@ -154,8 +154,8 @@ fn large_slices_recycle_precincts_with_changed_content() {
     }
 }
 
-fn verify_reuse(cfg: EncoderConfig) {
-    let mut encoder = Encoder::new(cfg.clone()).unwrap();
+fn verify_reuse(cfg: EncoderSessionConfig) {
+    let mut encoder = EncoderSession::new(cfg.clone()).unwrap();
     let first = TestInput::new(encoder.layout(), 17, cfg.msb_aligned);
     let changed = TestInput::new(encoder.layout(), 307, cfg.msb_aligned);
     let expected = [first.oracle(&cfg), changed.oracle(&cfg)];
@@ -172,7 +172,7 @@ fn verify_reuse(cfg: EncoderConfig) {
     let capacities = (output.data.capacity(), output.packets.capacity());
     assert_eq!(
         encoder.encode_into(PlanesRef::U8([(&[], 0); 4]), &mut output),
-        Err(Error::BadParameter)
+        crate::error::located(Error::BadParameter)
     );
     assert!(output.data.is_empty() && output.packets.is_empty());
     assert_eq!(
@@ -209,7 +209,7 @@ fn reused_output_allocation_control() {
         "packed" => ColourFormat::PackedYuv444OrRgb,
         other => panic!("unknown allocation-control format: {other}"),
     };
-    let cfg = EncoderConfig {
+    let cfg = EncoderSessionConfig {
         width: parameter("XS_REUSE_WIDTH", 1024).try_into().unwrap(),
         height: parameter("XS_REUSE_HEIGHT", 768).try_into().unwrap(),
         bit_depth: parameter("XS_REUSE_DEPTH", 8).try_into().unwrap(),
@@ -248,21 +248,46 @@ fn reused_output_allocation_control() {
         msb_aligned: parameter("XS_REUSE_MSB", 0) != 0,
         ..Default::default()
     };
-    let mut encoder = Encoder::new(cfg.clone()).unwrap();
+    let mut encoder = EncoderSession::new(cfg.clone()).unwrap();
+    let options = crate::EncoderConfig::from_native_for_test(cfg.clone());
+    let mut job_encoder = if std::env::var("XS_REUSE_API").as_deref() == Ok("job") {
+        Some(options.job().encoder().unwrap())
+    } else {
+        None
+    };
+
     let first = TestInput::new(encoder.layout(), 17, cfg.msb_aligned);
     let changed = TestInput::new(encoder.layout(), 307, cfg.msb_aligned);
     let expected = [first.oracle(&cfg), changed.oracle(&cfg)];
-    let mut frame = encoder.encode(first.planes()).unwrap();
+    let metadata = EncoderSession::new(cfg.clone()).unwrap();
+    let mut frame = EncodedFrame::default();
+    fn view<'a>(input: &'a TestInput, cfg: &EncoderSessionConfig) -> crate::ImageRef<'a> {
+        crate::ImageRef::new(
+            cfg.width,
+            cfg.height,
+            cfg.bit_depth,
+            cfg.format,
+            input.planes(),
+        )
+        .unwrap()
+        .with_msb_alignment(cfg.msb_aligned)
+        .unwrap()
+    }
+    let mut encode = |input: &TestInput, frame: &mut EncodedFrame| match &mut job_encoder {
+        Some(e) => e.encode_into(view(input, &cfg), frame),
+        None => encoder.encode_into(input.planes(), frame),
+    };
+    encode(&first, &mut frame).unwrap();
     assert_eq!(frame.data, expected[0]);
-    encoder.encode_into(changed.planes(), &mut frame).unwrap();
+    encode(&changed, &mut frame).unwrap();
     assert_eq!(frame.data, expected[1]);
-    encoder.encode_into(first.planes(), &mut frame).unwrap();
+    encode(&first, &mut frame).unwrap();
     assert_eq!(frame.data, expected[0]);
     for i in 0..n {
         let input = if i & 1 == 0 { &first } else { &changed };
-        encoder.encode_into(input.planes(), &mut frame).unwrap();
+        encode(input, &mut frame).unwrap();
         assert_eq!(frame.data, expected[i & 1]);
-        check_packets(&encoder, &frame);
+        check_packets(&metadata, &frame);
         std::hint::black_box(&frame);
     }
     assert_eq!(frame.data, expected[(n - 1) & 1]);
