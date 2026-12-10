@@ -443,3 +443,55 @@ fn v210_proxy_output_matches_planar_and_odd_output_width_rejects() {
         Err(e) if matches!(e.error(), Error::BadParameter)
     ));
 }
+
+#[test]
+fn v210_io_rejects_short_strides_and_buffers() {
+    let width = 34usize;
+    let height = 16usize;
+    let row_bytes = v210::line_bytes(width as u32);
+    let mut input = vec![0u8; row_bytes * height];
+    let cfg = session_config(34, 16, ColourFormat::PackedV210, 1, 1);
+    let mut encoder = EncoderSession::new(cfg).unwrap();
+    assert!(matches!(
+        encoder.encode(PlanesRef::V210((&input, row_bytes - 1))),
+        Err(e) if matches!(e.error(), Error::BadParameter)
+    ));
+    assert!(matches!(
+        encoder.encode(PlanesRef::V210((&input[..input.len() - 1], row_bytes))),
+        Err(e) if matches!(e.error(), Error::BadParameter)
+    ));
+
+    let (y, cb, cr) = planar_input(width, height);
+    let stream = EncoderSession::new(session_config(34, 16, ColourFormat::Yuv422, 1, 1))
+        .unwrap()
+        .encode(PlanesRef::U16([
+            (&y, width),
+            (&cb, width / 2),
+            (&cr, width / 2),
+            (&[], 0),
+        ]))
+        .unwrap()
+        .data;
+    let mut decoder = Decoder::new(
+        &stream,
+        DecoderConfig {
+            output_format: DecoderOutputFormat::PackedV210,
+            threads: 1,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(matches!(
+        decoder.decode(&stream, PlanesMut::V210((&mut input, row_bytes - 1))),
+        Err(e) if matches!(e.error(), Error::BadParameter)
+    ));
+    let short_len = input.len() - 1;
+    assert!(matches!(
+        decoder.decode(
+            &stream,
+            PlanesMut::V210((&mut input[..short_len], row_bytes)),
+        ),
+        Err(e) if matches!(e.error(), Error::BadParameter)
+    ));
+    input.fill(0);
+}
