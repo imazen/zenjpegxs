@@ -67,7 +67,7 @@ fn config(v: &[u32], threads: usize) -> EncoderSessionConfig {
         level_override: v[23] as u16,
     }
 }
-fn run(dir: &Path, threads: usize) -> Result<(), String> {
+fn run(dir: &Path, threads: usize) -> std::result::Result<(), String> {
     let v = numbers(&dir.join("config.txt"));
     let cfg = config(&v, threads);
     let strides = numbers(&dir.join("strides.txt"));
@@ -110,6 +110,7 @@ fn run(dir: &Path, threads: usize) -> Result<(), String> {
                 DecoderConfig {
                     proxy,
                     msb_aligned: msb,
+                    output_format: DecoderOutputFormat::Planar,
                     threads,
                 },
             )

@@ -7,7 +7,7 @@ use std::fs;
 use std::path::Path;
 #[path = "../../../rust/crates/zenjpegxs/src/oracle_config.rs"]
 mod oracle_config;
-type Res<T> = Result<T, String>;
+type Res<T> = std::result::Result<T, String>;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Pixels {
