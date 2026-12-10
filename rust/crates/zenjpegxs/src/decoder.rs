@@ -812,6 +812,78 @@ impl Decoder {
         }
         Ok(())
     }
+    fn write_inverse_rct_line(
+        &self,
+        y: usize,
+        inputs: [&[i32]; 3],
+        d: &HeaderDynamic,
+        output: &mut Output<'_>,
+    ) -> Result<()> {
+        let width = self.pi.width as usize;
+        if y >= self.pi.height as usize || d.tnlt != 0 {
+            return crate::error::located(Error::InvalidBitstream);
+        }
+        let depth = self.layout.bit_depth;
+        if depth == 0 || depth > 16 || d.bw >= 31 || d.bw < depth {
+            return crate::error::located(Error::InvalidBitstream);
+        }
+        let shift = (d.bw - depth) as u32;
+        let offset = 1 << (d.bw - 1);
+        let round = (1 << shift) >> 1;
+        let max = (1 << depth) - 1;
+        let msb = self.config.msb_aligned && (self.header.cpih == 0 || self.rct_precinct);
+        match &mut output.planes {
+            PlanesMut::U8(planes) => {
+                let local_y = y
+                    .checked_sub(output.first_y[0])
+                    .ok_or_else(|| whereat::at!(Error::InvalidBitstream))?;
+                let [p0, p1, p2, _] = planes.each_mut();
+                let out0 =
+                    p0.0.get_mut(local_y * p0.1..local_y * p0.1 + width)
+                        .ok_or_else(|| whereat::at!(Error::InvalidBitstream))?;
+                let out1 =
+                    p1.0.get_mut(local_y * p1.1..local_y * p1.1 + width)
+                        .ok_or_else(|| whereat::at!(Error::InvalidBitstream))?;
+                let out2 =
+                    p2.0.get_mut(local_y * p2.1..local_y * p2.1 + width)
+                        .ok_or_else(|| whereat::at!(Error::InvalidBitstream))?;
+                crate::kernels::inverse_rct_scale_out_8(
+                    inputs[0], inputs[1], inputs[2], out0, out1, out2, offset, round, shift, max,
+                );
+            }
+            PlanesMut::U16(planes) => {
+                let local_y = y
+                    .checked_sub(output.first_y[0])
+                    .ok_or_else(|| whereat::at!(Error::InvalidBitstream))?;
+                let [p0, p1, p2, _] = planes.each_mut();
+                let out0 =
+                    p0.0.get_mut(local_y * p0.1..local_y * p0.1 + width)
+                        .ok_or_else(|| whereat::at!(Error::InvalidBitstream))?;
+                let out1 =
+                    p1.0.get_mut(local_y * p1.1..local_y * p1.1 + width)
+                        .ok_or_else(|| whereat::at!(Error::InvalidBitstream))?;
+                let out2 =
+                    p2.0.get_mut(local_y * p2.1..local_y * p2.1 + width)
+                        .ok_or_else(|| whereat::at!(Error::InvalidBitstream))?;
+                crate::kernels::inverse_rct_scale_out_16(
+                    inputs[0],
+                    inputs[1],
+                    inputs[2],
+                    out0,
+                    out1,
+                    out2,
+                    offset,
+                    round,
+                    shift,
+                    max,
+                    if msb { 16 - depth as u32 } else { 0 },
+                );
+            }
+            PlanesMut::V210(_) => return crate::error::located(Error::BadParameter),
+        }
+        Ok(())
+    }
+
     fn transform_component(
         &self,
         coeff: &Coefficients,
@@ -910,10 +982,18 @@ impl Decoder {
                     let at = lines[c].offsets[line];
                     buffers.rct_rows[c].copy_from_slice(&buffers.ring[c][at..at + w]);
                 }
-                let [r, g, b] = &mut buffers.rct_rows;
-                crate::kernels::inverse_rct(r, g, b);
-                for c in 0..3 {
-                    self.write_line(c, y as usize, &buffers.rct_rows[c], d, output)?;
+                if d.tnlt == 0 {
+                    let rows = core::array::from_fn::<_, 3, _>(|c| {
+                        let at = lines[c].offsets[line];
+                        &buffers.ring[c][at..at + w]
+                    });
+                    self.write_inverse_rct_line(y as usize, rows, d, output)?;
+                } else {
+                    let [r, g, b] = &mut buffers.rct_rows;
+                    crate::kernels::inverse_rct(r, g, b);
+                    for c in 0..3 {
+                        self.write_line(c, y as usize, &buffers.rct_rows[c], d, output)?;
+                    }
                 }
             }
             c = 3;
