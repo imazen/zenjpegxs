@@ -1,6 +1,6 @@
 //! Shared image jobs. Raw codestreams carry no transfer function, primaries,
 //! ICC, EXIF or XMP. Decoding leaves color unknown unless the caller supplies
-//! container/source facts with [`DecoderConfig::with_source_color`].
+//! container/source facts with [`crate::codec::DecoderConfig::with_source_color`].
 //! The shared image route supports 8-bit RGB/RGBA; native planes retain their
 //! broader precision/sampling support. Image encoding requires a complete frame.
 use alloc::{borrow::Cow, boxed::Box, vec::Vec};
