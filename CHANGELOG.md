@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- Update the development benchmark harness to zenbench 0.1.12. Historical benchmark receipts retain their original tool versions.
+
 ## [0.1.0] - 2026-12-09
 
 ### QUEUED BREAKING CHANGES
