@@ -37,11 +37,7 @@ jobs:
         if: runner.os == 'macOS'
         run: brew install ninja
       - name: Fetch pinned SVT-JPEG-XS reference
-        run: |
-          sha=$(tr -d '\n\r' < reference/upstream-revision.txt)
-          git clone --quiet https://github.com/OpenVisualCloud/SVT-JPEG-XS.git reference/SVT-JPEG-XS
-          git -C reference/SVT-JPEG-XS checkout --quiet "$sha"
-          test "$(git -C reference/SVT-JPEG-XS rev-parse HEAD)" = "$sha"
+        run: bash tools/fetch-reference.sh
       - name: Format
         if: matrix.os == 'ubuntu-latest'
         working-directory: rust
@@ -212,10 +208,7 @@ jobs:
       - name: Install build tools
         run: sudo apt-get update && sudo apt-get install -y ninja-build cmake patch nasm
       - name: Fetch pinned SVT-JPEG-XS reference
-        run: |
-          sha=$(tr -d '\n\r' < reference/upstream-revision.txt)
-          git clone --quiet https://github.com/OpenVisualCloud/SVT-JPEG-XS.git reference/SVT-JPEG-XS
-          git -C reference/SVT-JPEG-XS checkout --quiet "$sha"
+        run: bash tools/fetch-reference.sh
       - name: Coverage
         working-directory: rust
         run: cargo llvm-cov --locked -p jpeg-xs --all-targets --features media --lcov --output-path lcov.info
