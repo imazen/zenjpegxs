@@ -61,7 +61,11 @@ jobs:
         run: |
           cargo run --locked -p jpeg-xs --example encode_rgb
           cargo run --locked -p jpeg-xs --example runtime_pool_control
-      - name: C byte/pixel identity (smoke) and fixture export
+      - name: C byte/pixel identity (smoke)
+        working-directory: rust
+        run: cargo run --locked -p jpeg-xs --example identity -- smoke
+      - name: Export C fixtures
+        if: matrix.os == 'ubuntu-latest'
         working-directory: rust
         env:
           XS_EXPORT_FIXTURES: ${{ github.workspace }}/fixtures
