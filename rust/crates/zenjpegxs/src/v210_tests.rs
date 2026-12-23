@@ -81,11 +81,21 @@ fn v210_input_encodes_identically_to_planar_yuv422() {
                 );
                 let planes =
                     PlanesRef::U16([(&y, width), (&cb, width / 2), (&cr, width / 2), (&[], 0)]);
-                let expected = EncoderSession::new(planar_cfg)
+                let expected = EncoderSession::new(planar_cfg.clone())
                     .unwrap()
                     .encode(planes)
                     .unwrap()
                     .data;
+                let oracle = zenjpegxs_cref::encode(
+                    &crate::oracle_config::c_config(&planar_cfg, false, 1),
+                    &[&y[..], &cb[..], &cr[..], &[]].map(|p| bytemuck::cast_slice(p).to_vec()),
+                    [width as u32, width as u32 / 2, width as u32 / 2, 0],
+                )
+                .unwrap();
+                assert!(
+                    expected == oracle,
+                    "reference width={width} v={decom_v} threads={threads}"
+                );
 
                 let row_bytes = v210::line_bytes(width as u32);
                 let stride = row_bytes + 13;
@@ -110,7 +120,7 @@ fn v210_input_encodes_identically_to_planar_yuv422() {
                     "width={width} v={decom_v} threads={threads}"
                 );
 
-                let direct = EncoderSession::new(session_config(
+                let mut direct = EncoderSession::new(session_config(
                     width as u32,
                     height as u32,
                     ColourFormat::PackedV210,
@@ -119,6 +129,15 @@ fn v210_input_encodes_identically_to_planar_yuv422() {
                 ))
                 .unwrap();
                 assert_eq!(direct.layout().format, ColourFormat::PackedV210);
+                let mut packets = direct.packets(image.planes()).unwrap();
+                let mut streamed = Vec::new();
+                while let Some(packet) = packets.next_packet().unwrap() {
+                    streamed.extend_from_slice(packet);
+                }
+                assert!(
+                    streamed == expected,
+                    "V210 packets width={width} v={decom_v} threads={threads}"
+                );
             }
         }
     }

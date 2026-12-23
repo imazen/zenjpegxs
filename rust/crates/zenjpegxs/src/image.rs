@@ -128,7 +128,9 @@ impl<'a> ImageRef<'a> {
         Self::new(width, height, bit_depth, format, PlanesRef::U16(planes)).at()
     }
     /// Declare high-depth input aligned to the high bits of u16 samples.
-    /// This changes interpretation only; lossless encoding rejects MSB alignment.
+    /// This changes interpretation only. Lossless encoding accepts MSB alignment
+    /// on zenpixels views, where the storage format defines the padding bits.
+    /// The raw slice constructors keep their LSB-only lossless contract.
     pub fn with_msb_alignment(mut self, enabled: bool) -> crate::error::Result<Self> {
         if enabled && self.layout.bit_depth == 8 {
             return crate::error::located(Error::BadParameter);
@@ -142,11 +144,20 @@ impl<'a> ImageRef<'a> {
         self.typed_packing = true;
         self
     }
-    pub(crate) fn msb_mask(self) -> u16 {
+    pub(crate) fn typed_msb_shift(self) -> u8 {
         if self.msb_aligned && self.typed_packing {
-            u16::MAX << (16 - self.layout.bit_depth)
+            16 - self.layout.bit_depth
         } else {
-            u16::MAX
+            0
+        }
+    }
+
+    pub(crate) fn session_msb_alignment(self, lossless: bool) -> bool {
+        if lossless && self.typed_packing {
+            // Lossless uses the unshifted codes from typed words.
+            false
+        } else {
+            self.msb_aligned
         }
     }
     /// Validated image geometry and sample storage description.

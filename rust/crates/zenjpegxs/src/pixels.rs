@@ -20,12 +20,7 @@ impl EncoderConfig {
     ) -> Result<(EncodedFrame, FrameInfo<'static>)> {
         let image = ImageRef::from_planar(view)?;
         let format = image.layout().format;
-        let roles = if format == ColourFormat::Yuv444 && view.plane_by_role(PlaneRole::Y).is_some()
-        {
-            ColourFormat::Yuv422.plane_roles()
-        } else {
-            format.plane_roles()
-        };
+        let roles = format.input_plane_roles(view);
         let mut planes = alloc::vec::Vec::new();
         planes
             .try_reserve_exact(roles.len())
@@ -48,9 +43,23 @@ impl EncoderConfig {
 }
 
 pub(crate) fn validate_signal(info: &PlanarInfo<'_>, depth: u8) -> Result<()> {
-    use zenpixels::MatrixCoefficients;
+    use zenpixels::{AlphaMode, MatrixCoefficients};
     let has_rgb = info.planes.iter().any(|plane| plane.role().is_rgb());
     let has_chroma = info.planes.iter().any(|plane| plane.role().is_chroma());
+    let has_alpha = info
+        .planes
+        .iter()
+        .any(|plane| plane.role() == PlaneRole::Alpha);
+    if info.alpha_override.is_some_and(|alpha| {
+        alpha == AlphaMode::Undefined || (alpha != AlphaMode::None) != has_alpha
+    }) || (!has_alpha
+        && info
+            .color
+            .as_deref()
+            .is_some_and(|color| color.alpha() != AlphaMode::None))
+    {
+        return crate::error::located(Error::BadParameter);
+    }
     if info.matrix_coefficients.is_some_and(|matrix| {
         (has_rgb
             && !matches!(
@@ -62,10 +71,19 @@ pub(crate) fn validate_signal(info: &PlanarInfo<'_>, depth: u8) -> Result<()> {
         return crate::error::located(Error::BadParameter);
     }
     if info.color.as_deref().is_some_and(|color| {
-        color
-            .range()
-            .zip(info.range_override)
-            .is_some_and(|(a, b)| a != b)
+        let color_planes = info.planes.len() - usize::from(has_alpha);
+        let color_count_mismatch = match color {
+            zenpixels::ColorSpace::Gray { .. } => color_planes != 1,
+            zenpixels::ColorSpace::Icc { color_channels, .. } => {
+                color_planes != usize::from(*color_channels)
+            }
+            _ => false,
+        };
+        color_count_mismatch
+            || color
+                .range()
+                .zip(info.range_override)
+                .is_some_and(|(a, b)| a != b)
             || (color.is_hdr() && depth < 10)
     }) {
         return crate::error::located(Error::BadParameter);
@@ -93,8 +111,8 @@ impl<'a> ImageRef<'a> {
     /// Borrow a single-slab zenpixels planar signal without copying samples.
     ///
     /// Planes are matched by role and sampling grid. RGB, RGBA, YCbCr 4:4:4,
-    /// 4:2:2 and 4:2:0, YCbCr 4:2:2 with alpha, and three or four indexed generic
-    /// components are supported. Every plane must share the same precision and
+    /// 4:2:2 and 4:2:0, YCbCr 4:4:4 and 4:2:2 with alpha, and three or four
+    /// indexed generic components are supported. Every plane shares the same precision and
     /// alignment. The coded frame starts at the supplied view's first pixel, so
     /// subsampled crops must start on the chroma grid. Orientation must be identity.
     ///
@@ -121,10 +139,7 @@ impl<'a> ImageRef<'a> {
             if count as usize != view.planes().len() {
                 continue;
             }
-            let mut roles = format.plane_roles();
-            if format == ColourFormat::Yuv444 && view.plane_by_role(PlaneRole::Y).is_some() {
-                roles = ColourFormat::Yuv422.plane_roles();
-            }
+            let roles = format.input_plane_roles(view);
             for (i, &role) in roles.iter().enumerate() {
                 planes[i] = view.plane_by_role(role).filter(|plane| {
                     let divisors = plane.format().subsampling_divisors();
@@ -210,6 +225,14 @@ impl<'a> ImageRef<'a> {
 }
 
 impl ColourFormat {
+    fn input_plane_roles(self, view: &PlanarView<'_>) -> &'static [PlaneRole] {
+        match (self, view.plane_by_role(PlaneRole::Y).is_some()) {
+            (Self::Yuv444, true) => Self::Yuv422.plane_roles(),
+            (Self::FourComponents, true) => Self::Yuv422Alpha.plane_roles(),
+            _ => self.plane_roles(),
+        }
+    }
+
     pub(crate) fn plane_roles(self) -> &'static [PlaneRole] {
         use PlaneRole::*;
         match self {

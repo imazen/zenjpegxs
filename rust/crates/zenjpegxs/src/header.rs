@@ -490,6 +490,14 @@ fn be16(b: &[u8], i: usize) -> u32 {
 /// That fast result can exceed the available input length; it does not validate
 /// that the complete frame is present or that its payload can be decoded.
 pub fn probe_frame(buf: &[u8], fast_search: bool, proxy: ProxyMode) -> Result<FrameInfo> {
+    probe_frame_details(buf, fast_search, proxy).map(|(info, _)| info)
+}
+
+pub(crate) fn probe_frame_details(
+    buf: &[u8],
+    fast_search: bool,
+    proxy: ProxyMode,
+) -> Result<(FrameInfo, bool)> {
     if buf.is_empty() {
         return crate::error::located(Error::BadParameter);
     }
@@ -503,6 +511,7 @@ pub fn probe_frame(buf: &[u8], fast_search: bool, proxy: ProxyMode) -> Result<Fr
     let mut begun = false;
     let (mut width, mut height, mut bit_depth) = (0u32, 0u32, 0u32);
     let mut bit_depths = [0u8; 8];
+    let mut uniform_precision = true;
     let (mut bw, mut fq) = (0u8, 0u8);
     let mut layout = None;
     let at8 = |i: u64| buf.get(i as usize).copied().unwrap_or(0) as u32;
@@ -600,15 +609,11 @@ pub fn probe_frame(buf: &[u8], fast_search: bool, proxy: ProxyMode) -> Result<Fr
                     {
                         return crate::error::located(Error::InvalidBitstream);
                     }
-                    if fq == 0 {
-                        for c in 1..comps_num as usize {
-                            if bit_depths[0] != bit_depths[c] {
-                                return crate::error::located(Error::InvalidBitstream);
-                            }
-                        }
-                        if bw < bit_depths[0] || bw > 20 {
-                            return crate::error::located(Error::InvalidBitstream);
-                        }
+                    uniform_precision = bit_depths[1..comps_num as usize]
+                        .iter()
+                        .all(|&depth| depth == bit_depths[0]);
+                    if fq == 0 && (!uniform_precision || bw < bit_depths[0] || bw > 20) {
+                        return crate::error::located(Error::InvalidBitstream);
                     }
                     bands_num_exists = sd;
                     for c in 0..(comps_num - sd) as usize {
@@ -663,19 +668,25 @@ pub fn probe_frame(buf: &[u8], fast_search: bool, proxy: ProxyMode) -> Result<Fr
                         planes,
                     });
                     if fast_search && expected != 0 {
-                        return Ok(FrameInfo {
-                            frame_size: expected,
-                            layout,
-                        });
+                        return Ok((
+                            FrameInfo {
+                                frame_size: expected,
+                                layout,
+                            },
+                            uniform_precision,
+                        ));
                     }
                 }
             }
             EOC => {
                 offset += 2;
-                return Ok(FrameInfo {
-                    frame_size: offset as u32,
-                    layout,
-                });
+                return Ok((
+                    FrameInfo {
+                        frame_size: offset as u32,
+                        layout,
+                    },
+                    uniform_precision,
+                ));
             }
             _ => {
                 if !begun || bands_num_exists < 0 {

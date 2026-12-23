@@ -55,7 +55,7 @@ pub(crate) struct DwtContext {
     rct_rows: [usize; 13],
     rct_frames: [u64; 13],
     frame: u64,
-    msb_mask: u16,
+    typed_msb_shift: u8,
 }
 impl DwtContext {
     pub(crate) fn new(pi: &Pi, rct: bool, low_cpu: bool) -> Result<Self> {
@@ -94,12 +94,12 @@ impl DwtContext {
             rct_rows: [usize::MAX; 13],
             rct_frames: [u64::MAX; 13],
             frame: 0,
-            msb_mask: u16::MAX,
+            typed_msb_shift: 0,
         })
     }
-    pub(crate) fn begin_frame(&mut self, frame: u64, msb_mask: u16) {
+    pub(crate) fn begin_frame(&mut self, frame: u64, typed_msb_shift: u8) {
         self.frame = frame;
-        self.msb_mask = msb_mask;
+        self.typed_msb_shift = typed_msb_shift;
     }
     fn horizontal(&mut self, lf: usize, hf: usize, input: usize, w: usize) {
         // Split borrows only once at the kernel boundary; copy overlapping input as the C in-place operation does.
@@ -456,7 +456,7 @@ impl DwtContext {
         }
         let packed = cfg.format == ColourFormat::PackedYuv444OrRgb;
         let v210 = cfg.format == ColourFormat::PackedV210;
-        let msb_mask = self.msb_mask;
+        let typed_msb_shift = self.typed_msb_shift;
         if !packed && !v210 && !cfg.color_transform {
             Self::load_planar(
                 input,
@@ -465,7 +465,7 @@ impl DwtContext {
                 cfg,
                 bw,
                 pi.width,
-                msb_mask,
+                typed_msb_shift,
                 &mut self.mem[at..at + w],
             );
             return;
@@ -481,7 +481,9 @@ impl DwtContext {
                 PlanesRef::U16(planes) => {
                     let v = planes[p].0[y * planes[p].1 + off];
                     let (v, shift) = if cfg.msb_aligned {
-                        (v & msb_mask, bw - 16)
+                        (v & (u16::MAX << typed_msb_shift), bw - 16)
+                    } else if typed_msb_shift != 0 {
+                        (v >> typed_msb_shift, bw - cfg.bit_depth)
                     } else {
                         (v & ((1 << cfg.bit_depth) - 1), bw - cfg.bit_depth)
                     };
@@ -505,7 +507,7 @@ impl DwtContext {
                 // RCT input is planar RGB. Scale each contiguous plane through
                 // the same attuned kernels as the independent-component path.
                 for (plane, dst) in row.chunks_exact_mut(w).enumerate() {
-                    Self::load_planar(input, plane, y, cfg, bw, pi.width, msb_mask, dst);
+                    Self::load_planar(input, plane, y, cfg, bw, pi.width, typed_msb_shift, dst);
                 }
                 let (r, gb) = row.split_at_mut(w);
                 let (g, b) = gb.split_at_mut(w);
@@ -529,7 +531,7 @@ impl DwtContext {
         cfg: &EncoderSessionConfig,
         bw: u8,
         frame_width: u32,
-        msb_mask: u16,
+        typed_msb_shift: u8,
         dst: &mut [i32],
     ) {
         let w = dst.len();
@@ -543,10 +545,21 @@ impl DwtContext {
             PlanesRef::U16(p) => {
                 let src = &p[c].0[y * p[c].1..y * p[c].1 + w];
                 if cfg.msb_aligned {
-                    if msb_mask == u16::MAX {
+                    if typed_msb_shift == 0 {
                         kernels::scale_in_16_msb(src, dst, (bw - 16) as u32, 1 << (bw - 1));
                     } else {
-                        kernels::scale_in_16(src, dst, (bw - 16) as u32, 1 << (bw - 1), msb_mask);
+                        kernels::scale_in_16(
+                            src,
+                            dst,
+                            (bw - 16) as u32,
+                            1 << (bw - 1),
+                            u16::MAX << typed_msb_shift,
+                        );
+                    }
+                } else if typed_msb_shift != 0 {
+                    let offset = 1 << (bw - 1);
+                    for (src, dst) in src.iter().zip(dst) {
+                        *dst = i32::from(src >> typed_msb_shift) - offset;
                     }
                 } else {
                     kernels::scale_in_16(
@@ -742,8 +755,8 @@ impl LowCpuContext {
             dwt: DwtContext::new(pi, false, true)?,
         })
     }
-    pub(crate) fn begin_frame(&mut self, frame: u64, msb_mask: u16) {
-        self.dwt.begin_frame(frame, msb_mask);
+    pub(crate) fn begin_frame(&mut self, frame: u64, typed_msb_shift: u8) {
+        self.dwt.begin_frame(frame, typed_msb_shift);
     }
     pub(crate) fn calculate(
         &mut self,

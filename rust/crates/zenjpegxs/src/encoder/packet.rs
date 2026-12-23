@@ -20,22 +20,7 @@ impl<'a> PacketEncoder<'a> {
         if encoder.config.lossless {
             return crate::error::located(Error::BadParameter);
         }
-        let packed = encoder.config.format == ColourFormat::PackedYuv444OrRgb;
-        if matches!(input, PlanesRef::U8(_)) != (encoder.config.bit_depth <= 8) {
-            return crate::error::located(Error::BadParameter);
-        }
-        for c in 0..if packed {
-            1
-        } else {
-            encoder.pi.comps_num as usize
-        } {
-            input.check(
-                c,
-                encoder.pi.components[c].width,
-                encoder.pi.components[c].height,
-                packed,
-            )?;
-        }
+        encoder.check_input_planes(input)?;
         let mut scratch = match encoder.scratch.take() {
             Some(s) => s,
             None => EncoderScratch::new(&encoder.pi)?,
@@ -57,7 +42,7 @@ impl<'a> PacketEncoder<'a> {
         encoder.frame_tag = encoder.frame_tag.wrapping_add(1);
         for context in &mut scratch.contexts[..workers] {
             if let Some(dwt) = &mut context.dwt {
-                dwt.begin_frame(encoder.frame_tag, encoder.msb_mask);
+                dwt.begin_frame(encoder.frame_tag, encoder.typed_msb_shift);
             }
         }
         let packet = core::mem::take(&mut encoder.packet_scratch);

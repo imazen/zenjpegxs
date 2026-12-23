@@ -128,7 +128,7 @@ pub struct EncodedFrame {
 pub struct EncoderSession {
     config: EncoderSessionConfig,
     // Raw sessions consume the full MSB word, as the C encoder does.
-    msb_mask: u16,
+    typed_msb_shift: u8,
     pi: Pi,
     pe: PiEnc,
     header: Vec<u8>,
@@ -478,7 +478,7 @@ impl EncoderSession {
         }
         Ok(Self {
             config,
-            msb_mask: u16::MAX,
+            typed_msb_shift: 0,
             pi,
             pe,
             header,
@@ -494,8 +494,8 @@ impl EncoderSession {
     pub(crate) fn msb_aligned(&self) -> bool {
         self.config.msb_aligned
     }
-    pub(crate) fn set_msb_mask(&mut self, mask: u16) {
-        self.msb_mask = mask;
+    pub(crate) fn set_typed_msb_shift(&mut self, shift: u8) {
+        self.typed_msb_shift = shift;
     }
     /// Required input geometry.
     pub fn layout(&self) -> ImageLayout {
@@ -539,7 +539,7 @@ impl EncoderSession {
         }
         result
     }
-    fn encode_frame_into(&mut self, input: PlanesRef<'_>, output: &mut EncodedFrame) -> Result<()> {
+    fn check_input_planes(&self, input: PlanesRef<'_>) -> Result<()> {
         let packed = self.config.format == ColourFormat::PackedYuv444OrRgb;
         let v210 = self.config.format == ColourFormat::PackedV210;
         let storage_ok = if v210 {
@@ -552,21 +552,25 @@ impl EncoderSession {
             return crate::error::located(Error::BadParameter);
         }
         if v210 {
-            input.check_v210(self.pi.width, self.pi.height)?;
-        } else {
-            for c in 0..if packed {
-                1
-            } else {
-                self.pi.comps_num as usize
-            } {
-                input.check(
-                    c,
-                    self.pi.components[c].width,
-                    self.pi.components[c].height,
-                    packed,
-                )?;
-            }
+            return input.check_v210(self.pi.width, self.pi.height);
         }
+        for c in 0..if packed {
+            1
+        } else {
+            self.pi.comps_num as usize
+        } {
+            input.check(
+                c,
+                self.pi.components[c].width,
+                self.pi.components[c].height,
+                packed,
+            )?;
+        }
+        Ok(())
+    }
+
+    fn encode_frame_into(&mut self, input: PlanesRef<'_>, output: &mut EncodedFrame) -> Result<()> {
+        self.check_input_planes(input)?;
         let workers = self.config.threads.max(1).min(self.pi.slice_num as usize);
         let mut scratch = match self.scratch.take() {
             Some(scratch) => scratch,
@@ -599,7 +603,7 @@ impl EncoderSession {
         }
         for context in contexts.iter_mut() {
             if let Some(dwt) = &mut context.dwt {
-                dwt.begin_frame(self.frame_tag, self.msb_mask);
+                dwt.begin_frame(self.frame_tag, self.typed_msb_shift);
             }
         }
         let EncodedFrame { data, packets } = output;
@@ -680,7 +684,7 @@ impl EncoderSession {
     ) -> Result<()> {
         if contexts.len() == 1 || !parallel {
             for (i, context) in contexts.iter_mut().enumerate() {
-                context.begin_frame(self.frame_tag, self.msb_mask);
+                context.begin_frame(self.frame_tag, self.typed_msb_shift);
                 let c = first + i;
                 let stride = self.pe.coeff_size[c];
                 let (current, rest) =

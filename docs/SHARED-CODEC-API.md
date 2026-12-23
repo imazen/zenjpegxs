@@ -43,7 +43,12 @@ external precision are rejected. The HDR packed encoder returns a zenpixels
 retain alongside the bytes. Pass it to `DecoderConfig::with_frame_context`
 to restore its active color, origin, HDR metadata, reference white and HLG
 rendering conditions. The packed declaration describes decoded sample codes
-in LSB-aligned words. [RFC 9134, §3.3](https://www.rfc-editor.org/rfc/rfc9134.html#section-3.3)
+in LSB-aligned words. For HDR, best-effort job metadata can fill missing
+content-light, mastering-display and diffuse-white facts if its CICP is
+absent or matches the active signal. The view supplies active color and takes
+precedence for those fields. Its origin stays separate. The same extension
+carries descriptive HDR metadata attached to SDR pixels.
+[RFC 9134, §3.3](https://www.rfc-editor.org/rfc/rfc9134.html#section-3.3)
 
 Media decoding resolves the container CICP claim against any explicit source
 context. It carries that claim on the frame alongside its active color space.
@@ -57,14 +62,15 @@ Sequential policy selects one native worker. A requested memory cap is explicitl
 refused: native workspace accounting is not qualified. No memory-bound capability
 is advertised. Allocations controlled by the adapter are fallible.
 
-Best-effort metadata setters do not create absent carriers. Orientation is baked
-into samples. Checked retention accepts an empty filtered record (after an explicitly authorized
-orientation bake) and refuses
-fields the codestream cannot carry; later conflicting setters fail before output.
-Explicit stored-orientation preservation refuses a nonidentity orientation.
-`plan_encode` reports complete-raster acquisition, output at finish, absent color
-carriers and the actual spatial transform. It does not promise a metric score or
-that a fixed bit budget is feasible for every small image.
+Shared encode bakes a pending orientation from the pixel view or job metadata.
+Matching tags are applied once. Different nonidentity tags and nonidentity
+orientation under `PreserveStored` fail before encoding. Checked retention
+accepts an empty filtered record after an explicitly authorized orientation
+bake. A nonempty retention request needs a codestream carrier.
+`plan_encode` reports complete-raster acquisition, output at finish, absent
+color carriers and the job's declared spatial transform. Supply the job
+orientation to plan for rotated dimensions. The declaration has no pending
+view orientation, so encode also checks the actual view and effective dimensions.
 
 ## Incremental decoding
 
