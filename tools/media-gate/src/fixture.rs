@@ -1,9 +1,7 @@
 //! Deterministic changing-frame inputs and native decoded controls for frameworks.
 use crate::Result;
-use jpeg_xs::{
-    ColourFormat, Decoder, DecoderConfig, EncodedFrame, EncoderSession, EncoderSessionConfig,
-    PlanesMut, PlanesRef,
-};
+use jpeg_xs::{ColourFormat, Decoder, DecoderConfig, EncodedFrame};
+use jpeg_xs::raw::{EncoderSession, EncoderSessionConfig, PlanesMut, PlanesRef};
 use std::io::Write;
 
 pub fn generate(args: &[String]) -> Result<()> {
@@ -90,7 +88,7 @@ pub fn generate(args: &[String]) -> Result<()> {
         let decoder = decoder.as_mut().unwrap();
         if bit_depth <= 8 {
             let mut c = 0;
-            decoder.decode(
+            decoder.decode_raw(
                 &encoded.data,
                 PlanesMut::U8(decoded_bytes.each_mut().map(|p| {
                     let view = (p.as_mut_slice(), strides[c]);
@@ -100,7 +98,7 @@ pub fn generate(args: &[String]) -> Result<()> {
             )?;
         } else {
             let mut c = 0;
-            decoder.decode(
+            decoder.decode_raw(
                 &encoded.data,
                 PlanesMut::U16(decoded_words.each_mut().map(|p| {
                     let view = (p.as_mut_slice(), strides[c]);

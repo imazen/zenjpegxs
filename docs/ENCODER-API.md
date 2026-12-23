@@ -4,8 +4,8 @@ This page describes the implemented native API. The
 [revised budget/job/session proposal](ENCODER-API-DESIGN.md) describes the target
 shared API and explicitly marks unimplemented contracts.
 
-`EncoderConfig` contains reusable coding settings. `ImageRef` contains the
-borrowed input: dimensions, sampling, precision and a stride for every plane.
+`EncoderConfig` contains reusable coding settings. The zenpixels
+`ImageView` supplies dimensions, sampling, precision and strides.
 Creating settings, a job or a lazy `Encoder` allocates no image storage and
 starts no worker threads. Executor creation validates static policies and can
 fail. Validation that depends on image geometry happens
@@ -14,13 +14,14 @@ when an image is admitted.
 ## One image
 
 ```rust
-use jpeg_xs::{ColourFormat, EncoderConfig, ImageRef};
+use jpeg_xs::EncoderConfig;
+use jpeg_xs::zenpixels::{ImageView, PixelFormat, PixelView};
 
-let plane = vec![128u8; 64 * 64];
-let image = ImageRef::from_u8(64, 64, ColourFormat::Rgb, [
-    (&plane, 64), (&plane, 64), (&plane, 64), (&[], 0),
-])?;
-let encoded = EncoderConfig::new().with_target_bits_per_pixel(4.0).encode(image)?;
+let bytes = [128u8; 64 * 64 * 3];
+let format = PixelFormat::RGB8_SRGB;
+let pixels = PixelView::new(&bytes, 64, 64, 64 * 3, &format)?;
+let (frame, context) = EncoderConfig::new().with_target_bits_per_pixel(4.0)
+    .encode(ImageView::from_primary(pixels))?;
 ```
 
 Settings are owned, `Clone + Send + Sync`, and independent of any input lifetime.
@@ -59,8 +60,8 @@ unsupported dimensions, wavelet levels and RCT schedules.
 let mut encoder = settings.job().encoder()?;
 let mut output = jpeg_xs::EncodedFrame::default();
 for image in images {
-    encoder.encode_into(image, &mut output)?;
-    consume(&output.data);
+    let context = encoder.encode_into(image, &mut output)?;
+    consume(&output.data, &context);
 }
 ```
 
@@ -77,86 +78,48 @@ use separate executors. This API is synchronous; a job is not a background queue
 
 ## Input storage
 
-Use `ImageRef::from_planar` to borrow a zenpixels `PlanarView` without copying.
-The codec locates planes by role and uses each plane's sampling grid and
-stride. `ImageRef::from_pixels` borrows packed RGB or three generic components
-for the existing packed encoder path. `ImageRef::from_image` accepts an
-`ImageView` with one primary signal and no auxiliary groups. These are native
-APIs and work with `no_std + alloc`.
+Use `ImageView::from_primary` with a `PlanarView` or `PixelView`. Typed
+packed RGB, RGBA and three or four generic components go directly to the
+transform input. The encoder reads planar data by role with each plane's
+sampling and stride. For externally tagged RGB, straight and premultiplied
+alpha codes are preserved. These native APIs work with `no_std + alloc`.
 
-The typed input path requires one slab per plane, identity orientation and
-uniform component packing. Start subsampled crops on the chroma grid.
-Colorimetry, range and chroma siting travel out of band. The encoder preserves
-sample codes at the input boundary, ignores unused bits in typed sample words
-and leaves color conversion to the caller.
+Native input needs identity orientation, one slab per component, uniform
+integer precision from 8 through 14 bits, and uniform placement in the
+sample word. Code precision comes from the descriptor. Typed LSB and MSB
+inputs ignore storage padding in lossless and lossy modes. Start subsampled
+crops on the chroma grid. Encode returns a zenpixels `stream::FrameInfo`
+for both packed and planar input. Store it beside the bytes to retain
+color, range, diffuse white, HDR metadata, provenance and planar chroma siting.
 
-`ImageRef::from_u8` declares 8-bit samples. `from_u16` takes explicit precision
-from 9 through 14 bits; u16 width alone does not imply source precision.
-High-depth input is native-endian and LSB-aligned by default. An explicit
-`with_msb_alignment(true)` on a raw slice image declares MSB alignment for
-lossy encoding.
+## Decode
 
-Strides count samples, including for packed three-channel input and u16 storage.
-Each active plane must contain `(rows - 1) * stride + row_samples` elements;
-padding after the last row is optional. Construction checks sizes and overflow
-without reading pixels, allocating or converting them. RGB plane order is
-R/G/B[/A]; subsampled YUV is Y/U/V[/A]. Unspecified component data stays
-unspecified. This API does not infer colour metadata or convert colour spaces.
+`Decoder::decode` returns an owned `PlanarBuf` and the decoded size and byte
+count. `Decoder::decode_into` fills a caller's `PlanarViewMut` in place.
+Use `Decoder::plane_format` for per-plane format and `Decoder::layout` for
+dimensions. Unspecified 4:4:4 components use indexed generic roles.
 
-## Typed decoder output
+`Decoder::decode_with_context` and `Decoder::decode_into_with_context` accept the exact packed or planar
+`FrameInfo` returned by encode. The context describes the coded geometry,
+including when requesting a proxy. Decoder settings select output word packing.
+Pass the resulting planar `as_view()` into `ImageView::from_primary` to
+preserve its interpretation on re-encode. [RFC 9134, §3.3](https://www.rfc-editor.org/rfc/rfc9134.html#section-3.3)
 
-`Decoder::decode_planar` allocates a `PlanarBuf` in the stream's native output
-layout. `Decoder::decode_into_planar` writes into caller-owned `PlanarViewMut`
-planes with matching formats and dimensions, preserving padding and attached
-color information. `Decoder::plane_format` describes each plane's expected
-role, sampling and packing. Unspecified 4:4:4 components use indexed generic
-roles. Attach known color, signal range and chroma siting from the source
-container.
+Typed decode rejects mixed-depth streams. Inspect the header with
+`component_bit_depth` and explicitly use `decode_raw` for reference
+diagnostics where first-component scaling is intended. The `raw` module also
+provides fixed-geometry C reference controls for the CLI and oracle tools.
 
-For HDR, `EncoderConfig::encode_planar` returns the codestream and a
-zenpixels `stream::FrameInfo` for the original sample interpretation.
-Keep that description with the stream. Use `Decoder::decode_planar_with_context`
-to restore the color space, matrix, range, chroma siting, diffuse white,
-mastering display and content light metadata. Source color provenance in
-`ColorOrigin` is carried separately. The decoder checks the external
-component roles, sampling, precision and alpha declaration and chooses output
-word packing from its own settings. For a proxy, pass the context of the coded
-frame. Pass a decoded buffer's `as_view()` to `encode_planar` to carry that
-interpretation into a re-encode, including YCbCr 4:4:4 with full-size alpha.
-[RFC 9134, §3.3](https://www.rfc-editor.org/rfc/rfc9134.html#section-3.3)
+## Ordered packets and V210
 
-Typed native input supports LSB- and MSB-aligned words for lossless and lossy
-coding and ignores unused storage bits. The raw slice lossless input contract
-requires LSB alignment.
+`encoder.packets(image)` returns a borrowed packet encoder and the frame
+context. It requires a complete borrowed input. `PacketDecoder` writes
+per-component strips into borrowed zenpixels plane views.
 
-Use `Decoder::component_bit_depth` to inspect each codestream declaration.
-Typed output rejects mixed-depth streams because reference scaling uses the
-first depth for every component. Packed V210 and packet row strips use the
-raw-plane interfaces. The typed planar equivalent of V210 is three 10-bit
-4:2:2 planes.
-
-## Ordered packets
-
-`encoder.packets(image)` returns the existing borrowed `PacketEncoder`.
-Read `next_packet()` to release a header, then slices; holding a packet applies
-backpressure. Dropping the operation returns retained scratch for reuse.
-Input still consists of a complete borrowed image; packet output does not imply
-incremental input rows. See [packet semantics](PACKET-API.md).
-
-## Migrating the earlier unpublished API
-
-| Earlier name/call | Current equivalent |
-|---|---|
-| `EncoderConfig { width, height, bit_depth, format, ... }` | `EncoderConfig::new()` for coding settings; `ImageRef` for input declaration/storage |
-| `Encoder::new(fixed_config)?` | `settings.job().encoder()?`; lazy construction validates static policy |
-| `encoder.encode(planes)` | `encoder.encode(image)` |
-| `encoder.encode_into(planes, output)` | `encoder.encode_into(image, output)` |
-| `encoder.packets(planes)` | `encoder.packets(image)` |
-| Fixed-shape encoder and configuration | `EncoderSession` and `EncoderSessionConfig` retain the earlier explicit low-level behavior |
-
-The session API remains available for integration/oracle code that deliberately
-binds geometry during construction. The CLI continues using that route, with
-unchanged flags and output contracts. Existing decoder entry points are unchanged.
+Use `encode_v210` or `packets_v210` to borrow V210 byte groups. Select
+`DecoderOutputFormat::PackedV210` and use `decode_v210` or
+`decode_packets_v210` for output. V210 strides count bytes. The zenpixels
+equivalent is planar 10-bit 4:2:2. See [packet semantics](PACKET-API.md).
 
 ## Checked declarations and frame rate
 
@@ -189,7 +152,7 @@ adapter must agree with the declaration.
 Bayer transform setter is exposed until the forward path is implemented.
 
 `jpeg_xs::native` exposes the borrowed/native execution types. Its explicit
-`EncoderSessionConfig` retains the raw compatibility parameters and unchecked
+`raw::EncoderSessionConfig` retains the reference parameters and unchecked
 codeword overrides used by existing integration/oracle controls. It is not the
 checked factory policy. The root exports remain during this unpublished review.
 
@@ -241,7 +204,7 @@ split in the inspected [zencodec design](https://github.com/imazen/zencodec/blob
 The optional `zencodec` feature now implements shared image jobs; `media` adds
 bounded complete-frame sessions over canonical planes. See the
 [shared integration guide](SHARED-CODEC-API.md) for implemented contracts and
-qualification. Native `ImageRef` still borrows codec planes without introducing
+qualification. Native `ImageView` borrows codec planes without introducing
 these dependencies. Workspace accounting, full progress reporting and additional
 metadata/policy requirements remain explicitly unqualified or refused.
 

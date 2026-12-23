@@ -19,8 +19,7 @@ use zencodec::{
 };
 use zenpixels::{
     AlphaMode, BitPacking, ChannelOrder, ColorSpace, HdrMetadata, IccColorSpace, PixelBuf,
-    PixelFormat, PixelView, PlanarView, PlaneFormat, PlaneRole, PlaneView, SampleLayout,
-    SampleType, SignalRange,
+    PixelFormat, PixelView, SampleLayout, SampleType, SignalRange,
     stream::{FrameInfo, SignalInfo},
 };
 
@@ -113,13 +112,6 @@ fn limit(e: zencodec::LimitExceeded) -> At<CodecError> {
         Box::new(e),
     )
     .start_at()
-}
-fn zeroes(n: usize) -> Result<Vec<u8>, At<CodecError>> {
-    let mut v = Vec::new();
-    v.try_reserve_exact(n)
-        .map_err(|_| native_error(crate::Error::OutOfMemory))?;
-    v.resize(n, 0);
-    Ok(v)
 }
 #[derive(Clone, Default)]
 struct Control {
@@ -363,80 +355,27 @@ fn packed_input(format: &PixelFormat) -> Result<(usize, u8), At<CodecError>> {
 }
 
 fn encode_pixels(job: EncodeJob, p: PixelView<'_>) -> Result<EncodeOutput, At<CodecError>> {
-    let (channels, depth) = packed_input(p.format())?;
+    packed_input(p.format())?;
     let orientation = job.resolve_orientation(p.orientation())?;
     let (w, h) = orientation.output_dimensions(p.width(), p.height());
     job.control.dimensions(w, h)?;
-    let n = (w as usize).checked_mul(h as usize).ok_or_else(invalid)?;
-    if depth > 8 {
-        let mut planes: [Vec<u16>; 4] = core::array::from_fn(|_| Vec::new());
-        for plane in planes.iter_mut().take(channels) {
-            plane
-                .try_reserve_exact(n)
-                .map_err(|_| native_error(crate::Error::OutOfMemory))?;
-            plane.resize(n, 0);
-        }
-        let packing = p.format().layout().packing();
-        for y in 0..p.height() {
-            job.control.check()?;
-            let row: &[u16] = bytemuck::try_cast_slice(p.row(y)).map_err(|_| invalid())?;
-            for (x, sample) in row.chunks_exact(channels).enumerate() {
-                let (dx, dy) = orientation.map_pixel_coordinates((x as u32, y), p.size());
-                let i = dy as usize * w as usize + dx as usize;
-                for c in 0..channels {
-                    planes[c][i] =
-                        packing.extract_code(SampleType::U16, c, u32::from(sample[c])) as u16;
-                }
-            }
-        }
-        let image = crate::ImageRef::from_u16(
-            w,
-            h,
-            depth,
-            if channels == 3 {
-                crate::ColourFormat::Rgb
-            } else {
-                crate::ColourFormat::Rgba
-            },
-            planes.each_ref().map(|p| (p.as_slice(), w as usize)),
-        )
-        .map_err(native_at_error)?;
+    if orientation.is_identity() && p.as_strided().is_some() {
+        let image = crate::ImageRef::from_pixels(&p).map_err(native_at_error)?;
         return encode_image(job, image, &p);
     }
-    let mut planes = [Vec::new(), Vec::new(), Vec::new(), Vec::new()];
-    for plane in planes.iter_mut().take(channels) {
-        *plane = zeroes(n)?;
-    }
-    for y in 0..p.height() {
-        job.control.check()?;
-        let row = p.row(y);
-        for x in 0..p.width() {
-            let (dx, dy) = orientation.map_pixel_coordinates((x, y), (p.width(), p.height()));
-            let at = dy as usize * w as usize + dx as usize;
-            for c in 0..channels {
-                planes[c][at] = row[x as usize * channels + c];
-            }
-        }
-    }
-    let make_view = |c: usize, role| {
-        PlaneView::from_samples(&planes[c], w, h, PlaneFormat::new(role, SampleType::U8))
-            .map_err(crate::pixels::pixel_error)
-            .map_err(native_at_error)
-    };
-    let red = make_view(0, PlaneRole::R)?;
-    let mut views = [
-        red,
-        make_view(1, PlaneRole::G)?,
-        make_view(2, PlaneRole::B)?,
-        red,
-    ];
-    if channels == 4 {
-        views[3] = make_view(3, PlaneRole::Alpha)?;
-    }
-    let planar = PlanarView::new(w, h, &views[..channels])
+    let mut raster = PixelBuf::new_raw_zeroed(w, h, p.format())
         .map_err(crate::pixels::pixel_error)
         .map_err(native_at_error)?;
-    let image = crate::ImageRef::from_planar(&planar).map_err(native_at_error)?;
+    let pixel_bytes = p.format().bytes_per_pixel();
+    for y in 0..p.height() {
+        job.control.check()?;
+        for (x, pixel) in p.row(y).chunks_exact(pixel_bytes).enumerate() {
+            let (dx, dy) = orientation.map_pixel_coordinates((x as u32, y), p.size());
+            let offset = dx as usize * pixel_bytes;
+            raster.row_mut(dy)[offset..offset + pixel_bytes].copy_from_slice(pixel);
+        }
+    }
+    let image = crate::ImageRef::from_pixels(&raster.as_view()).map_err(native_at_error)?;
     encode_image(job, image, &p)
 }
 
@@ -451,7 +390,7 @@ fn encode_image(
     }
     // Preserve the selected transform. With no RCT, component roles must be
     // supplied externally to the decoder; colorimetry is always external.
-    let frame = config.encode(image).map_err(native_at_error)?;
+    let frame = config.encode_image(image).map_err(native_at_error)?;
     job.control.check()?;
     job.control
         .limits
@@ -541,17 +480,23 @@ impl DecoderConfig {
         self
     }
 
-    fn apply_output_metadata(&self, mut pixels: PixelBuf) -> PixelBuf {
+    fn row_metadata(&self) -> RowMetadata {
+        let mut metadata = RowMetadata::default();
+        if self.source.icc_profile.is_some() || self.source.cicp.is_some() {
+            metadata.origin = Some(self.source.color_origin());
+        }
         if let Some(context) = &self.frame_context {
             if let Some(origin) = context.origin.as_deref() {
-                pixels = pixels.with_origin(origin.clone());
-            } else if self.source.icc_profile.is_some() || self.source.cicp.is_some() {
-                pixels = pixels.with_origin(self.source.color_origin());
+                metadata.origin = Some(origin.clone());
             }
-            pixels.with_hdr(context.hdr.clone())
+            metadata.hdr = context.hdr.clone();
         } else {
-            apply_source_metadata(pixels, &self.source)
+            metadata.hdr = HdrMetadata::new(
+                self.source.content_light_level,
+                self.source.mastering_display,
+            );
         }
+        metadata
     }
 }
 /// Per-image shared decode controls.
@@ -868,91 +813,39 @@ impl zencodec::decode::Decode for Decoder<'_> {
             config.threads = 1;
         }
         let mut decoder = crate::Decoder::new(&self.data, config).map_err(native_at_error)?;
-        let l = decoder.layout();
-        let n = (l.width as usize)
-            .checked_mul(l.height as usize)
-            .ok_or_else(invalid)?;
-        if l.bit_depth > 8 {
-            let (planes, info) = decoder.decode_planar(&self.data).map_err(native_at_error)?;
-            if info.bytes_consumed != self.data.len() {
-                return Err(native_error(crate::Error::InvalidBitstream));
-            }
-            let view = planes.as_view();
-            let channels = l.plane_count as usize;
-            let mut bytes = zeroes(n.checked_mul(channels * 2).ok_or_else(invalid)?)?;
-            for (c, plane) in view.planes().iter().enumerate() {
-                for y in 0..l.height {
-                    self.job.control.check()?;
-                    let row_start = y as usize * l.width as usize * channels * 2;
-                    let dst = &mut bytes[row_start..row_start + l.width as usize * channels * 2];
-                    for (pair, pixel) in plane
-                        .row(y)
-                        .as_chunks::<2>()
-                        .0
-                        .iter()
-                        .zip(dst.chunks_exact_mut(channels * 2))
-                    {
-                        pixel[2 * c..2 * c + 2].copy_from_slice(pair);
-                    }
-                }
-            }
-            let pixels =
-                PixelBuf::from_bytes(bytes, l.width, l.height, self.desc).map_err(|_| invalid())?;
-            let pixels = self.job.config.apply_output_metadata(pixels);
-            self.job.control.check()?;
-            return Ok(DecodeOutput::new(pixels, self.info));
-        }
-        let mut a = zeroes(n)?;
-        let mut b = zeroes(n)?;
-        let mut c = zeroes(n)?;
-        let mut d = if l.plane_count == 4 {
-            zeroes(n)?
-        } else {
-            Vec::new()
-        };
-        let decoded = decoder
-            .decode(
-                &self.data,
-                crate::PlanesMut::U8([
-                    (&mut a, l.width as usize),
-                    (&mut b, l.width as usize),
-                    (&mut c, l.width as usize),
-                    (&mut d, l.width as usize),
-                ]),
-            )
-            .map_err(native_at_error)?;
-        if decoded.bytes_consumed != self.data.len() {
+        let (planes, info) = decoder.decode(&self.data).map_err(native_at_error)?;
+        if info.bytes_consumed != self.data.len() {
             return Err(native_error(crate::Error::InvalidBitstream));
         }
-        self.job.control.check()?;
-        let channels = l.plane_count as usize;
-        let mut bytes = zeroes(n.checked_mul(channels).ok_or_else(invalid)?)?;
-        let planes = [a, b, c, d];
-        for y in 0..l.height as usize {
+        let view = planes.as_view();
+        let (w, h) = view.size();
+        let channels = view.planes().len();
+        let pixel_bytes = self.desc.bytes_per_pixel();
+        let sample_bytes = pixel_bytes / channels;
+        let mut pixels = PixelBuf::new(w, h, self.desc)
+            .map_err(crate::pixels::pixel_error)
+            .map_err(native_at_error)?;
+        for y in 0..h {
             self.job.control.check()?;
-            for x in 0..l.width as usize {
-                let i = y * l.width as usize + x;
-                for c in 0..channels {
-                    bytes[i * channels + c] = planes[c][i];
+            let dst = pixels.row_mut(y);
+            for (c, plane) in view.planes().iter().enumerate() {
+                let offset = c * sample_bytes;
+                for (word, pixel) in plane
+                    .row(y)
+                    .chunks_exact(sample_bytes)
+                    .zip(dst.chunks_exact_mut(pixel_bytes))
+                {
+                    pixel[offset..offset + sample_bytes].copy_from_slice(word);
                 }
             }
         }
-        let pixels =
-            PixelBuf::from_bytes(bytes, l.width, l.height, self.desc).map_err(|_| invalid())?;
-        let pixels = self.job.config.apply_output_metadata(pixels);
+        let metadata = self.job.config.row_metadata();
+        if let Some(origin) = metadata.origin {
+            pixels = pixels.with_origin(origin);
+        }
         self.job.control.check()?;
-        Ok(DecodeOutput::new(pixels, self.info))
+        Ok(DecodeOutput::new(pixels.with_hdr(metadata.hdr), self.info))
     }
-}
-
-fn apply_source_metadata(mut pixels: PixelBuf, source: &SourceColor) -> PixelBuf {
-    if source.icc_profile.is_some() || source.cicp.is_some() {
-        pixels = pixels.with_origin(source.color_origin());
-    }
-    pixels.with_hdr(HdrMetadata::new(
-        source.content_light_level,
-        source.mastering_display,
-    ))
 }
 
 /// Bounded complete-frame video sessions on the shared media contracts.

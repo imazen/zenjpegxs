@@ -1,7 +1,8 @@
 use super::{Error, Result};
+use jpeg_xs::raw::EncoderSessionConfig;
 use jpeg_xs::{
-    ColourFormat, CpuProfile, DecoderConfig, EncoderSessionConfig, FrameRate, LevelSelection,
-    ProfileSelection, ProxyMode, QuantType, RateControl, SignHandling, VerticalPrediction,
+    ColourFormat, CpuProfile, DecoderConfig, FrameRate, LevelSelection, ProfileSelection,
+    ProxyMode, QuantType, RateControl, SignHandling, VerticalPrediction,
 };
 use std::{collections::BTreeMap, ffi::OsString, path::PathBuf};
 

@@ -5,7 +5,9 @@
 whereat::define_at_crate_info!();
 
 #[cfg(test)]
-use jpeg_xs::{Decoder, EncoderSession};
+use jpeg_xs::Decoder;
+#[cfg(test)]
+use jpeg_xs::raw::EncoderSession;
 
 #[allow(dead_code)]
 #[path = "../src/error.rs"]

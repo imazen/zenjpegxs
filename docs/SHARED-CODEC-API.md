@@ -75,10 +75,11 @@ view orientation, so encode also checks the actual view and effective dimensions
 ## Incremental decoding
 
 `DecodeJob::dyn_incremental_decoder` uses native slice reconstruction for fixed-rate
-streams. Header geometry is admitted before native frame allocation. Only a bounded
-header/slice packet and reconstruction scratch are retained on this route. Exact
-lossless currently retains the complete compressed frame and uses the native frame
-decoder. Both routes preserve one-shot pixels, support arbitrary byte chunks and
+8-bit streams whose components supply the same row ranges. Header geometry is
+admitted before native frame allocation. This route reuses strided component
+strips and interleaves directly into the sink. Wide, exact lossless and
+component-dependent decompositions retain the compressed frame and use native
+frame decode. Both routes preserve one-shot pixels, support arbitrary byte chunks and
 write final rows through caller-owned, strided sink buffers. The packet bound is
 64 MiB. Whole-frame transforms may defer rows until the final slice.
 

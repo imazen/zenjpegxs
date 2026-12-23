@@ -502,7 +502,7 @@ unsafe fn decode_view(
                     if packet {
                         PACKET_CALLS.fetch_add(1, Ordering::Relaxed);
                     }
-                    decoder.decode(input, PlanesMut::$variant(output))?;
+                    decoder.decode_raw(input, PlanesMut::$variant(output))?;
                     for c in 0..layout.plane_count as usize {
                         let p = layout.planes[c];
                         let stride = strides[c] as usize;

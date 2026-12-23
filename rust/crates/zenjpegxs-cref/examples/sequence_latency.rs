@@ -1,4 +1,5 @@
 //! Changing-video packet pipeline control. Preparation and source I/O are untimed.
+use jpeg_xs::raw::*;
 use jpeg_xs::*;
 use std::fs::File;
 use std::io::BufReader;

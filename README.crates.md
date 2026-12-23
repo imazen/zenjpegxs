@@ -35,35 +35,25 @@ jpeg-xs = "0.1"
 `std` is enabled by default; `--no-default-features` builds with `no_std + alloc`
 and one worker.
 
-Native frame APIs support zenpixels independently of the optional `zencodec`
-feature. Borrow a `PlanarView`, `PixelView` or single-signal `ImageView` with
-`ImageRef`, and decode to a `PlanarBuf` or into existing mutable planes.
+Native frame APIs use zenpixels independently of the optional `zencodec`
+feature. Encode an `ImageView` built from packed or planar pixels. Decode into
+an owned `PlanarBuf` or into caller-owned `PlanarViewMut` planes.
 
-This example encodes three planar RGB channels with padded rows, then reuses
-the output allocation for another frame. Strides count samples, including for
-16-bit input:
+This example encodes packed RGB and reads it back using the returned context.
 
 ```rust
-use jpeg_xs::{ColourFormat, EncoderConfig, ImageRef};
+use jpeg_xs::{Decoder, DecoderConfig, EncoderConfig};
+use jpeg_xs::zenpixels::{ImageView, PixelFormat, PixelView};
 
-fn main() -> jpeg_xs::Result<()> {
-    let config = EncoderConfig::new()
-        .with_target_bits_per_pixel(4.0)
-        .with_color_transform(true)
-        .with_threads(1);
-    let stride = 72;
-    let plane = vec![128u8; stride * 63 + 64];
-    let image = ImageRef::from_u8(64, 64, ColourFormat::Rgb, [
-        (&plane, stride), (&plane, stride), (&plane, stride), (&[], 0),
-    ])?;
-    // A one-shot encode creates its own job and binds geometry at this call.
-    let first = config.clone().encode(image)?;
-    // A retained executor reuses native state for matching video frames.
-    let mut encoder = config.job().encoder()?;
-    let mut output = encoder.encode(image)?;
-    assert_eq!(output.data, first.data);
-    encoder.encode_into(image, &mut output)?;
-    assert_eq!(output.data, first.data);
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let bytes = [128u8; 64 * 64 * 3];
+    let format = PixelFormat::RGB8_SRGB;
+    let pixels = PixelView::new(&bytes, 64, 64, 64 * 3, &format)?;
+    let (frame, context) = EncoderConfig::new().with_lossless(true)
+        .encode(ImageView::from_primary(pixels))?;
+    let mut decoder = Decoder::new(&frame.data, DecoderConfig::default())?;
+    let (decoded, _) = decoder.decode_with_context(&frame.data, &context)?;
+    assert_eq!(decoded.size(), (64, 64));
     Ok(())
 }
 ```
@@ -72,7 +62,7 @@ See the [complete example](rust/crates/zenjpegxs/examples/encode_rgb.rs),
 [output reuse](docs/ENCODER-OUTPUT-REUSE.md) and [packet API](docs/PACKET-API.md).
 `with_bpp(4.0)` is a short alias for `with_target_bits_per_pixel(4.0)`.
 Reusable `EncoderConfig` settings have no dimensions or pixel format. A job
-creates a lazy executor; each `ImageRef` supplies its own geometry and storage.
+creates a lazy executor; each `ImageView` supplies its own geometry and storage.
 See the [API guide and migration](docs/ENCODER-API.md) for one-shot, retained and
 packet encoding, and the scope of the zencodec design alignment. The
 [revised API proposal](docs/ENCODER-API-DESIGN.md) separates output budgets,

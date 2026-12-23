@@ -1,6 +1,7 @@
 //! Shared packet benchmark transport. All scalar C goldens must be prepared
 //! before initializing these all-CPU C sessions (dispatch pointers are global).
 use super::oracle_config;
+use jpeg_xs::raw::*;
 use jpeg_xs::*;
 use std::{ffi::c_void, time::Instant};
 
@@ -184,7 +185,7 @@ pub(super) fn pipeline_latency(
                             let decoder = &mut decoder;
                             let packets = &packets[..n];
                             let operation =
-                                move || decoder.decode_packets(packets, PlanesMut::U8(views));
+                                move || decoder.decode_packets_raw(packets, PlanesMut::U8(views));
                             if calls && let Some(pool) = host_ref {
                                 pool.install(operation).unwrap()
                             } else {

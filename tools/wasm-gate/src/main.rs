@@ -1,4 +1,5 @@
 //! Standalone runtime differential gate using externally generated real-C fixtures.
+use jpeg_xs::raw::*;
 use jpeg_xs::*;
 use std::{fs, path::Path};
 fn numbers(path: &Path) -> Vec<u32> {
@@ -122,7 +123,7 @@ fn run(dir: &Path, threads: usize) -> std::result::Result<(), String> {
                     core::array::from_fn(|c| vec![0xa5; s[c] * l.planes[c].height as usize]);
                 let [a, b, c, d] = p.each_mut().map(|p| p.as_mut_slice());
                 decoder
-                    .decode(
+                    .decode_raw(
                         &expected,
                         PlanesMut::U8([(a, s[0]), (b, s[1]), (c, s[2]), (d, s[3])]),
                     )
@@ -133,7 +134,7 @@ fn run(dir: &Path, threads: usize) -> std::result::Result<(), String> {
                     core::array::from_fn(|c| vec![0xa5a5; s[c] * l.planes[c].height as usize]);
                 let [a, b, c, d] = p.each_mut().map(|p| p.as_mut_slice());
                 decoder
-                    .decode(
+                    .decode_raw(
                         &expected,
                         PlanesMut::U16([(a, s[0]), (b, s[1]), (c, s[2]), (d, s[3])]),
                     )
