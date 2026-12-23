@@ -17,7 +17,8 @@ use zencodec_media::{
     track::{CodecId, CodecTag, VideoTrackInfo},
 };
 use zenpixels::{
-    ChromaSubsampling, PlaneBuf, PlaneRole, SampleType,
+    AlphaMode, ChromaSubsampling, Cicp, ColorSpace, PlaneBuf, PlaneRole, Primaries, SampleType,
+    SignalRange, Transfer,
     sample::{CodePlane, SampleEncoding},
 };
 type Result<T> = core::result::Result<T, SessionError<At<CodecError>>>;
@@ -70,7 +71,60 @@ fn admit(i: &FrameInterpretation, l: ResourceLimits) -> Result<SampleEncoding> {
         return Err(unsupported());
     }
     format(i)?;
+    video_color(i, e.code_bits())?;
     Ok(e)
+}
+
+fn video_color(i: &FrameInterpretation, depth: u8) -> Result<Option<Cicp>> {
+    let color = i.color.resolved.or(i.color.container);
+    let yuv = i
+        .layout
+        .planes()
+        .iter()
+        .any(|plane| plane.role().is_chroma());
+    let active = i.color_space.as_ref().and_then(ColorSpace::to_cicp_lossy);
+    if i.color
+        .resolved
+        .zip(i.color.container)
+        .is_some_and(|(a, b)| a != b)
+        || i.color_space
+            .as_ref()
+            .is_some_and(|space| space.is_hdr() && (depth < 10 || (yuv && color.is_none())))
+        || color.is_some_and(|c| {
+            let matrix = c.matrix_coefficients;
+            (yuv && matrix == 0)
+                || (!yuv && !matches!(matrix, 0 | 2))
+                || (matches!(c.transfer_characteristics, 16 | 18) && depth < 10)
+                || active.is_some_and(|p| {
+                    (c.color_primaries != 2 && c.color_primaries != p.color_primaries)
+                        || (c.transfer_characteristics != 2
+                            && c.transfer_characteristics != p.transfer_characteristics)
+                        || c.full_range != p.full_range
+                })
+        })
+    {
+        return Err(unsupported());
+    }
+    Ok(color.or_else(|| {
+        i.color_space
+            .as_ref()
+            .filter(|_| !yuv)
+            .and_then(|space| space.project_cicp().ok())
+    }))
+}
+
+fn color_space(cicp: Cicp, alpha: AlphaMode) -> ColorSpace {
+    ColorSpace::rgb(
+        Primaries::from_cicp(cicp.color_primaries).unwrap_or(Primaries::Unknown),
+        Transfer::from_cicp(cicp.transfer_characteristics).unwrap_or(Transfer::Unknown),
+        if cicp.full_range {
+            SignalRange::Full
+        } else {
+            SignalRange::Narrow
+        },
+        alpha,
+        None,
+    )
 }
 fn agree(l: ImageLayout, i: &FrameInterpretation) -> Result<()> {
     let expected = format(i)?;
@@ -123,13 +177,13 @@ impl VideoEncoder {
         resources: ResourceLimits,
         limits: MediaLimits,
     ) -> Result<Self> {
-        admit(&interpretation, resources)?;
+        let code = admit(&interpretation, resources)?;
         if limits.max_queued_packets == 0 {
             return Err(bad());
         }
         let g = interpretation.geometry;
         let mut video = VideoTrackInfo::new(g.coded_width, g.coded_height);
-        if let Some(color) = interpretation.color.resolved {
+        if let Some(color) = video_color(&interpretation, code.code_bits())? {
             video = video.with_color(color);
         }
         let mut config = CodecConfig::new(CodecId::Other(CodecTag::new("jxsm")), time_base);
@@ -291,6 +345,7 @@ pub struct VideoDecoder {
     native: crate::DecoderConfig,
     decoder: Option<crate::Decoder>,
     interpretation: Arc<FrameInterpretation>,
+    source_interpretation: Arc<FrameInterpretation>,
     config: Option<CodecConfig>,
     stream: Option<VideoStreamInfo>,
     resources: ResourceLimits,
@@ -308,7 +363,10 @@ impl VideoDecoder {
         limits: MediaLimits,
     ) -> Result<Self> {
         admit(&interpretation, resources)?;
-        if native.proxy != crate::ProxyMode::Full || limits.max_queued_frames == 0 {
+        if native.proxy != crate::ProxyMode::Full
+            || interpretation.color.bitstream.is_some()
+            || limits.max_queued_frames == 0
+        {
             return Err(unsupported());
         }
         native.msb_aligned = false;
@@ -318,6 +376,7 @@ impl VideoDecoder {
         Ok(Self {
             native,
             decoder: None,
+            source_interpretation: Arc::clone(&interpretation),
             interpretation,
             config: None,
             stream: None,
@@ -339,7 +398,7 @@ impl VideoDecoder {
         if config.private.as_ref().is_some_and(|p| !p.is_empty()) {
             return Err(SessionError::Unsupported(UnsupportedMedia::ConfigChange));
         }
-        let mut i = (*self.interpretation).clone();
+        let mut i = (*self.source_interpretation).clone();
         i.config_epoch = config.epoch;
         if let Some(ref video) = config.video {
             if video.coded_width != i.geometry.coded_width
@@ -350,8 +409,21 @@ impl VideoDecoder {
             {
                 return Err(SessionError::Unsupported(UnsupportedMedia::ConfigChange));
             }
-            if video.color.is_some() && video.color != i.color.resolved {
-                return Err(SessionError::Unsupported(UnsupportedMedia::ConfigChange));
+            if let Some(container) = video.color {
+                if i.color.container.is_some_and(|c| c != container)
+                    || i.color.resolved.is_some_and(|c| c != container)
+                {
+                    return Err(SessionError::Unsupported(UnsupportedMedia::ConfigChange));
+                }
+                i.color.container = Some(container);
+                i.color.resolved = Some(container);
+            }
+        }
+        let encoding = admit(&i, self.resources)?;
+        if let Some(cicp) = video_color(&i, encoding.code_bits())? {
+            i.color.resolved = Some(cicp);
+            if i.color_space.is_none() {
+                i.color_space = Some(color_space(cicp, i.alpha_mode.unwrap_or(AlphaMode::None)));
             }
         }
         self.decoder = None;
@@ -399,6 +471,11 @@ impl VideoDecoder {
         let layout = decoder.layout();
         agree(layout, &self.interpretation)?;
         let encoding = admit(&self.interpretation, self.resources)?;
+        if (0..layout.plane_count as usize)
+            .any(|c| decoder.component_bit_depth(c) != Some(encoding.code_bits()))
+        {
+            return Err(unsupported());
+        }
         let mut planes = Vec::new();
         planes
             .try_reserve_exact(layout.plane_count as usize)

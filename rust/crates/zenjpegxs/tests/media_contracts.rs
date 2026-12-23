@@ -156,6 +156,102 @@ fn codes(f: &Frame) -> Vec<Vec<u16>> {
         })
         .collect()
 }
+
+#[test]
+fn media_hdr_uses_external_color_and_preserves_msb_and_lsb_codes() {
+    use zencodec_media::frame::ColorClaim;
+    use zenpixels::{AlphaMode, Cicp, ColorSpace, DiffuseWhite, Primaries, SignalRange, Transfer};
+    for (depth, shift, tc, full) in [(10, 6, 16, false), (12, 0, 18, true)] {
+        let bare = interpretation(
+            depth,
+            shift,
+            &[PlaneRole::Y, PlaneRole::Cb, PlaneRole::Cr],
+            Sub::Yuv422,
+        );
+        let cicp = Cicp::new(9, tc, 9, full);
+        let transfer = Transfer::from_cicp(tc).unwrap();
+        let range = if full {
+            SignalRange::Full
+        } else {
+            SignalRange::Narrow
+        };
+        let value = ColorSpace::rgb(
+            Primaries::Bt2020,
+            transfer,
+            range,
+            AlphaMode::None,
+            Some(DiffuseWhite::BT2408),
+        );
+        let active = Arc::new(
+            (*bare)
+                .clone()
+                .with_color(ColorClaim::new(Some(Cicp::SRGB), None, Some(cicp)))
+                .with_color_space(value),
+        );
+        let mut encoder = enc(active.clone());
+        let config = encoder.output_config().unwrap().clone();
+        assert_eq!(
+            config.video.as_ref().unwrap().color,
+            Some(Cicp::new(9, tc, 9, full))
+        );
+        let input = frame(active, 17);
+        assert_eq!(encoder.send(&input, None).unwrap(), SendStatus::Accepted);
+        let Receive::Ready(mut packet) = encoder.receive(None).unwrap() else {
+            panic!("missing packet")
+        };
+        let c = zenjpegxs_cref::decode(packet.bytes(), 1, false, 0, false, 0).unwrap();
+        for (i, row) in codes(&input).iter().enumerate() {
+            assert_eq!(
+                row.iter()
+                    .flat_map(|code| code.to_ne_bytes())
+                    .collect::<Vec<_>>(),
+                c.planes[i]
+            );
+        }
+        let mut decoder = dec(bare.clone());
+        decoder.configure(&config, None).unwrap();
+        assert_eq!(
+            decoder.send(&mut packet, None).unwrap(),
+            SendStatus::Accepted
+        );
+        let Receive::Ready(output) = decoder.receive(None).unwrap() else {
+            panic!("missing frame")
+        };
+        assert_eq!(codes(&output), codes(&input));
+        let i = output.interpretation();
+        assert_eq!(i.color.bitstream, None);
+        assert_eq!(i.color.container, Some(cicp));
+        assert_eq!(i.color.resolved, Some(cicp));
+        let color = i.color_space.as_ref().unwrap();
+        assert_eq!(color.primaries(), Some(Primaries::Bt2020));
+        assert_eq!(color.transfer(), Some(transfer));
+        assert_eq!(color.range(), Some(range));
+        assert_eq!(color.diffuse_white(), None);
+        assert_eq!(i.layout.siting(), ChromaSiting::Left);
+        let conflict = Arc::new((*bare).clone().with_color(ColorClaim::new(
+            None,
+            None,
+            Some(Cicp::new(1, 1, 1, false)),
+        )));
+        assert!(dec(conflict).configure(&config, None).is_err());
+        let mut untagged = config.clone();
+        let g = bare.geometry;
+        untagged.video = Some(zencodec_media::track::VideoTrackInfo::new(
+            g.coded_width,
+            g.coded_height,
+        ));
+        let mut no_color = dec(bare);
+        no_color.configure(&untagged, None).unwrap();
+        assert!(
+            no_color
+                .stream_info()
+                .unwrap()
+                .interpretation
+                .color_space
+                .is_none()
+        );
+    }
+}
 #[test]
 fn media_testkits_and_independent_pixels() {
     use PlaneRole::*;

@@ -28,13 +28,28 @@ let decoded = jpeg_xs::codec::DecoderConfig::default()
 
 ## Image interpretation and admission
 
-The shared packed route accepts RGB8 and straight RGBA8, including padded rows.
-It returns unknown transfer/primaries by default: a raw codestream does not carry
-ICC, CICP, EXIF or XMP. `with_source_color` attaches externally established facts
-without converting samples. Limited-range RGB retains its range; incompatible
-ICC device classes or a YUV matrix on RGB samples refuse before decoding. An untransformed three/four-component stream needs
+The shared packed route accepts RGB and straight RGBA at 8 bits and at 9–14
+bits in LSB- or MSB-packed U16. High-depth incremental decode buffers the
+compressed frame before emitting rows. Use the native or media route for
+subsampled signals. An untransformed three/four-component stream needs
 `with_rgb_components`; transformed RGB is identified from its header.
-Other sampling and 9–14-bit component codes use the native or media route.
+
+Raw codestreams carry sample codes and precision. Supply
+`with_source_color` to attach external transfer, primaries, range, HDR
+metadata and origin. Untagged high-depth output has an unspecified active
+color space. Incompatible ICC classes, a YUV matrix for RGB and mismatched
+external precision are rejected. The HDR packed encoder returns a zenpixels
+`stream::FrameInfo<'static>` in `EncodeOutput::extensions()` for callers to
+retain alongside the bytes. Pass it to `DecoderConfig::with_frame_context`
+to restore its active color, origin, HDR metadata, reference white and HLG
+rendering conditions. The packed declaration describes decoded sample codes
+in LSB-aligned words. [RFC 9134, §3.3](https://www.rfc-editor.org/rfc/rfc9134.html#section-3.3)
+
+Media decoding resolves the container CICP claim against any explicit source
+context. It carries that claim on the frame alongside its active color space.
+The media track contract carries CICP. Retain diffuse white, mastering display
+and content light through the external context wherever the track carrier
+cannot represent them. The native planar frame description carries all three.
 
 `shared_job` retains Pulse and resource limits. Width, height, pixels, frame count,
 total pixels, input bytes and completed encoded-output limits are checked.
@@ -113,8 +128,9 @@ checks cover pixel/cross-path equivalence, orientation, metadata privacy,
 capability/fidelity honesty, color context, typed errors, truncation, incremental
 chunking/cancellation and a sink-triggered timeout regression. A larger fixture
 admits the unchanged fidelity checks: the native encoder refuses the testkit's 40x24 RGBA image
-at its fixed 4-bpp default. Unsupported HDR/gain-map/animation capabilities
-remain false; successful applicability checks do not establish those features.
+at its fixed 4-bpp default. HDR sample and metadata preservation is exercised
+with explicit external context. The raw encoder advertises no in-band HDR
+metadata capability.
 
 The video matrix exercises 16 combinations: RGB, RGBA, YUV422 and YUV420 at
 8/10/12/14 bits, with padded rows and high-bit code placement. Both session
