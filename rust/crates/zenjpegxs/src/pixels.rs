@@ -1,0 +1,184 @@
+//! Admission of zenpixels views to the native encoder.
+use crate::{ColourFormat, Error, ImageRef, PlanesRef, Result};
+use zenpixels::{
+    BitPacking, BufferError, ChannelOrder, ImageSignalView, ImageView, PixelView, PlanarView,
+    PlaneRole, SampleType,
+};
+
+impl<'a> ImageRef<'a> {
+    /// Borrow the single primary signal of a zenpixels image.
+    ///
+    /// Images with auxiliary groups are rejected. Crop, storage and sample
+    /// restrictions are the same as for the corresponding direct view.
+    pub fn from_image(image: &ImageView<'a>) -> Result<Self> {
+        if image.group_count() != 0 {
+            return crate::error::located(Error::UnsupportedConfiguration(
+                "JPEG XS encoding requires a single image signal",
+            ));
+        }
+        match image.primary() {
+            ImageSignalView::Planar(view) => Self::from_planar(&view),
+            ImageSignalView::Packed(view) => Self::from_pixels(&view),
+        }
+    }
+
+    /// Borrow a single-slab zenpixels planar signal without copying samples.
+    ///
+    /// Planes are matched by role and sampling grid. RGB, RGBA, YCbCr 4:4:4,
+    /// 4:2:2 and 4:2:0, YCbCr 4:2:2 with alpha, and three or four indexed generic
+    /// components are supported. Every plane must share the same precision and
+    /// alignment. The coded frame starts at the supplied view's first pixel, so
+    /// subsampled crops must start on the chroma grid. Orientation must be identity.
+    ///
+    /// Unused bits in sample words are ignored. Colorimetry, signal range,
+    /// chroma siting and alpha association must be carried by the caller or container.
+    pub fn from_planar(view: &PlanarView<'a>) -> Result<Self> {
+        if !view.orientation().is_identity() {
+            return crate::error::located(Error::BadParameter);
+        }
+        let (width, height) = view.size();
+        let (x, y) = view.crop_origin();
+        let formats = [
+            ColourFormat::Rgb,
+            ColourFormat::Rgba,
+            ColourFormat::Yuv444,
+            ColourFormat::Yuv422,
+            ColourFormat::Yuv420,
+            ColourFormat::Yuv422Alpha,
+            ColourFormat::FourComponents,
+        ];
+        for format in formats {
+            let mut planes = [None; 4];
+            let (count, sx, sy) = format.sampling()?;
+            if count as usize != view.planes().len() {
+                continue;
+            }
+            let mut roles = format.plane_roles();
+            if format == ColourFormat::Yuv444 && view.plane_by_role(PlaneRole::Y).is_some() {
+                roles = ColourFormat::Yuv422.plane_roles();
+            }
+            for (i, &role) in roles.iter().enumerate() {
+                planes[i] = view.plane_by_role(role).filter(|plane| {
+                    let divisors = plane.format().subsampling_divisors();
+                    divisors == (sx[i] as u8, sy[i] as u8)
+                        && x.is_multiple_of(sx[i])
+                        && y.is_multiple_of(sy[i])
+                });
+            }
+            if !planes[..count as usize].iter().all(Option::is_some) {
+                continue;
+            }
+            let first = planes[0].ok_or_else(|| whereat::at!(Error::BadParameter))?;
+            let sample = first.format().sample();
+            let packing = first.format().packing().canonicalize(sample);
+            if planes.iter().flatten().any(|plane| {
+                plane.format().sample() != sample
+                    || plane.format().packing().canonicalize(sample) != packing
+            }) {
+                return crate::error::located(Error::UnsupportedConfiguration(
+                    "JPEG XS encoding requires uniform component precision and packing",
+                ));
+            }
+            let (depth, msb) = input_precision(sample, packing)?;
+            let mut bytes = [(&[][..], 0); 4];
+            let mut words = [(&[][..], 0); 4];
+            for (i, plane) in planes.into_iter().enumerate() {
+                let Some(plane) = plane else { continue };
+                if sample == SampleType::U8 {
+                    bytes[i] = required(plane.as_strided())?;
+                } else {
+                    words[i] = required(plane.as_strided_samples().map_err(pixel_error)?)?;
+                }
+            }
+            let input = if sample == SampleType::U8 {
+                PlanesRef::U8(bytes)
+            } else {
+                PlanesRef::U16(words)
+            };
+            return Ok(Self::new(width, height, depth, format, input)?.with_typed_packing(msb));
+        }
+        crate::error::located(Error::UnsupportedConfiguration(
+            "unsupported JPEG XS plane roles, sampling grid or crop origin",
+        ))
+    }
+
+    /// Borrow a single-slab, interleaved RGB or three-component generic view.
+    ///
+    /// Accepts the native packed three-channel path with identity orientation.
+    /// For reversible RGB transform or LowCpu scheduling, use planar RGB.
+    /// Samples and out-of-band color are treated as in [`Self::from_planar`].
+    pub fn from_pixels(view: &PixelView<'a>) -> Result<Self> {
+        let layout = view.format().layout();
+        if !matches!(layout.order(), ChannelOrder::Rgb | ChannelOrder::Generic(3))
+            || !view.orientation().is_identity()
+        {
+            return crate::error::located(Error::BadParameter);
+        }
+        let (depth, msb) = input_precision(layout.sample(), layout.packing())?;
+        let (data, stride) = required(view.as_strided())?;
+        let format = ColourFormat::PackedYuv444OrRgb;
+        let (width, height) = view.size();
+        let image = if depth == 8 {
+            Self::from_u8(
+                width,
+                height,
+                format,
+                [(data, stride), (&[], 0), (&[], 0), (&[], 0)],
+            )?
+        } else {
+            // PixelView validates U16 sample alignment for the data and stride.
+            let data =
+                bytemuck::try_cast_slice(data).map_err(|_| whereat::at!(Error::BadParameter))?;
+            Self::from_u16(
+                width,
+                height,
+                depth,
+                format,
+                [(data, stride / 2), (&[], 0), (&[], 0), (&[], 0)],
+            )?
+        };
+        Ok(image.with_typed_packing(msb))
+    }
+}
+
+impl ColourFormat {
+    pub(crate) fn plane_roles(self) -> &'static [PlaneRole] {
+        use PlaneRole::*;
+        match self {
+            Self::Yuv420 | Self::Yuv422 => &[Y, Cb, Cr],
+            Self::Yuv422Alpha => &[Y, Cb, Cr, Alpha],
+            Self::Rgb => &[R, G, B],
+            Self::Rgba => &[R, G, B, Alpha],
+            Self::Yuv444 => &[Generic(0), Generic(1), Generic(2)],
+            Self::FourComponents => &[Generic(0), Generic(1), Generic(2), Generic(3)],
+            Self::Gray => &[Y],
+            Self::PackedYuv444OrRgb | Self::PackedV210 => &[],
+        }
+    }
+}
+
+fn input_precision(sample: SampleType, packing: BitPacking) -> Result<(u8, bool)> {
+    let packing = packing.canonicalize(sample);
+    match (sample, packing) {
+        (SampleType::U8, BitPacking::Full) => Ok((8, false)),
+        (SampleType::U16, BitPacking::Lsb { bits } | BitPacking::Msb { bits })
+            if (9..=14).contains(&bits.get()) =>
+        {
+            Ok((bits.get(), matches!(packing, BitPacking::Msb { .. })))
+        }
+        _ => crate::error::located(Error::UnsupportedConfiguration(
+            "JPEG XS encoder supports full U8 or 9–14-bit LSB/MSB-aligned U16",
+        )),
+    }
+}
+
+pub(crate) fn required<T>(value: Option<T>) -> Result<T> {
+    value.ok_or_else(|| whereat::at!(Error::BadParameter))
+}
+
+pub(crate) fn pixel_error(error: whereat::At<BufferError>) -> whereat::At<Error> {
+    error.map_error(|e| match e {
+        BufferError::AllocationFailed => Error::OutOfMemory,
+        _ => Error::BadParameter,
+    })
+}

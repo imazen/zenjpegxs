@@ -369,9 +369,12 @@ impl Encoder {
             self.session = Some(session);
         }
         // Admission above either installs a session or returns an error.
-        self.session
+        let session = self
+            .session
             .as_mut()
-            .ok_or_else(|| whereat::at!(Error::BadParameter))
+            .ok_or_else(|| whereat::at!(Error::BadParameter))?;
+        session.set_msb_mask(image.msb_mask());
+        Ok(session)
     }
     /// Encode a complete borrowed image, including its geometry and strides.
     pub fn encode(&mut self, image: ImageRef<'_>) -> crate::error::Result<EncodedFrame> {

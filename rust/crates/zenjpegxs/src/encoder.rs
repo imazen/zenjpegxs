@@ -127,6 +127,8 @@ pub struct EncodedFrame {
 /// Prefer [`crate::Encoder`] to bind geometry from each admitted image.
 pub struct EncoderSession {
     config: EncoderSessionConfig,
+    // Raw sessions consume the full MSB word, as the C encoder does.
+    msb_mask: u16,
     pi: Pi,
     pe: PiEnc,
     header: Vec<u8>,
@@ -476,6 +478,7 @@ impl EncoderSession {
         }
         Ok(Self {
             config,
+            msb_mask: u16::MAX,
             pi,
             pe,
             header,
@@ -490,6 +493,9 @@ impl EncoderSession {
     }
     pub(crate) fn msb_aligned(&self) -> bool {
         self.config.msb_aligned
+    }
+    pub(crate) fn set_msb_mask(&mut self, mask: u16) {
+        self.msb_mask = mask;
     }
     /// Required input geometry.
     pub fn layout(&self) -> ImageLayout {
@@ -593,7 +599,7 @@ impl EncoderSession {
         }
         for context in contexts.iter_mut() {
             if let Some(dwt) = &mut context.dwt {
-                dwt.begin_frame(self.frame_tag);
+                dwt.begin_frame(self.frame_tag, self.msb_mask);
             }
         }
         let EncodedFrame { data, packets } = output;
@@ -674,6 +680,7 @@ impl EncoderSession {
     ) -> Result<()> {
         if contexts.len() == 1 || !parallel {
             for (i, context) in contexts.iter_mut().enumerate() {
+                context.begin_frame(self.frame_tag, self.msb_mask);
                 let c = first + i;
                 let stride = self.pe.coeff_size[c];
                 let (current, rest) =

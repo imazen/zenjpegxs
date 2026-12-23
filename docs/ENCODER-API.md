@@ -77,6 +77,19 @@ use separate executors. This API is synchronous; a job is not a background queue
 
 ## Input storage
 
+Use `ImageRef::from_planar` to borrow a zenpixels `PlanarView` without copying.
+The codec locates planes by role and uses each plane's sampling grid and
+stride. `ImageRef::from_pixels` borrows packed RGB or three generic components
+for the existing packed encoder path. `ImageRef::from_image` accepts an
+`ImageView` with one primary signal and no auxiliary groups. These are native
+APIs and work with `no_std + alloc`.
+
+The typed input path requires one slab per plane, identity orientation and
+uniform component packing. Start subsampled crops on the chroma grid.
+Colorimetry, range and chroma siting travel out of band. The encoder preserves
+sample codes at the input boundary, ignores unused bits in typed sample words
+and leaves color conversion to the caller.
+
 `ImageRef::from_u8` declares 8-bit samples. `from_u16` takes explicit precision
 from 9 through 14 bits; u16 width alone does not imply source precision.
 High-depth input is native-endian and LSB-aligned by default. An explicit
@@ -88,6 +101,21 @@ padding after the last row is optional. Construction checks sizes and overflow
 without reading pixels, allocating or converting them. RGB plane order is
 R/G/B[/A]; subsampled YUV is Y/U/V[/A]. Unspecified component data stays
 unspecified. This API does not infer colour metadata or convert colour spaces.
+
+## Typed decoder output
+
+`Decoder::decode_planar` allocates a `PlanarBuf` in the stream's native output
+layout. `Decoder::decode_into_planar` writes into caller-owned `PlanarViewMut`
+planes with matching formats and dimensions, preserving padding and attached
+color information. `Decoder::plane_format` describes each plane's expected
+role, sampling and packing. Unspecified 4:4:4 components use indexed generic
+roles. Attach known color, signal range and chroma siting from the source
+container.
+
+Use `Decoder::component_bit_depth` to inspect each codestream declaration.
+Typed output rejects mixed-depth streams because reference scaling uses the
+first depth for every component. Packed V210 and packet row strips use the
+raw-plane interfaces.
 
 ## Ordered packets
 

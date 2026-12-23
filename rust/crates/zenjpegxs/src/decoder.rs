@@ -19,6 +19,10 @@ pub use framer::{PacketFramer, PacketKind};
 mod packet;
 pub use packet::PacketDecoder;
 
+#[cfg(not(zenjpegxs_internal_tests))]
+#[path = "decoder/planar.rs"]
+mod planar;
+
 #[cfg(test)]
 #[path = "decoder/reuse_tests.rs"]
 mod reuse_tests;
@@ -458,6 +462,7 @@ impl Decoder {
     pub fn layout(&self) -> ImageLayout {
         self.layout
     }
+
     /// Decode one frame into caller-owned strided planes.
     pub fn decode(&mut self, bitstream: &[u8], output: PlanesMut<'_>) -> Result<DecodedInfo> {
         let pi = &self.pi;

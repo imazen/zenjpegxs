@@ -57,7 +57,7 @@ impl<'a> PacketEncoder<'a> {
         encoder.frame_tag = encoder.frame_tag.wrapping_add(1);
         for context in &mut scratch.contexts[..workers] {
             if let Some(dwt) = &mut context.dwt {
-                dwt.begin_frame(encoder.frame_tag);
+                dwt.begin_frame(encoder.frame_tag, encoder.msb_mask);
             }
         }
         let packet = core::mem::take(&mut encoder.packet_scratch);

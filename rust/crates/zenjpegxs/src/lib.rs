@@ -48,6 +48,8 @@ mod encoder;
 mod encoding_options;
 mod header;
 mod image;
+#[cfg(not(zenjpegxs_internal_tests))]
+mod pixels;
 
 pub use decoder::{
     DecodedInfo, Decoder, DecoderConfig, DecoderOutputFormat, PacketDecoder, PacketFramer,
@@ -67,6 +69,7 @@ pub use types::{
     RateControl, SignHandling, VerticalPrediction,
 };
 pub use whereat::At;
+pub use zenpixels;
 
 #[cfg(test)]
 mod oracle_config;
@@ -75,13 +78,14 @@ mod test_input;
 
 #[cfg(test)]
 mod encode_tests;
+#[cfg(all(test, not(zenjpegxs_internal_tests)))]
+mod image_tests;
 
-/// Explicit borrowed/native execution routes, without generic media ownership.
-/// The crate-root exports remain available during the unpublished API review.
+/// Native frame and packet execution.
 pub mod native {
     pub use crate::{
-        EncodedFrame, Encoder, EncoderSession, EncoderSessionConfig, ImageRef, PacketEncoder,
-        PlanesRef,
+        Decoder, DecoderConfig, EncodedFrame, Encoder, EncoderSession, EncoderSessionConfig,
+        ImageRef, PacketDecoder, PacketEncoder, PlanesMut, PlanesRef,
     };
 }
 
