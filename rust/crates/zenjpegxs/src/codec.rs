@@ -18,7 +18,8 @@ use zencodec::{
     UnsupportedOperation,
 };
 use zenpixels::{
-    AlphaMode, IccColorSpace, PixelBuf, PixelFormat, PixelView, SampleLayout, SignalRange,
+    AlphaMode, IccColorSpace, PixelBuf, PixelFormat, PixelView, PlanarView, PlaneFormat, PlaneRole,
+    PlaneView, SampleLayout, SampleType, SignalRange,
 };
 
 /// Raw JPEG XS codestream registration (containers register separately).
@@ -342,17 +343,25 @@ fn encode_pixels(job: EncodeJob, p: PixelView<'_>) -> Result<EncodeOutput, At<Co
             }
         }
     }
-    let image = crate::ImageRef::from_u8(
-        w,
-        h,
-        if channels == 4 {
-            crate::ColourFormat::Rgba
-        } else {
-            crate::ColourFormat::Rgb
-        },
-        core::array::from_fn(|i| (planes[i].as_slice(), w as usize)),
-    )
-    .map_err(native_at_error)?;
+    let make_view = |c: usize, role| {
+        PlaneView::from_samples(&planes[c], w, h, PlaneFormat::new(role, SampleType::U8))
+            .map_err(crate::pixels::pixel_error)
+            .map_err(native_at_error)
+    };
+    let red = make_view(0, PlaneRole::R)?;
+    let mut views = [
+        red,
+        make_view(1, PlaneRole::G)?,
+        make_view(2, PlaneRole::B)?,
+        red,
+    ];
+    if channels == 4 {
+        views[3] = make_view(3, PlaneRole::Alpha)?;
+    }
+    let planar = PlanarView::new(w, h, &views[..channels])
+        .map_err(crate::pixels::pixel_error)
+        .map_err(native_at_error)?;
+    let image = crate::ImageRef::from_planar(&planar).map_err(native_at_error)?;
     let mut config = job.config;
     if !job.control.limits.threading.is_parallel() {
         config = config.with_threads(1);

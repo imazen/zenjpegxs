@@ -7,12 +7,14 @@ use whereat::ResultAtExt as _;
 /// Plane order is R/G/B[/A] for RGB, Y/U/V[/A] for YUV, and component order for
 /// unspecified 4:4:4. No colour conversion or colour-metadata interpretation is
 /// performed. High-depth values are native-endian u16, LSB-aligned by default.
-/// This codec-native view is not a zencodec/zenpixels trait adapter.
+/// Use [`Self::from_planar`], [`Self::from_pixels`] or [`Self::from_image`]
+/// for zenpixels input, or the slice constructors for raw frames.
 #[derive(Clone, Copy, Debug)]
 pub struct ImageRef<'a> {
     layout: ImageLayout,
     planes: PlanesRef<'a>,
     msb_aligned: bool,
+    typed_packing: bool,
 }
 impl<'a> ImageRef<'a> {
     /// Validate dimensions, precision, sampling and all active plane extents.
@@ -86,6 +88,7 @@ impl<'a> ImageRef<'a> {
             },
             planes,
             msb_aligned: false,
+            typed_packing: false,
         })
     }
     /// Construct an 8-bit image. Each plane supplies its own stride in samples.
@@ -132,6 +135,19 @@ impl<'a> ImageRef<'a> {
         }
         self.msb_aligned = enabled;
         Ok(self)
+    }
+    #[cfg(not(zenjpegxs_internal_tests))]
+    pub(crate) fn with_typed_packing(mut self, msb_aligned: bool) -> Self {
+        self.msb_aligned = msb_aligned;
+        self.typed_packing = true;
+        self
+    }
+    pub(crate) fn msb_mask(self) -> u16 {
+        if self.msb_aligned && self.typed_packing {
+            u16::MAX << (16 - self.layout.bit_depth)
+        } else {
+            u16::MAX
+        }
     }
     /// Validated image geometry and sample storage description.
     pub fn layout(self) -> ImageLayout {

@@ -35,6 +35,10 @@ jpeg-xs = "0.1"
 `std` is enabled by default; `--no-default-features` builds with `no_std + alloc`
 and one worker.
 
+Native frame APIs support zenpixels independently of the optional `zencodec`
+feature. Borrow a `PlanarView`, `PixelView` or single-signal `ImageView` with
+`ImageRef`, and decode to a `PlanarBuf` or into existing mutable planes.
+
 This example encodes three planar RGB channels with padded rows, then reuses
 the output allocation for another frame. Strides count samples, including for
 16-bit input:

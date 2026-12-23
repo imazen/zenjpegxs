@@ -136,7 +136,8 @@ pub struct ImageLayout {
     pub width: u32,
     /// Luma height.
     pub height: u32,
-    /// Bits per sample.
+    /// Bits per output sample for decoding, or per input sample for encoding.
+    /// Use [`crate::Decoder::component_bit_depth`] for codestream declarations.
     pub bit_depth: u8,
     /// Sample layout.
     pub format: ColourFormat,

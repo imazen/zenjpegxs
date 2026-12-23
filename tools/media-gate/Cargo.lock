@@ -98,9 +98,11 @@ name = "jpeg-xs"
 version = "0.1.0"
 dependencies = [
  "archmage",
+ "bytemuck",
  "magetypes",
  "rayon-core",
  "whereat",
+ "zenpixels 0.6.0",
 ]
 
 [[package]]
@@ -204,7 +206,7 @@ dependencies = [
  "libm",
  "spin",
  "whereat",
- "zenpixels",
+ "zenpixels 0.3.1",
 ]
 
 [[package]]
@@ -214,7 +216,7 @@ dependencies = [
  "enough",
  "how-far",
  "zencodec",
- "zenpixels",
+ "zenpixels 0.3.1",
 ]
 
 [[package]]
@@ -224,7 +226,7 @@ dependencies = [
  "enough",
  "zencodec",
  "zencodec-io",
- "zenpixels",
+ "zenpixels 0.3.1",
 ]
 
 [[package]]
@@ -254,7 +256,7 @@ version = "0.1.0"
 dependencies = [
  "zencodec",
  "zencodec-media",
- "zenpixels",
+ "zenpixels 0.3.1",
 ]
 
 [[package]]
@@ -265,6 +267,16 @@ dependencies = [
  "bytemuck",
  "whereat",
  "zenhash",
+]
+
+[[package]]
+name = "zenpixels"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5f655a3e7017a7ea205a3cf821c94273d81b5297b41c7ebfb7541e29aa800f6e"
+dependencies = [
+ "bytemuck",
+ "whereat",
 ]
 
 [[package]]
