@@ -30,7 +30,7 @@ mod wide_tests;
 mod stream_tests;
 /// Low-level fixed-shape session parameters corresponding to the SVT interface.
 ///
-/// Prefer [`crate::EncoderConfig`] and [`crate::ImageRef`] for new applications.
+/// Prefer [`crate::EncoderConfig::encode`] for typed inputs and external frame context.
 #[derive(Clone, Debug)]
 pub struct EncoderSessionConfig {
     /// Luma width in pixels, from 4 through 65535. Subsampled formats require an even width.
@@ -129,6 +129,7 @@ pub struct EncoderSession {
     config: EncoderSessionConfig,
     // Raw sessions consume the full MSB word, as the C encoder does.
     typed_msb_shift: u8,
+    interleaved_channels: u8,
     pi: Pi,
     pe: PiEnc,
     header: Vec<u8>,
@@ -476,9 +477,15 @@ impl EncoderSession {
         {
             config.threads = 1;
         }
+        let interleaved_channels = if config.format == ColourFormat::PackedYuv444OrRgb {
+            3
+        } else {
+            0
+        };
         Ok(Self {
             config,
             typed_msb_shift: 0,
+            interleaved_channels,
             pi,
             pe,
             header,
@@ -494,8 +501,9 @@ impl EncoderSession {
     pub(crate) fn msb_aligned(&self) -> bool {
         self.config.msb_aligned
     }
-    pub(crate) fn set_typed_msb_shift(&mut self, shift: u8) {
+    pub(crate) fn set_input_storage(&mut self, shift: u8, interleaved_channels: u8) {
         self.typed_msb_shift = shift;
+        self.interleaved_channels = interleaved_channels;
     }
     /// Required input geometry.
     pub fn layout(&self) -> ImageLayout {
@@ -540,7 +548,7 @@ impl EncoderSession {
         result
     }
     fn check_input_planes(&self, input: PlanesRef<'_>) -> Result<()> {
-        let packed = self.config.format == ColourFormat::PackedYuv444OrRgb;
+        let packed = self.interleaved_channels != 0;
         let v210 = self.config.format == ColourFormat::PackedV210;
         let storage_ok = if v210 {
             matches!(input, PlanesRef::V210(_))
@@ -563,7 +571,7 @@ impl EncoderSession {
                 c,
                 self.pi.components[c].width,
                 self.pi.components[c].height,
-                packed,
+                self.interleaved_channels.max(1),
             )?;
         }
         Ok(())
@@ -603,7 +611,11 @@ impl EncoderSession {
         }
         for context in contexts.iter_mut() {
             if let Some(dwt) = &mut context.dwt {
-                dwt.begin_frame(self.frame_tag, self.typed_msb_shift);
+                dwt.begin_frame(
+                    self.frame_tag,
+                    self.typed_msb_shift,
+                    self.interleaved_channels,
+                );
             }
         }
         let EncodedFrame { data, packets } = output;
@@ -684,7 +696,11 @@ impl EncoderSession {
     ) -> Result<()> {
         if contexts.len() == 1 || !parallel {
             for (i, context) in contexts.iter_mut().enumerate() {
-                context.begin_frame(self.frame_tag, self.typed_msb_shift);
+                context.begin_frame(
+                    self.frame_tag,
+                    self.typed_msb_shift,
+                    self.interleaved_channels,
+                );
                 let c = first + i;
                 let stride = self.pe.coeff_size[c];
                 let (current, rest) =

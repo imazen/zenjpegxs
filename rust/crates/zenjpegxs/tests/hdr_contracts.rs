@@ -1,10 +1,115 @@
 use jpeg_xs::{Decoder, DecoderConfig, EncoderConfig};
 use zenpixels::{
     AlphaMode, BitPacking, ChromaSiting, Cicp, ColorOrigin, ColorSpace, ContentLightLevel,
-    DiffuseWhite, HdrMetadata, HlgMode, MasteringDisplay, MatrixCoefficients, PlanarView,
-    PlaneFormat, PlaneRole, PlaneView, Primaries, SampleStride, SampleType, SignalRange, Transfer,
-    stream::SignalInfo,
+    DiffuseWhite, HdrMetadata, HlgMode, ImageView, MasteringDisplay, MatrixCoefficients,
+    PlanarView, PlaneFormat, PlaneRole, PlaneView, PlaneViewMut, Primaries, SampleStride,
+    SampleType, SignalRange, Transfer, stream::SignalInfo,
 };
+
+#[test]
+fn native_packed_encode_returns_hdr_context_for_direct_readback() {
+    use zenpixels::{PixelFormat, PixelView, SampleLayout};
+
+    for (depth, packing, transfer) in [
+        (10, BitPacking::P010, Transfer::Pq),
+        (12, BitPacking::U12_LSB, Transfer::Hlg(HlgMode::Scene)),
+    ] {
+        let spec = PixelFormat::new(
+            SampleLayout::RGB16.try_with_packing(packing).unwrap(),
+            ColorSpace::rgb(
+                Primaries::Bt2020,
+                transfer,
+                SignalRange::Narrow,
+                AlphaMode::None,
+                Some(DiffuseWhite::BT2408),
+            ),
+        )
+        .unwrap();
+        let stride = 64 * 3 + 9;
+        let code = |x: usize, y: usize, c: usize| {
+            ((x * 71 + y * 173 + x * y + c * 93) as u16) & ((1 << depth) - 1)
+        };
+        let source: Vec<u16> = (0..stride * 31 + 64 * 3)
+            .map(|i| {
+                let (x, y) = (i % stride, i / stride);
+                let code = code(x / 3, y, x % 3);
+                if depth == 10 {
+                    (code << 6) | 63
+                } else {
+                    code | 0xf000
+                }
+            })
+            .collect();
+        let origin = ColorOrigin::from_cicp(Cicp::SRGB);
+        let hdr = HdrMetadata::new(
+            Some(ContentLightLevel::new(1375, 380)),
+            Some(MasteringDisplay::DISPLAY_P3_1000),
+        );
+        let view = PixelView::new(bytemuck::cast_slice(&source), 64, 32, stride * 2, &spec)
+            .unwrap()
+            .with_hdr(hdr.clone())
+            .with_origin(&origin);
+        for rct in [false, true] {
+            let settings = EncoderConfig::new()
+                .with_threads(1)
+                .with_lossless(true)
+                .with_color_transform(rct);
+            let (frame, context) = settings
+                .clone()
+                .encode(ImageView::from_primary(view.clone()))
+                .unwrap();
+            assert_eq!(context.packed_format(), Some(&spec));
+            let mut retained = jpeg_xs::Encoder::new(settings.clone()).unwrap();
+            let mut output = jpeg_xs::EncodedFrame::default();
+            let actual = retained
+                .encode_into(ImageView::from_primary(view.clone()), &mut output)
+                .unwrap();
+            assert_eq!(actual.packed_format(), context.packed_format());
+            assert_eq!(actual.hdr, context.hdr);
+            assert_eq!(output.data, frame.data);
+            let oriented = view
+                .clone()
+                .with_orientation(zenpixels::Orientation::Rotate90);
+            assert!(
+                retained
+                    .encode_into(ImageView::from_primary(oriented), &mut output)
+                    .is_err()
+            );
+            assert!(output.data.is_empty() && output.packets.is_empty());
+            let mut decoder = Decoder::new(&frame.data, DecoderConfig::default()).unwrap();
+            let (mut planar, _) = decoder.decode_with_context(&frame.data, &context).unwrap();
+            decoder
+                .decode_into_with_context(&frame.data, &context, &mut planar.as_view_mut())
+                .unwrap();
+            let (same_bytes, returned) = settings
+                .encode(ImageView::from_primary(planar.as_view()))
+                .unwrap();
+            assert_eq!(same_bytes.data, frame.data);
+            assert_eq!(returned.hdr, hdr);
+            assert_eq!(planar.hdr(), hdr);
+            assert_eq!(planar.origin(), Some(&origin));
+            assert_eq!(planar.color().unwrap().transfer(), Some(transfer));
+            assert_eq!(planar.effective_range(), Some(SignalRange::Narrow));
+            assert_eq!(
+                planar.color().unwrap().diffuse_white(),
+                Some(DiffuseWhite::BT2408)
+            );
+            let reference = zenjpegxs_cref::decode(&frame.data, 1, false, 0, false, 0).unwrap();
+            for (c, plane) in planar.as_view().planes().iter().enumerate() {
+                assert!(plane.tight_bytes_eq(&reference.planes[c]));
+                for y in 0..32 {
+                    let words: &[u16] = bytemuck::cast_slice(plane.row(y));
+                    assert!(
+                        words
+                            .iter()
+                            .enumerate()
+                            .all(|(x, &actual)| actual == code(x, y as usize, c))
+                    );
+                }
+            }
+        }
+    }
+}
 
 #[test]
 fn planar_hdr_roundtrips_codes_and_explicit_external_context() {
@@ -23,6 +128,14 @@ fn planar_hdr_roundtrips_codes_and_explicit_external_context() {
             10,
             MatrixCoefficients::BT2020_NCL,
             SignalRange::Narrow,
+            [Y, Cb, Cr],
+            1,
+        ),
+        (
+            Transfer::Hlg(HlgMode::Scene),
+            10,
+            MatrixCoefficients::BT2020_NCL,
+            SignalRange::Full,
             [Y, Cb, Cr],
             1,
         ),
@@ -117,20 +230,18 @@ fn planar_hdr_roundtrips_codes_and_explicit_external_context() {
         let (stream, context) = options
             .clone()
             .with_lossless(true)
-            .encode_planar(&views[0])
+            .encode(ImageView::from_primary(views[0].clone()))
             .unwrap();
         assert_eq!(
             stream.data,
             options
                 .clone()
                 .with_lossless(true)
-                .encode(
-                    jpeg_xs::ImageRef::from_planar(
-                        &PlanarView::new(64, 32, views[0].planes()).unwrap(),
-                    )
-                    .unwrap()
-                )
+                .encode(ImageView::from_primary(
+                    PlanarView::new(64, 32, views[0].planes()).unwrap(),
+                ))
                 .unwrap()
+                .0
                 .data
         );
         let mut decoder = Decoder::new(&stream.data, DecoderConfig::default()).unwrap();
@@ -142,19 +253,80 @@ fn planar_hdr_roundtrips_codes_and_explicit_external_context() {
                 .bit_depth,
             depth
         );
-        let bare = decoder.decode_planar(&stream.data).unwrap().0;
+        let bare = decoder.decode(&stream.data).unwrap().0;
         assert!(bare.color().is_none());
         assert!(bare.effective_range().is_none());
         assert!(bare.origin().is_none());
         assert!(bare.hdr().is_empty());
         let tagged = decoder
-            .decode_planar_with_context(&stream.data, &context)
+            .decode_with_context(&stream.data, &context)
             .unwrap()
             .0;
+        let mut reuse = decoder
+            .decode_with_context(&stream.data, &context)
+            .unwrap()
+            .0;
+        decoder
+            .decode_into_with_context(&stream.data, &context, &mut reuse.as_view_mut())
+            .unwrap();
+        assert_eq!(reuse.hdr(), tagged.hdr());
+        assert_eq!(reuse.origin(), tagged.origin());
+        let mut padded: [Vec<u16>; 3] = core::array::from_fn(|c| {
+            let w = tagged.planes()[c].width() as usize;
+            vec![0xabcd; (w + 7) * 32]
+        });
+        let strips = padded
+            .iter_mut()
+            .zip(tagged.planes())
+            .map(|(data, plane)| {
+                PlaneViewMut::from_samples_strided(
+                    data,
+                    plane.width(),
+                    plane.height(),
+                    SampleStride(plane.width() as usize + 7),
+                    plane.format(),
+                )
+                .unwrap()
+            })
+            .collect();
+        let wrong_range = if range == SignalRange::Full {
+            SignalRange::Narrow
+        } else {
+            SignalRange::Full
+        };
+        let mut dst = zenpixels::PlanarViewMut::new(64, 32, strips)
+            .unwrap()
+            .with_range_override(wrong_range);
+        assert!(
+            decoder
+                .decode_into_with_context(&stream.data, &context, &mut dst)
+                .is_err()
+        );
+        assert!(dst.planes().iter().all(|p| {
+            p.row(0)
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .all(|&v| u16::from_ne_bytes(v) == 0xabcd)
+        }));
+        let mut dst = dst.with_range_override(range);
+        decoder
+            .decode_into_with_context(&stream.data, &context, &mut dst)
+            .unwrap();
+        for (values, plane) in padded.iter().zip(tagged.as_view().planes()) {
+            let width = plane.width() as usize;
+            for (y, row) in values.chunks_exact(width + 7).enumerate() {
+                assert_eq!(
+                    bytemuck::cast_slice::<_, u8>(&row[..width]),
+                    plane.row(y as u32)
+                );
+                assert_eq!(row[width..], [0xabcd; 7]);
+            }
+        }
         let (reencoded, returned) = options
             .clone()
             .with_lossless(true)
-            .encode_planar(&tagged.as_view())
+            .encode(ImageView::from_primary(tagged.as_view()))
             .unwrap();
         assert_eq!(stream.data, reencoded.data);
         assert_eq!(returned.hdr, context.hdr);
@@ -162,7 +334,7 @@ fn planar_hdr_roundtrips_codes_and_explicit_external_context() {
         let (msb_lossless, _) = options
             .clone()
             .with_lossless(true)
-            .encode_planar(&views[1])
+            .encode(ImageView::from_primary(views[1].clone()))
             .unwrap();
         assert_eq!(stream.data, msb_lossless.data);
         let mut decoder_msb = Decoder::new(
@@ -174,12 +346,12 @@ fn planar_hdr_roundtrips_codes_and_explicit_external_context() {
         )
         .unwrap();
         let (tagged_msb, _) = decoder_msb
-            .decode_planar_with_context(&stream.data, &context)
+            .decode_with_context(&stream.data, &context)
             .unwrap();
         let (reencoded_msb, returned_msb) = options
             .clone()
             .with_lossless(true)
-            .encode_planar(&tagged_msb.as_view())
+            .encode(ImageView::from_primary(tagged_msb.as_view()))
             .unwrap();
         assert_eq!(stream.data, reencoded_msb.data);
         assert_eq!(returned_msb.hdr, context.hdr);
@@ -228,7 +400,7 @@ fn planar_hdr_roundtrips_codes_and_explicit_external_context() {
         wrong_geometry.height += 1;
         assert!(
             decoder
-                .decode_planar_with_context(&stream.data, &wrong_geometry)
+                .decode_with_context(&stream.data, &wrong_geometry)
                 .is_err()
         );
         let mut conflict = context.clone();
@@ -242,7 +414,7 @@ fn planar_hdr_roundtrips_codes_and_explicit_external_context() {
         });
         assert!(
             decoder
-                .decode_planar_with_context(&stream.data, &conflict)
+                .decode_with_context(&stream.data, &conflict)
                 .is_err()
         );
         let mut conflict = context.clone();
@@ -252,7 +424,7 @@ fn planar_hdr_roundtrips_codes_and_explicit_external_context() {
         conflicting.alpha_override = Some(AlphaMode::Straight);
         assert!(
             decoder
-                .decode_planar_with_context(&stream.data, &conflict)
+                .decode_with_context(&stream.data, &conflict)
                 .is_err()
         );
         let conflicting_input = views[0].clone().with_alpha_override(AlphaMode::Straight);
@@ -260,7 +432,7 @@ fn planar_hdr_roundtrips_codes_and_explicit_external_context() {
             options
                 .clone()
                 .with_lossless(true)
-                .encode_planar(&conflicting_input)
+                .encode(ImageView::from_primary(conflicting_input))
                 .is_err()
         );
         let mut gray_icc = vec![0; 132];
@@ -284,7 +456,7 @@ fn planar_hdr_roundtrips_codes_and_explicit_external_context() {
             conflicting.range_override = None;
             assert!(
                 decoder
-                    .decode_planar_with_context(&stream.data, &conflict)
+                    .decode_with_context(&stream.data, &conflict)
                     .is_err()
             );
             let wrong_color = PlanarView::new(64, 32, views[0].planes())
@@ -294,7 +466,7 @@ fn planar_hdr_roundtrips_codes_and_explicit_external_context() {
                 options
                     .clone()
                     .with_lossless(true)
-                    .encode_planar(&wrong_color)
+                    .encode(ImageView::from_primary(wrong_color))
                     .is_err()
             );
         }
@@ -309,12 +481,18 @@ fn planar_hdr_roundtrips_codes_and_explicit_external_context() {
         });
         assert!(
             decoder
-                .decode_planar_with_context(&stream.data, &conflict)
+                .decode_with_context(&stream.data, &conflict)
                 .is_err()
         );
         let lossy = options.with_bpp(8.0);
-        let a = lossy.clone().encode_planar(&views[0]).unwrap().0;
-        let (b, context_msb) = lossy.encode_planar(&views[1]).unwrap();
+        let a = lossy
+            .clone()
+            .encode(ImageView::from_primary(views[0].clone()))
+            .unwrap()
+            .0;
+        let (b, context_msb) = lossy
+            .encode(ImageView::from_primary(views[1].clone()))
+            .unwrap();
         assert_eq!(a.data, b.data);
         let mut decoder = Decoder::new(
             &b.data,
@@ -325,7 +503,7 @@ fn planar_hdr_roundtrips_codes_and_explicit_external_context() {
         )
         .unwrap();
         let out = decoder
-            .decode_planar_with_context(&b.data, &context_msb)
+            .decode_with_context(&b.data, &context_msb)
             .unwrap()
             .0;
         let c_msb = zenjpegxs_cref::decode(&b.data, 1, false, 0, true, 0).unwrap();
@@ -341,7 +519,6 @@ fn planar_hdr_roundtrips_codes_and_explicit_external_context() {
 #[test]
 fn planar_yuva444_can_be_reencoded_with_its_context() {
     use PlaneRole::*;
-    use jpeg_xs::{ColourFormat, ImageRef};
     use std::borrow::Cow;
     use zenpixels::stream::{FrameInfo, PlanarInfo};
 
@@ -352,17 +529,20 @@ fn planar_yuva444_can_be_reencoded_with_its_context() {
         }
     }
     let options = EncoderConfig::new().with_threads(1).with_lossless(true);
-    let raw = options
-        .clone()
-        .encode(
-            ImageRef::from_u8(
-                64,
-                32,
-                ColourFormat::FourComponents,
-                codes.each_ref().map(|p| (&p[..], 64)),
-            )
-            .unwrap(),
+    let generic = core::array::from_fn::<_, 4, _>(|c| {
+        PlaneView::from_samples(
+            &codes[c],
+            64,
+            32,
+            PlaneFormat::new(Generic(c as u16), SampleType::U8),
         )
+        .unwrap()
+    });
+    let (raw, _) = options
+        .clone()
+        .encode(ImageView::from_primary(
+            PlanarView::new(64, 32, &generic).unwrap(),
+        ))
         .unwrap();
     let formats = [Y, Cb, Cr, Alpha].map(|role| PlaneFormat::new(role, SampleType::U8));
     let context = FrameInfo::new(
@@ -375,10 +555,13 @@ fn planar_yuva444_can_be_reencoded_with_its_context() {
         ),
     );
     let mut decoder = Decoder::new(&raw.data, DecoderConfig::default()).unwrap();
-    let (typed, _) = decoder
-        .decode_planar_with_context(&raw.data, &context)
+    let (mut typed, _) = decoder.decode_with_context(&raw.data, &context).unwrap();
+    decoder
+        .decode_into_with_context(&raw.data, &context, &mut typed.as_view_mut())
         .unwrap();
-    let (reencoded, returned) = options.encode_planar(&typed.as_view()).unwrap();
+    let (reencoded, returned) = options
+        .encode(ImageView::from_primary(typed.as_view()))
+        .unwrap();
     let returned = returned.planar_info().unwrap();
     assert_eq!(returned.planes.as_ref(), &formats);
     assert_eq!(
@@ -418,17 +601,25 @@ fn planar_alpha_interpretation_survives_typed_reencode() {
     for mode in [AlphaMode::Straight, AlphaMode::Premultiplied] {
         let (encoded, context) = options
             .clone()
-            .encode_planar(&view.clone().with_alpha_override(mode))
+            .encode(ImageView::from_primary(
+                view.clone().with_alpha_override(mode),
+            ))
             .unwrap();
         let mut decoder = Decoder::new(&encoded.data, DecoderConfig::default()).unwrap();
-        let (restored, _) = decoder
-            .decode_planar_with_context(&encoded.data, &context)
+        let (mut restored, _) = decoder
+            .decode_with_context(&encoded.data, &context)
+            .unwrap();
+        decoder
+            .decode_into_with_context(&encoded.data, &context, &mut restored.as_view_mut())
             .unwrap();
         assert_eq!(restored.effective_alpha(), Some(mode));
         for (plane, codes) in restored.as_view().planes().iter().zip(&codes) {
             assert!(plane.tight_bytes_eq(codes));
         }
-        let (reencoded, returned) = options.clone().encode_planar(&restored.as_view()).unwrap();
+        let (reencoded, returned) = options
+            .clone()
+            .encode(ImageView::from_primary(restored.as_view()))
+            .unwrap();
         assert_eq!(reencoded.data, encoded.data);
         assert_eq!(returned.planar_info().unwrap().alpha_override, Some(mode));
     }
@@ -436,7 +627,9 @@ fn planar_alpha_interpretation_survives_typed_reencode() {
         assert!(
             options
                 .clone()
-                .encode_planar(&view.clone().with_alpha_override(mode))
+                .encode(ImageView::from_primary(
+                    view.clone().with_alpha_override(mode)
+                ))
                 .is_err()
         );
     }

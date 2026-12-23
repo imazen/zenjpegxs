@@ -8,14 +8,14 @@ use core::ops::Range;
 /// Whole-frame colour transforms buffer coefficients and deliver rows only on
 /// the last packet, matching their frame-wide reconstruction requirement.
 pub struct PacketDecoder {
-    decoder: Decoder,
+    pub(super) decoder: Decoder,
     dynamic: HeaderDynamic,
     coeff: Coefficients,
     precincts: Vec<DecPrecinct>,
     state: Reconstruction,
     next: usize,
     consumed: usize,
-    failed: bool,
+    pub(super) failed: bool,
     whole: [Vec<i32>; 4],
     whole_buffers: Option<TransformBuffers>,
     header_scratch: Vec<u8>,
@@ -118,8 +118,19 @@ impl PacketDecoder {
     /// Decode exactly one slice packet into the strip described by `rows()`.
     /// The final packet includes EOC. Returns true only for a complete frame.
     /// Any error poisons this frame; begin another frame with `start_frame`.
-    pub fn decode_packet(&mut self, packet: &[u8], output: PlanesMut<'_>) -> Result<bool> {
-        self.decode_packets(core::slice::from_ref(&packet), output)
+    pub fn decode_packet_raw(&mut self, packet: &[u8], output: PlanesMut<'_>) -> Result<bool> {
+        self.decode_packets_raw(core::slice::from_ref(&packet), output)
+            .at()
+    }
+    /// Decode a batch of packets to the V210 rows described by
+    /// `rows_for_packets`. The stride counts bytes.
+    pub fn decode_packets_v210(
+        &mut self,
+        packets: &[&[u8]],
+        bytes: &mut [u8],
+        stride: usize,
+    ) -> Result<bool> {
+        self.decode_packets_raw(packets, PlanesMut::V210((bytes, stride)))
             .at()
     }
     /// Global output ranges for a bounded batch of consecutive slice packets.
@@ -156,7 +167,7 @@ impl PacketDecoder {
     /// Decode a bounded batch of consecutive slice packets into a strided strip.
     /// Entropy and reconstruction jobs share the retained worker pool. Call
     /// `rows_for_packets(packets.len())` before providing the output buffers.
-    pub fn decode_packets(&mut self, packets: &[&[u8]], output: PlanesMut<'_>) -> Result<bool> {
+    pub fn decode_packets_raw(&mut self, packets: &[&[u8]], output: PlanesMut<'_>) -> Result<bool> {
         if self.failed || self.next >= self.decoder.pi.slice_num as usize {
             return crate::error::located(Error::BadParameter);
         }

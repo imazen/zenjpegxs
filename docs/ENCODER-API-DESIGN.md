@@ -42,17 +42,10 @@ change ownership and lifecycle, not pixels or coding algorithms.
 | Video session | Implement the existing zencodec-media frame ownership, send/receive, timing, drain and configuration-epoch contracts |
 | Native session | Borrowed strided planes, retained output storage and ordered pull packets for no_std and specialized callers |
 
-The current native retained `Encoder` and its `ImageRef` methods are not the
-generic single-image trait implementation. Keep that retained behavior on an
-explicit native/session route. Do not put an inherent `encode(ImageRef)` on the
-same generic executor where it would shadow the trait's `encode(PixelSlice)`.
-Likewise, the generic job's fallible `encoder()` must follow the shared trait.
-The checked native job now validates static policy, but is not that trait adapter.
-
-Prefer adapting the existing native types under a `native` namespace before
-initial publication. Preserve root aliases during a deliberate migration if
-needed. Fixed-shape construction remains available to integration code, but
-applications need not specify geometry in their reusable settings.
+The retained native executor takes `ImageView` and returns frame context.
+The shared trait adapter handles its own `PixelView` and job lifecycle. The
+`raw` module exposes fixed-shape reference controls. Reusable typed settings
+bind geometry at execution.
 
 ## One authoritative output budget
 
@@ -166,7 +159,7 @@ Defaults must retain one authoritative policy per concern.
 Use canonical zenpixels descriptors, sample encodings and strided plane views.
 Use the existing `Frame`, `FrameInterpretation`, `FrameGeometry`, `MappedPlanes`
 and timing types for video; do not flatten subsampled YUV into RGB `PixelSlice`.
-The low-level borrowed `ImageRef` remains useful without the shared adapter.
+The native borrowed `ImageView` works without the shared adapter.
 Adapters must preserve plane order, depth/alignment, range, alpha and colour
 claims. Required unsupported interpretation fails before coding, rather than
 triggering an implicit conversion.

@@ -1,6 +1,8 @@
 //! Geometry-free settings and output reuse with borrowed, padded RGB planes.
-use jpeg_xs::zenpixels::{PlanarView, PlaneFormat, PlaneRole, PlaneView, SampleStride, SampleType};
-use jpeg_xs::{Decoder, DecoderConfig, EncoderConfig, ImageRef};
+use jpeg_xs::zenpixels::{
+    ImageView, PlanarView, PlaneFormat, PlaneRole, PlaneView, SampleStride, SampleType,
+};
+use jpeg_xs::{Decoder, DecoderConfig, EncoderConfig};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let config = EncoderConfig::new()
@@ -27,17 +29,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             borrow(PlaneRole::B)?,
         ],
     )?;
-    let image = ImageRef::from_planar(&pixels)?;
+    let image = ImageView::from_primary(pixels);
     // A one-shot encode creates its own job and binds geometry at this call.
-    let first = config.clone().encode(image)?;
+    let (first, _) = config.clone().encode(image.clone())?;
     // A retained executor reuses native state for matching video frames.
     let mut encoder = config.job().encoder()?;
-    let mut output = encoder.encode(image)?;
+    let (mut output, _) = encoder.encode(image.clone())?;
     assert_eq!(output.data, first.data);
-    encoder.encode_into(image, &mut output)?;
+    let context = encoder.encode_into(image, &mut output)?;
     assert_eq!(output.data, first.data);
     let mut decoder = Decoder::new(&output.data, DecoderConfig::default())?;
-    let (decoded, _) = decoder.decode_planar(&output.data)?;
+    let (decoded, _) = decoder.decode_with_context(&output.data, &context)?;
     assert_eq!(decoded.size(), (64, 64));
     assert_eq!(decoded.planes()[0].format().role(), PlaneRole::R);
     Ok(())

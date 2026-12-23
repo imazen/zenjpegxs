@@ -11,6 +11,105 @@ use zenpixels::{
 };
 
 #[test]
+fn typed_packet_strips_match_full_frame_and_preserve_stride_padding() {
+    use PlaneRole::*;
+    let (width, height) = (66, 38);
+    let data: [alloc::vec::Vec<u8>; 3] = core::array::from_fn(|c| {
+        (0..width as usize * height as usize / if c == 0 { 1 } else { 4 })
+            .map(|i| (i * 31 + i / 19 + c * 41) as u8)
+            .collect()
+    });
+    let planes: [_; 3] = core::array::from_fn(|c| {
+        let div = if c == 0 { 1 } else { 2 };
+        PlaneView::from_samples(
+            &data[c],
+            width / div,
+            height / div,
+            PlaneFormat::new([Y, Cb, Cr][c], SampleType::U8).with_subsampling(div as u8, div as u8),
+        )
+        .unwrap()
+    });
+    let image = ImageView::from_primary(PlanarView::new(width, height, &planes).unwrap());
+    let config = EncoderConfig::new()
+        .with_threads(2)
+        .with_bpp(8.0)
+        .with_slice_height(8)
+        .with_slice_packetization(true);
+    let frame = config.clone().encode(image.clone()).unwrap().0;
+    let mut encoder = config.job().encoder().unwrap();
+    let (mut packets, context) = encoder.packets(image).unwrap();
+    assert_eq!(
+        context.planar_info().unwrap().planes.as_ref(),
+        &planes.map(|p| p.format())
+    );
+    for range in &frame.packets {
+        assert_eq!(
+            packets.next_packet().unwrap().unwrap(),
+            &frame.data[range.clone()]
+        );
+    }
+    assert!(packets.next_packet().unwrap().is_none());
+    let header = &frame.data[frame.packets[0].clone()];
+    let mut decoder = crate::PacketDecoder::new(
+        header,
+        DecoderConfig {
+            threads: 2,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let reference = zenjpegxs_cref::decode(&frame.data, 1, false, 0, false, 0).unwrap();
+    let slices: alloc::vec::Vec<_> = frame.packets[1..]
+        .iter()
+        .map(|r| &frame.data[r.clone()])
+        .collect();
+    assert!(decoder.decode_packet(slices[0], &mut []).is_err());
+    decoder.start_frame(header).unwrap();
+    let batch = if cfg!(feature = "std") { 2 } else { 1 };
+    let mut end = 0;
+    for packets in slices.chunks(batch) {
+        let rows = decoder.rows_for_packets(packets.len()).unwrap();
+        let mut scratch: [alloc::vec::Vec<u8>; 3] = core::array::from_fn(|c| {
+            vec![0xa5; rows[c].len() * (reference.widths[c] as usize + 5)]
+        });
+        let mut strips: alloc::vec::Vec<_> = scratch
+            .iter_mut()
+            .enumerate()
+            .rev()
+            .filter(|(c, _)| !rows[*c].is_empty())
+            .map(|(c, data)| {
+                let w = reference.widths[c];
+                PlaneViewMut::from_samples_strided(
+                    data,
+                    w,
+                    rows[c].len() as u32,
+                    SampleStride(w as usize + 5),
+                    decoder.plane_format(c).unwrap(),
+                )
+                .unwrap()
+            })
+            .collect();
+        end += packets.len();
+        let complete = if let [packet] = packets {
+            decoder.decode_packet(packet, &mut strips).unwrap()
+        } else {
+            decoder.decode_packets(packets, &mut strips).unwrap()
+        };
+        assert_eq!(complete, end == slices.len());
+        for (c, strip) in scratch.iter().enumerate() {
+            let w = reference.widths[c] as usize;
+            for (row, y) in strip.chunks_exact(w + 5).zip(rows[c].clone()) {
+                assert_eq!(
+                    &row[..w],
+                    &reference.planes[c][y as usize * w..(y as usize + 1) * w]
+                );
+                assert_eq!(row[w..], [0xa5; 5]);
+            }
+        }
+    }
+}
+
+#[test]
 fn strided_typed_planes_match_c_with_subsampling_alpha_and_high_precision() {
     use PlaneRole::*;
     for (format, height, depth, alignment, lossless, proxy, roles, chroma) in [
@@ -95,7 +194,7 @@ fn strided_typed_planes_match_c_with_subsampling_alpha_and_high_precision() {
         assert!(ImageRef::from_planar(&wrong_phase).is_err());
         assert!(ImageRef::from_planar(&planar.with_orientation(Orientation::Rotate180)).is_err());
         let encoded = EncoderConfig::from_native_for_test(config.clone())
-            .encode(image)
+            .encode_image(image)
             .unwrap();
         assert_eq!(encoded.data, input.oracle(&config));
 
@@ -112,7 +211,7 @@ fn strided_typed_planes_match_c_with_subsampling_alpha_and_high_precision() {
             },
         )
         .unwrap();
-        let (owned, info) = decoder.decode_planar(&encoded.data).unwrap();
+        let (owned, info) = decoder.decode(&encoded.data).unwrap();
         assert_eq!(info.bytes_consumed, encoded.data.len());
         assert_eq!(owned.size(), (reference.width, reference.height));
         assert_eq!(owned.effective_range(), None);
@@ -141,7 +240,7 @@ fn strided_typed_planes_match_c_with_subsampling_alpha_and_high_precision() {
         )
         .unwrap();
         assert!(
-            matches!(decoder.decode_into_planar(&encoded.data, &mut wrong.as_view_mut()),
+            matches!(decoder.decode_into(&encoded.data, &mut wrong.as_view_mut()),
             Err(e) if matches!(e.error(), Error::BadParameter))
         );
         assert!(
@@ -184,9 +283,7 @@ fn strided_typed_planes_match_c_with_subsampling_alpha_and_high_precision() {
         }
         .unwrap()
         .with_range_override(SignalRange::Narrow);
-        decoder
-            .decode_into_planar(&encoded.data, &mut target)
-            .unwrap();
+        decoder.decode_into(&encoded.data, &mut target).unwrap();
         assert_eq!(target.effective_range(), Some(SignalRange::Narrow));
         for (i, data) in output.iter().take(roles.len()).enumerate() {
             assert_eq!(bytemuck::cast_slice::<_, u8>(data), reference.planes[i]);
@@ -239,7 +336,7 @@ fn packed_zenpixels_input_matches_c_on_odd_rasters() {
             ImageRef::from_pixels(&view.clone().with_orientation(Orientation::Rotate180)).is_err()
         );
         let encoded = EncoderConfig::from_native_for_test(config.clone())
-            .encode(ImageRef::from_image(&ImageView::from_primary(view)).unwrap())
+            .encode_image(ImageRef::from_image(&ImageView::from_primary(view)).unwrap())
             .unwrap();
         assert_eq!(encoded.data, input.oracle(&config));
         let mut decoder = Decoder::new(
@@ -250,8 +347,8 @@ fn packed_zenpixels_input_matches_c_on_odd_rasters() {
             },
         )
         .unwrap();
-        assert!(decoder.decode_planar(&encoded.data[..4]).is_err());
-        let (decoded, _) = decoder.decode_planar(&encoded.data).unwrap();
+        assert!(decoder.decode(&encoded.data[..4]).is_err());
+        let (decoded, _) = decoder.decode(&encoded.data).unwrap();
         assert_eq!(decoded.size(), (65, 35));
         let view = decoded.as_view();
         for (c, plane) in view.planes().iter().enumerate() {
@@ -312,7 +409,7 @@ fn typed_admission_rejects_precision_loss_group_loss_and_mislabeled_output() {
 
     let stream = EncoderConfig::new()
         .with_threads(1)
-        .encode(ImageRef::from_planar(&rgb).unwrap())
+        .encode_image(ImageRef::from_planar(&rgb).unwrap())
         .unwrap();
     let mut decoder = Decoder::new(
         &stream.data,
@@ -340,12 +437,12 @@ fn typed_admission_rejects_precision_loss_group_loss_and_mislabeled_output() {
     // Without RCT, the stream declares three generic components.
     target.set_orientation(Orientation::Rotate180);
     assert!(
-        matches!(decoder.decode_into_planar(&stream.data, &mut target), Err(e)
+        matches!(decoder.decode_into(&stream.data, &mut target), Err(e)
         if matches!(e.error(), Error::BadParameter))
     );
     target.set_orientation(Orientation::Identity);
     assert!(
-        matches!(decoder.decode_into_planar(&stream.data, &mut target), Err(e)
+        matches!(decoder.decode_into(&stream.data, &mut target), Err(e)
         if matches!(e.error(), Error::BadParameter))
     );
     assert_eq!(data, [[0xa5; 64 * 64]; 3]);
@@ -357,7 +454,7 @@ fn typed_precision_checks_do_not_change_legacy_mixed_depth_decode() {
     let layout = [(&rgb[..], 64); 4];
     let mut stream = EncoderConfig::new()
         .with_threads(1)
-        .encode(ImageRef::from_u8(64, 64, ColourFormat::Rgb, layout).unwrap())
+        .encode_image(ImageRef::from_u8(64, 64, ColourFormat::Rgb, layout).unwrap())
         .unwrap()
         .data;
     let marker = stream
@@ -376,11 +473,11 @@ fn typed_precision_checks_do_not_change_legacy_mixed_depth_decode() {
     assert_eq!(decoder.component_bit_depth(0), Some(8));
     assert_eq!(decoder.component_bit_depth(1), Some(10));
     assert!(decoder.plane_format(0).is_none());
-    assert!(matches!(decoder.decode_planar(&stream), Err(e)
+    assert!(matches!(decoder.decode(&stream), Err(e)
         if matches!(e.error(), Error::UnsupportedConfiguration(_))));
     let mut output = [[0u8; 64 * 64]; 4];
     decoder
-        .decode(
+        .decode_raw(
             &stream,
             crate::PlanesMut::U8(output.each_mut().map(|p| (&mut p[..], 64))),
         )
@@ -544,7 +641,7 @@ fn check_typed_msb_padding(
         .job()
         .encoder()
         .unwrap();
-    assert!(lossless_encoder.encode(raw).is_err());
+    assert!(lossless_encoder.encode_image(raw).is_err());
     lossless.msb_aligned = false;
     let lsb = clean
         .each_ref()
@@ -560,10 +657,10 @@ fn check_typed_msb_padding(
         [stride as u32; 4],
     )
     .unwrap();
-    let mut lossless_output = lossless_encoder.encode(lsb_image).unwrap();
+    let mut lossless_output = lossless_encoder.encode_image(lsb_image).unwrap();
     for image in [typed_clean, typed_dirty, lsb_image, typed_dirty] {
         lossless_encoder
-            .encode_into(image, &mut lossless_output)
+            .encode_image_into(image, &mut lossless_output)
             .unwrap();
         assert!(
             lossless_output.data == lossless_expected,
@@ -572,33 +669,37 @@ fn check_typed_msb_padding(
     }
     assert!(
         lossless_encoder
-            .encode_into(raw, &mut lossless_output)
+            .encode_image_into(raw, &mut lossless_output)
             .is_err()
     );
     assert!(lossless_output.data.is_empty());
     let options = EncoderConfig::from_native_for_test(config.clone());
     let mut retained = options.clone().job().encoder().unwrap();
-    let mut output = retained.encode(typed_clean).unwrap();
+    let mut output = retained.encode_image(typed_clean).unwrap();
     assert!(output.data == expected, "clean input for {config:?}");
-    retained.encode_into(raw, &mut output).unwrap();
+    retained.encode_image_into(raw, &mut output).unwrap();
     assert!(output.data == raw_dirty, "raw input for {config:?}");
-    retained.encode_into(typed_dirty, &mut output).unwrap();
+    retained
+        .encode_image_into(typed_dirty, &mut output)
+        .unwrap();
     assert!(output.data == expected, "typed padded input for {config:?}");
-    let direct = options.encode(typed_dirty).unwrap();
+    let direct = options.encode_image(typed_dirty).unwrap();
     assert!(direct.data == expected, "one-shot encoding for {config:?}");
-    retained.encode_into(raw, &mut output).unwrap();
+    retained.encode_image_into(raw, &mut output).unwrap();
     assert!(
         output.data == raw_dirty,
         "switch back to raw input for {config:?}"
     );
-    let mut packets = retained.packets(typed_dirty).unwrap();
+    let mut packets = retained.image_packets(typed_dirty).unwrap();
     let mut streamed = alloc::vec::Vec::new();
     while let Some(packet) = packets.next_packet().unwrap() {
         streamed.extend_from_slice(packet);
     }
     assert!(streamed == expected, "packet encoding for {config:?}");
     drop(packets);
-    retained.encode_into(typed_dirty, &mut output).unwrap();
+    retained
+        .encode_image_into(typed_dirty, &mut output)
+        .unwrap();
     let c_pixels = zenjpegxs_cref::decode(&expected, 1, false, 0, false, 0).unwrap();
     let mut decoder = Decoder::new(
         &output.data,
@@ -608,7 +709,7 @@ fn check_typed_msb_padding(
         },
     )
     .unwrap();
-    let (pixels, _) = decoder.decode_planar(&output.data).unwrap();
+    let (pixels, _) = decoder.decode(&output.data).unwrap();
     for (i, plane) in pixels.as_view().planes().iter().enumerate() {
         assert!(
             plane.tight_bytes_eq(&c_pixels.planes[i]),

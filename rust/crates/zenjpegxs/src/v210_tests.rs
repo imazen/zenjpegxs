@@ -110,7 +110,7 @@ fn v210_input_encodes_identically_to_planar_yuv422() {
                 let image =
                     ImageRef::from_v210(width as u32, height as u32, &packed, stride).unwrap();
                 assert_eq!(image.layout().plane_count, 1);
-                let actual = EncoderSession::new(v210_cfg)
+                let actual = EncoderSession::new(v210_cfg.clone())
                     .unwrap()
                     .encode(PlanesRef::V210((&packed, stride)))
                     .unwrap()
@@ -138,6 +138,21 @@ fn v210_input_encodes_identically_to_planar_yuv422() {
                     streamed == expected,
                     "V210 packets width={width} v={decom_v} threads={threads}"
                 );
+                let mut typed = crate::EncoderConfig::from_native_for_test(v210_cfg)
+                    .job()
+                    .encoder()
+                    .unwrap();
+                let native = typed
+                    .encode_v210(width as u32, height as u32, &packed, stride)
+                    .unwrap();
+                assert_eq!(native.data, expected);
+                let mut packets = typed
+                    .packets_v210(width as u32, height as u32, &packed, stride)
+                    .unwrap();
+                for range in native.packets {
+                    assert_eq!(packets.next_packet().unwrap().unwrap(), &expected[range]);
+                }
+                assert!(packets.next_packet().unwrap().is_none());
             }
         }
     }
@@ -212,7 +227,7 @@ fn decode_v210_case(width: usize, height: usize, decom_v: u8, threads: usize) {
     let mut pcb = vec![0u16; width / 2 * height];
     let mut pcr = vec![0u16; width / 2 * height];
     planar_decoder
-        .decode(
+        .decode_raw(
             &stream,
             PlanesMut::U16([
                 (&mut py, width),
@@ -240,7 +255,7 @@ fn decode_v210_case(width: usize, height: usize, decom_v: u8, threads: usize) {
     assert_eq!(packed_layout.format, ColourFormat::PackedV210);
     assert_eq!(packed_layout.plane_count, 1);
     packed_decoder
-        .decode(&stream, PlanesMut::V210((&mut actual, stride)))
+        .decode_raw(&stream, PlanesMut::V210((&mut actual, stride)))
         .unwrap();
     assert_eq!(
         actual, expected,
@@ -334,7 +349,7 @@ fn v210_packet_decode_matches_frame_decode_and_session_reuses() {
         },
     )
     .unwrap()
-    .decode(&frame.data, PlanesMut::V210((&mut expected, stride)))
+    .decode_v210(&frame.data, &mut expected, stride)
     .unwrap();
 
     let header = &frame.data[frame.packets[0].clone()];
@@ -357,10 +372,7 @@ fn v210_packet_decode_matches_frame_decode_and_session_reuses() {
             let strip_rows = (rows[0].end - rows[0].start) as usize;
             let mut strip = vec![0x5au8; stride * strip_rows];
             let complete = packet_decoder
-                .decode_packet(
-                    &frame.data[range.clone()],
-                    PlanesMut::V210((&mut strip, stride)),
-                )
+                .decode_packets_v210(&[&frame.data[range.clone()]], &mut strip, stride)
                 .unwrap();
             for row in 0..strip_rows {
                 let dst = (rows[0].start as usize + row) * stride;
@@ -412,7 +424,7 @@ fn v210_proxy_output_matches_planar_and_odd_output_width_rejects() {
         let mut pcb = vec![0u16; out_w / 2 * out_h];
         let mut pcr = vec![0u16; out_w / 2 * out_h];
         planar_decoder
-            .decode(
+            .decode_raw(
                 &stream,
                 PlanesMut::U16([
                     (&mut py, out_w),
@@ -436,7 +448,7 @@ fn v210_proxy_output_matches_planar_and_odd_output_width_rejects() {
             },
         )
         .unwrap()
-        .decode(&stream, PlanesMut::V210((&mut actual, stride)))
+        .decode_raw(&stream, PlanesMut::V210((&mut actual, stride)))
         .unwrap();
         assert_eq!(actual, expected, "proxy={proxy:?}");
     }
@@ -501,12 +513,12 @@ fn v210_io_rejects_short_strides_and_buffers() {
     )
     .unwrap();
     assert!(matches!(
-        decoder.decode(&stream, PlanesMut::V210((&mut input, row_bytes - 1))),
+        decoder.decode_raw(&stream, PlanesMut::V210((&mut input, row_bytes - 1))),
         Err(e) if matches!(e.error(), Error::BadParameter)
     ));
     let short_len = input.len() - 1;
     assert!(matches!(
-        decoder.decode(
+        decoder.decode_raw(
             &stream,
             PlanesMut::V210((&mut input[..short_len], row_bytes)),
         ),

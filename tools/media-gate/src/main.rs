@@ -367,7 +367,8 @@ fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use jpeg_xs::{ColourFormat, EncoderSession, EncoderSessionConfig, PlanesRef};
+    use jpeg_xs::{ColourFormat};
+use jpeg_xs::raw::{EncoderSession, EncoderSessionConfig, PlanesRef};
 
     fn frames() -> Vec<u8> {
         let mut encoder = EncoderSession::new(EncoderSessionConfig {

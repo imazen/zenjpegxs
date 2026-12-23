@@ -161,7 +161,7 @@ fn codes(f: &Frame) -> Vec<Vec<u16>> {
 fn media_hdr_uses_external_color_and_preserves_msb_and_lsb_codes() {
     use zencodec_media::frame::ColorClaim;
     use zenpixels::{AlphaMode, Cicp, ColorSpace, DiffuseWhite, Primaries, SignalRange, Transfer};
-    for (depth, shift, tc, full) in [(10, 6, 16, false), (12, 0, 18, true)] {
+    for (depth, shift, tc, full) in [(10, 6, 16, false), (10, 3, 16, false), (12, 0, 18, true)] {
         let bare = interpretation(
             depth,
             shift,

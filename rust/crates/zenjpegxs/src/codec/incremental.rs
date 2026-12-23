@@ -95,6 +95,7 @@ pub(super) struct Incremental {
     info: Option<ImageInfo>,
     desc: Option<PixelFormat>,
     full: Option<Bytes>,
+    strip: [Vec<u8>; 4],
     storage: Option<zencodec::storage::StorageBudget>,
     controlled: bool,
     adopted: bool,
@@ -117,6 +118,7 @@ impl Incremental {
             info: None,
             desc: None,
             full: None,
+            strip: Default::default(),
             storage: None,
             controlled: false,
             adopted: false,
@@ -243,7 +245,12 @@ impl Incremental {
                     let mut f = crate::PacketFramer::new(MAX_PACKET);
                     let taken = native(f.feed(&self.header))?;
                     let (_, header) = f.packet().ok_or_else(|| StepError::Codec(invalid()))?;
-                    if d.fq == 0 || desc.layout().sample() == zenpixels::SampleType::U16 {
+                    // A packed sink needs the same rows for every component. Sd can
+                    // delay different component ranges at slice boundaries.
+                    if d.fq == 0
+                        || h.sd != 0
+                        || desc.layout().sample() == zenpixels::SampleType::U16
+                    {
                         let mut bytes = Bytes::new(self.storage.clone());
                         codec(bytes.append(header))?;
                         self.full = Some(bytes);
@@ -281,14 +288,14 @@ impl Incremental {
         sink: &mut dyn DecodeRowSink,
         p: Option<&dyn Pulse>,
         first: u32,
-        pixels: PixelView<'_>,
+        width: u32,
+        height: u32,
+        fmt: &PixelFormat,
+        meta: &RowMetadata,
+        mut fill: impl FnMut(u32, &mut [u8]),
     ) -> Result<()> {
         let mut at = 0;
         let max = sink.max_buffer_rows().get();
-        let height = pixels.height();
-        let width = pixels.width();
-        let fmt = pixels.format();
-        let meta = RowMetadata::from_view(&pixels);
         while at < height {
             check(&self.job.control, p)?;
             let rows = max.min(height - at);
@@ -297,7 +304,7 @@ impl Incremental {
                     BatchMeta::final_rows(first + at),
                     StripDimensions::new(width, rows),
                     fmt,
-                    &meta,
+                    meta,
                 )
                 .map_err(StepError::Sink)?;
             if dst.width() != width || dst.height() != rows || dst.format() != fmt {
@@ -305,7 +312,7 @@ impl Incremental {
             }
             check(&self.job.control, p)?;
             for y in 0..rows {
-                dst.row_mut(y).copy_from_slice(pixels.row(at + y));
+                fill(at + y, dst.row_mut(y));
             }
             at += rows;
         }
@@ -359,7 +366,7 @@ impl Incremental {
         let Some((crate::PacketKind::Slice { last }, packet)) = f.packet() else {
             return self.need(used, input);
         };
-        let (first, pixels) = if let Some(bytes) = &mut self.full {
+        let (first, height) = if let Some(bytes) = &mut self.full {
             codec(bytes.append(packet))?;
             native(f.advance())?;
             if !last {
@@ -367,21 +374,39 @@ impl Incremental {
             }
             let decoded = codec(self.job.clone().decoder(Cow::Borrowed(bytes), &[]))?;
             let output = codec(decoded.decode())?;
-            (0, output.into_buffer())
+            let pixels = output.pixels();
+            let meta = RowMetadata::from_view(&pixels);
+            self.rows(
+                sink,
+                p,
+                0,
+                pixels.width(),
+                pixels.height(),
+                pixels.format(),
+                &meta,
+                |y, row| {
+                    row.copy_from_slice(pixels.row(y));
+                },
+            )?;
+            (0, pixels.height())
         } else {
             let decoder = self.decoder.as_mut().unwrap();
             let layout = decoder.layout();
             let rows = decoder.rows();
-            let mut v: [Vec<u8>; 4] = core::array::from_fn(|_| Vec::new());
-            for c in 0..layout.plane_count as usize {
-                v[c] = codec(zeroes(
-                    (rows[c].len())
-                        .checked_mul(layout.planes[c].width as usize)
-                        .ok_or_else(|| StepError::Codec(invalid()))?,
-                ))?;
+            let channels = layout.plane_count as usize;
+            let width = layout.width as usize;
+            for (plane, rows) in self.strip.iter_mut().zip(&rows[..channels]) {
+                let needed = rows
+                    .len()
+                    .checked_mul(width)
+                    .ok_or_else(|| StepError::Codec(invalid()))?;
+                plane
+                    .try_reserve(needed.saturating_sub(plane.len()))
+                    .map_err(|_| StepError::Codec(native_error(crate::Error::OutOfMemory)))?;
+                plane.resize(needed, 0);
             }
-            let [a, b, c, d] = v.each_mut().map(Vec::as_mut_slice);
-            let done = native(decoder.decode_packet(
+            let [a, b, c, d] = self.strip.each_mut().map(Vec::as_mut_slice);
+            let done = native(decoder.decode_packet_raw(
                 packet,
                 crate::PlanesMut::U8([
                     (a, layout.width as usize),
@@ -395,40 +420,44 @@ impl Incremental {
             }
             native(f.advance())?;
             let height = rows[0].len() as u32;
-            let channels = layout.plane_count as usize;
-            let n = (height as usize)
-                .checked_mul(layout.width as usize)
-                .and_then(|v| v.checked_mul(channels))
-                .ok_or_else(|| StepError::Codec(invalid()))?;
-            let mut packed = codec(zeroes(n))?;
-            for y in 0..height as usize {
-                check(&self.job.control, p)?;
-                for x in 0..layout.width as usize {
-                    let at = y * layout.width as usize + x;
-                    for c in 0..channels {
-                        packed[at * channels + c] = v[c][at];
-                    }
-                }
-            }
             if height == 0 {
                 if last {
                     return Err(StepError::Codec(invalid()));
                 }
                 return self.need(used, input);
             }
-            let pixels =
-                PixelBuf::from_bytes(packed, layout.width, height, self.desc.clone().unwrap())
-                    .map_err(|_| StepError::Codec(invalid()))?;
-            let pixels = self.job.config.apply_output_metadata(pixels);
-            (rows[0].start, pixels)
+            if rows[..channels].iter().any(|row| *row != rows[0]) {
+                return Err(StepError::Codec(invalid()));
+            }
+            let meta = self.job.config.row_metadata();
+            self.rows(
+                sink,
+                p,
+                rows[0].start,
+                layout.width,
+                height,
+                self.desc.as_ref().unwrap(),
+                &meta,
+                |y, dst| {
+                    let start = y as usize * width;
+                    for (c, plane) in self.strip[..channels].iter().enumerate() {
+                        for (src, pixel) in plane[start..start + width]
+                            .iter()
+                            .zip(dst.chunks_exact_mut(channels))
+                        {
+                            pixel[c] = *src;
+                        }
+                    }
+                },
+            )?;
+            (rows[0].start, height)
         };
-        self.rows(sink, p, first, pixels.as_view())?;
         self.complete = last;
         Ok(Progress::new(
             used,
             Event::Rows {
                 meta: BatchMeta::final_rows(first),
-                rows: pixels.height(),
+                rows: height,
             },
         ))
     }

@@ -4,7 +4,8 @@ use super::{
     io::{self, Packets, Pixels},
 };
 use archmage::{NeonToken, SimdToken, X64V3GfniCryptoToken, X64V3Token, X64V4Token};
-use jpeg_xs::{Decoder, DecoderConfig, EncodedFrame, EncoderSession, PacketDecoder, PacketKind};
+use jpeg_xs::raw::EncoderSession;
+use jpeg_xs::{Decoder, DecoderConfig, EncodedFrame, PacketDecoder, PacketKind};
 use std::{
     fs::File,
     io::{IsTerminal, Read, Seek, SeekFrom, Write},
@@ -218,7 +219,7 @@ fn encode_file(args: &Args, common: &Common) -> Result<()> {
     stats.finish(common, "Encoded");
     Ok(())
 }
-fn bands(bytes: &[u8], cfg: &jpeg_xs::EncoderSessionConfig) -> Result<()> {
+fn bands(bytes: &[u8], cfg: &jpeg_xs::raw::EncoderSessionConfig) -> Result<()> {
     eprintln!(
         "Bands: {}x{} {:?}, H{}/V{}; WGT entries follow codestream band order:",
         cfg.width, cfg.height, cfg.format, cfg.decom_h, cfg.decom_v
@@ -294,7 +295,7 @@ fn packet_frame(
         };
         let rows = decoder.rows();
         let complete = decoder
-            .decode_packet(bytes, pixels.output(&rows))
+            .decode_packet_raw(bytes, pixels.output(&rows))
             .map_err(Error::from_codec)?;
         if complete != last {
             return Err(Error::codec(
@@ -326,7 +327,7 @@ fn full_frame(
     let info = decoder
         .as_mut()
         .unwrap()
-        .decode(data, pixels.output(&rows))
+        .decode_raw(data, pixels.output(&rows))
         .map_err(Error::from_codec)?;
     pixels.write_rows(output, output_at, &rows)?;
     Ok(info.bytes_consumed)

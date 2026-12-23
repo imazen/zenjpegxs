@@ -274,7 +274,7 @@ fn reused_output_allocation_control() {
         .unwrap()
     }
     let mut encode = |input: &TestInput, frame: &mut EncodedFrame| match &mut job_encoder {
-        Some(e) => e.encode_into(view(input, &cfg), frame),
+        Some(e) => e.encode_image_into(view(input, &cfg), frame),
         None => encoder.encode_into(input.planes(), frame),
     };
     encode(&first, &mut frame).unwrap();

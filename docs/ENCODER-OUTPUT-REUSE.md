@@ -6,14 +6,14 @@ geometry-free executor uses the same native body:
 ```rust
 pub fn encode_into(
     &mut self,
-    input: ImageRef<'_>,
+    input: ImageView<'_>,
     output: &mut EncodedFrame,
-) -> Result<(), Error>
+) -> Result<FrameInfo<'static>>
 ```
 
 The existing `encode` method remains available and calls the same implementation.
-The geometry-free executor takes an `ImageRef` with strided input and its
-declaration. The explicitly fixed-shape `EncoderSession` retains the earlier
+The geometry-free executor takes an `ImageView` with strided input and its
+declaration. The explicitly fixed-shape `raw::EncoderSession` retains the earlier
 `PlanesRef` signature. `EncodedFrame` owns both output vectors; `default()`
 creates empty reusable buffers. See the [migration guide](ENCODER-API.md).
 
@@ -26,17 +26,17 @@ for the failed output. Allocation failures return the existing `OutOfMemory`.
 Typical use:
 
 ```rust
-let mut output = encoder.encode(first_input)?;
+let (mut output, context) = encoder.encode(first_input)?;
 for input in remaining_inputs {
-    encoder.encode_into(input, &mut output)?;
-    consume(&output);
+    let context = encoder.encode_into(input, &mut output)?;
+    consume(&output, &context);
 }
 ```
 
-The original `encode` method returns two newly owned vectors per frame. The
-measured ordinary encoder therefore adds two allocation calls per frame, while
-C's reusable-output API adds zero. Reusing the existing `EncodedFrame` removes
-that ownership difference without changing the original method's signature.
+The measured reference path allocates two output vectors per fresh frame.
+Reusing `EncodedFrame` retains their capacity. Typed calls also return frame
+context, whose planar component descriptors are owned independently of output
+storage.
 
 ## Verification
 

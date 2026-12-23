@@ -2,6 +2,7 @@
 use std::time::Instant;
 #[path = "support/streaming.rs"]
 mod streaming;
+use jpeg_xs::raw::*;
 use jpeg_xs::*;
 use streaming::*;
 use zenjpegxs_cref as _;
@@ -288,7 +289,7 @@ fn decoder_latency(
                                 )
                             });
                             let done = decoder
-                                .decode_packets(&packets[..n], PlanesMut::U8(views))
+                                .decode_packets_raw(&packets[..n], PlanesMut::U8(views))
                                 .unwrap();
                             assert_eq!(done, i + n == ranges.len());
                             if first_rows.is_none() && rows.iter().any(|r| !r.is_empty()) {

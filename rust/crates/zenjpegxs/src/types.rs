@@ -183,13 +183,13 @@ pub enum PlanesMut<'a> {
 }
 
 impl PlanesRef<'_> {
-    pub(crate) fn check(&self, c: usize, width: u32, height: u32, packed: bool) -> Result<()> {
+    pub(crate) fn check(&self, c: usize, width: u32, height: u32, channels: u8) -> Result<()> {
         let (len, stride) = match self {
             PlanesRef::U8(p) => (p[c].0.len(), p[c].1),
             PlanesRef::U16(p) => (p[c].0.len(), p[c].1),
             PlanesRef::V210(_) => return crate::error::located(Error::BadParameter),
         };
-        let line = width as u64 * if packed { 3 } else { 1 };
+        let line = u64::from(width) * u64::from(channels);
         check_rows(len, stride, line, height)
     }
 
@@ -257,7 +257,7 @@ mod tests {
     fn row_validation_rejects_stride_arithmetic_overflow() {
         let input = PlanesRef::U8([(&[], usize::MAX); 4]);
         assert_eq!(
-            input.check(0, 1, 3, false),
+            input.check(0, 1, 3, 1),
             crate::error::located(Error::BadParameter)
         );
         let output = PlanesMut::U16([

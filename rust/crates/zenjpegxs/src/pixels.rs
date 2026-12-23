@@ -1,5 +1,5 @@
 //! Admission of zenpixels views to the native encoder.
-use crate::{ColourFormat, EncodedFrame, EncoderConfig, Error, ImageRef, PlanesRef, Result};
+use crate::{ColourFormat, Error, ImageRef, PlanesRef, Result};
 use alloc::borrow::Cow;
 use zenpixels::{
     BitPacking, BufferError, ChannelOrder, ImageSignalView, ImageView, PixelView, PlanarView,
@@ -7,20 +7,29 @@ use zenpixels::{
     stream::{FrameInfo, PlanarInfo, SignalInfo},
 };
 
-impl EncoderConfig {
-    /// Encode a planar signal and return its external interpretation alongside the codestream.
-    ///
-    /// Persist the returned frame description wherever the application stores its
-    /// external color and HDR metadata. The elementary codestream carries sample
-    /// codes and precision. Source color provenance stays separate from sample
-    /// interpretation. This path applies no color or range conversion.
-    pub fn encode_planar(
-        self,
-        view: &PlanarView<'_>,
-    ) -> Result<(EncodedFrame, FrameInfo<'static>)> {
-        let image = ImageRef::from_planar(view)?;
-        let format = image.layout().format;
-        let roles = format.input_plane_roles(view);
+impl<'a> ImageRef<'a> {
+    pub(crate) fn prepare(view: ImageView<'a>) -> Result<(Self, FrameInfo<'static>)> {
+        let image = Self::from_image(&view)?;
+        let context = match view.primary() {
+            ImageSignalView::Planar(view) => image.planar_context(&view)?,
+            ImageSignalView::Packed(view) => {
+                if view.format().is_hdr() && image.layout().bit_depth < 10 {
+                    return crate::error::located(Error::BadParameter);
+                }
+                FrameInfo::new(
+                    view.width(),
+                    view.height(),
+                    SignalInfo::Packed(Cow::Owned(view.format().clone())),
+                )
+                .with_hdr(view.hdr())
+                .with_origin(view.origin().cloned().map(Cow::Owned))
+            }
+        };
+        Ok((image, context))
+    }
+
+    fn planar_context(self, view: &PlanarView<'a>) -> Result<FrameInfo<'static>> {
+        let roles = self.layout().format.input_plane_roles(view);
         let mut planes = alloc::vec::Vec::new();
         planes
             .try_reserve_exact(roles.len())
@@ -34,11 +43,12 @@ impl EncoderConfig {
             .with_matrix_coefficients(view.matrix_coefficients())
             .with_range_override(view.range_override())
             .with_alpha_override(view.alpha_override());
-        validate_signal(&context, image.layout().bit_depth)?;
-        let context = FrameInfo::new(view.width(), view.height(), SignalInfo::Planar(context))
-            .with_hdr(view.hdr())
-            .with_origin(view.origin().cloned().map(Cow::Owned));
-        Ok((self.encode(image)?, context))
+        validate_signal(&context, self.layout().bit_depth)?;
+        Ok(
+            FrameInfo::new(view.width(), view.height(), SignalInfo::Planar(context))
+                .with_hdr(view.hdr())
+                .with_origin(view.origin().cloned().map(Cow::Owned)),
+        )
     }
 }
 
@@ -185,41 +195,38 @@ impl<'a> ImageRef<'a> {
         ))
     }
 
-    /// Borrow a single-slab, interleaved RGB or three-component generic view.
-    ///
-    /// Accepts the native packed three-channel path with identity orientation.
-    /// For reversible RGB transform or LowCpu scheduling, use planar RGB.
-    /// Samples and out-of-band color are treated as in [`Self::from_planar`].
-    pub fn from_pixels(view: &PixelView<'a>) -> Result<Self> {
+    /// Borrow a single-slab interleaved view without transposing its samples.
+    pub(crate) fn from_pixels(view: &PixelView<'a>) -> Result<Self> {
         let layout = view.format().layout();
-        if !matches!(layout.order(), ChannelOrder::Rgb | ChannelOrder::Generic(3))
-            || !view.orientation().is_identity()
-        {
+        let format = match layout.order() {
+            ChannelOrder::Rgb => ColourFormat::Rgb,
+            ChannelOrder::Rgba => ColourFormat::Rgba,
+            ChannelOrder::Generic(3) => ColourFormat::Yuv444,
+            ChannelOrder::Generic(4) => ColourFormat::FourComponents,
+            _ => return crate::error::located(Error::BadParameter),
+        };
+        if !view.orientation().is_identity() {
             return crate::error::located(Error::BadParameter);
         }
         let (depth, msb) = input_precision(layout.sample(), layout.packing())?;
         let (data, stride) = required(view.as_strided())?;
-        let format = ColourFormat::PackedYuv444OrRgb;
         let (width, height) = view.size();
-        let image = if depth == 8 {
-            Self::from_u8(
-                width,
-                height,
-                format,
-                [(data, stride), (&[], 0), (&[], 0), (&[], 0)],
-            )?
+        let planes = if depth == 8 {
+            PlanesRef::U8([(data, stride), (&[], 0), (&[], 0), (&[], 0)])
         } else {
             // PixelView validates U16 sample alignment for the data and stride.
             let data =
                 bytemuck::try_cast_slice(data).map_err(|_| whereat::at!(Error::BadParameter))?;
-            Self::from_u16(
-                width,
-                height,
-                depth,
-                format,
-                [(data, stride / 2), (&[], 0), (&[], 0), (&[], 0)],
-            )?
+            PlanesRef::U16([(data, stride / 2), (&[], 0), (&[], 0), (&[], 0)])
         };
+        let image = Self::new_with_storage(
+            width,
+            height,
+            depth,
+            format,
+            planes,
+            layout.channels() as u8,
+        )?;
         Ok(image.with_typed_packing(msb))
     }
 }

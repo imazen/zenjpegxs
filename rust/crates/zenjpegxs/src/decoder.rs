@@ -463,8 +463,20 @@ impl Decoder {
         self.layout
     }
 
-    /// Decode one frame into caller-owned strided planes.
-    pub fn decode(&mut self, bitstream: &[u8], output: PlanesMut<'_>) -> Result<DecodedInfo> {
+    /// Decode to V210 using a decoder configured for packed V210 output.
+    pub fn decode_v210(
+        &mut self,
+        bitstream: &[u8],
+        bytes: &mut [u8],
+        stride: usize,
+    ) -> Result<DecodedInfo> {
+        self.decode_raw(bitstream, PlanesMut::V210((bytes, stride)))
+    }
+
+    /// Decode using the reference output-scaling contract. Mixed declared
+    /// component depths are scaled to the first component's depth.
+    /// Use the typed decode entry points for precise component formats.
+    pub fn decode_raw(&mut self, bitstream: &[u8], output: PlanesMut<'_>) -> Result<DecodedInfo> {
         let pi = &self.pi;
         let output_v210 = self.output_v210();
         if output_v210 {

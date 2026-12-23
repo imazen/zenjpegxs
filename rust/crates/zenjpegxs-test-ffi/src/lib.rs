@@ -646,7 +646,7 @@ fn decode_owned(decoder: &mut crate::Decoder, bytes: &[u8]) -> crate::error::Res
             i += 1;
             (b.as_mut_slice(), stride)
         });
-        decoder.decode(bytes, crate::PlanesMut::U8(planes))?;
+        decoder.decode_raw(bytes, crate::PlanesMut::U8(planes))?;
     } else {
         let mut buffers: [Vec<u16>; 4] = core::array::from_fn(|_| Vec::new());
         for (b, n) in buffers.iter_mut().zip(sizes) {
@@ -660,7 +660,7 @@ fn decode_owned(decoder: &mut crate::Decoder, bytes: &[u8]) -> crate::error::Res
             i += 1;
             (b.as_mut_slice(), stride)
         });
-        decoder.decode(bytes, crate::PlanesMut::U16(planes))?;
+        decoder.decode_raw(bytes, crate::PlanesMut::U16(planes))?;
     }
     Ok(())
 }

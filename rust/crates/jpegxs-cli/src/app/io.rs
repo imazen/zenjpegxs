@@ -1,5 +1,6 @@
 use super::{Error, Result};
-use jpeg_xs::{ColourFormat, ImageLayout, PacketFramer, PacketKind, PlanesMut, PlanesRef};
+use jpeg_xs::raw::{PlanesMut, PlanesRef};
+use jpeg_xs::{ColourFormat, ImageLayout, PacketFramer, PacketKind};
 use std::{
     fs::{File, OpenOptions},
     io::{BufRead, BufReader, Read, Seek, SeekFrom, Write},

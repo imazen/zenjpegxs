@@ -76,7 +76,7 @@ impl PacketInput {
                                 super::api::packet_slice_called();
                                 let done = self
                                     .decoder
-                                    .decode_packet(packet, PlanesMut::$variant(views))?;
+                                    .decode_packet_raw(packet, PlanesMut::$variant(views))?;
                                 if done != last {
                                     return crate::error::located(Error::InvalidBitstream);
                                 }

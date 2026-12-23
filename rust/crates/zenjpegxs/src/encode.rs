@@ -5,19 +5,22 @@ use crate::{
     ProfileSelection, QuantType, RateControl, SignHandling, VerticalPrediction,
 };
 use whereat::ResultAtExt as _;
+#[cfg(not(zenjpegxs_internal_tests))]
+use zenpixels::{ImageView, stream::FrameInfo};
 
 /// Reusable JPEG XS coding settings, independent of image geometry and storage.
 ///
 /// Clone settings to create independent jobs. Dimensions, sampling, precision and
-/// strides belong to the [`crate::ImageRef`] passed to encode, not these settings.
+/// strides come from the input's zenpixels view.
 /// Defaults select 4 bits per luma pixel, H5/V2 and 16-row slices.
 ///
 /// ```
-/// use jpeg_xs::{ColourFormat, EncoderConfig, ImageRef};
-/// let plane = [128u8; 64 * 64];
-/// let image = ImageRef::from_u8(64, 64, ColourFormat::Rgb, [
-///     (&plane, 64), (&plane, 64), (&plane, 64), (&[], 0),
-/// ])?;
+/// use jpeg_xs::EncoderConfig;
+/// use jpeg_xs::zenpixels::{ImageView, PixelFormat, PixelView};
+/// let bytes = [128u8; 64 * 64 * 3];
+/// let format = PixelFormat::RGB8_SRGB;
+/// let pixels = PixelView::new(&bytes, 64, 64, 64 * 3, &format).unwrap();
+/// let image = ImageView::from_primary(pixels);
 /// let settings = EncoderConfig::new().with_threads(1);
 /// let mut encoder = settings.job().encoder()?;
 /// let mut output = jpeg_xs::EncodedFrame::default();
@@ -209,9 +212,21 @@ impl EncoderConfig {
         }
     }
 
-    /// Encode an image with a fresh job. Reuse an [`crate::Encoder`] for video.
-    pub fn encode(self, image: ImageRef<'_>) -> crate::error::Result<EncodedFrame> {
+    /// Encode one frame and return its external sample interpretation.
+    ///
+    /// Persist the frame context alongside the elementary stream to retain color,
+    /// HDR metadata and provenance. Use a retained [`crate::Encoder`] for video.
+    #[cfg(not(zenjpegxs_internal_tests))]
+    pub fn encode(
+        self,
+        image: ImageView<'_>,
+    ) -> crate::error::Result<(EncodedFrame, FrameInfo<'static>)> {
         self.job().encode(image).at()
+    }
+
+    #[cfg(any(test, feature = "zencodec"))]
+    pub(crate) fn encode_image(self, image: ImageRef<'_>) -> crate::error::Result<EncodedFrame> {
+        self.job().encoder().at()?.encode_image(image).at()
     }
 
     fn validate(&self) -> crate::error::Result<()> {
@@ -319,8 +334,12 @@ impl EncodeJob {
         self.frame_rate = Some(frame_rate);
         self
     }
-    /// Encode a single image, binding its dimensions and format here.
-    pub fn encode(self, image: ImageRef<'_>) -> crate::error::Result<EncodedFrame> {
+    /// Encode a single image and return its external sample interpretation.
+    #[cfg(not(zenjpegxs_internal_tests))]
+    pub fn encode(
+        self,
+        image: ImageView<'_>,
+    ) -> crate::error::Result<(EncodedFrame, FrameInfo<'static>)> {
         self.encoder().at()?.encode(image).at()
     }
 }
@@ -374,15 +393,46 @@ impl Encoder {
             .session
             .as_mut()
             .ok_or_else(|| whereat::at!(Error::BadParameter))?;
-        session.set_typed_msb_shift(image.typed_msb_shift());
+        session.set_input_storage(image.typed_msb_shift(), image.interleaved_channels());
         Ok(session)
     }
-    /// Encode a complete borrowed image, including its geometry and strides.
-    pub fn encode(&mut self, image: ImageRef<'_>) -> crate::error::Result<EncodedFrame> {
+    /// Encode a complete borrowed image and return its external sample interpretation.
+    #[cfg(not(zenjpegxs_internal_tests))]
+    pub fn encode(
+        &mut self,
+        image: ImageView<'_>,
+    ) -> crate::error::Result<(EncodedFrame, FrameInfo<'static>)> {
+        let (image, context) = ImageRef::prepare(image)?;
+        Ok((self.encode_image(image)?, context))
+    }
+
+    pub(crate) fn encode_image(
+        &mut self,
+        image: ImageRef<'_>,
+    ) -> crate::error::Result<EncodedFrame> {
         self.admit(image).at()?.encode(image.planes()).at()
     }
+
     /// Encode while reusing both output buffers. Every error clears their lengths.
+    /// Returns the external sample interpretation for this frame.
+    #[cfg(not(zenjpegxs_internal_tests))]
     pub fn encode_into(
+        &mut self,
+        image: ImageView<'_>,
+        output: &mut EncodedFrame,
+    ) -> crate::error::Result<FrameInfo<'static>> {
+        let result = ImageRef::prepare(image).and_then(|(image, context)| {
+            self.encode_image_into(image, output)?;
+            Ok(context)
+        });
+        if result.is_err() {
+            output.data.clear();
+            output.packets.clear();
+        }
+        result
+    }
+
+    pub(crate) fn encode_image_into(
         &mut self,
         image: ImageRef<'_>,
         output: &mut EncodedFrame,
@@ -398,11 +448,42 @@ impl Encoder {
         result
     }
     /// Release ordered header/slice packets with caller-driven backpressure.
-    /// The image and executor stay borrowed until this packet operation is dropped.
+    /// Returns the external sample interpretation for the packetized frame.
+    #[cfg(not(zenjpegxs_internal_tests))]
     pub fn packets<'a>(
+        &'a mut self,
+        image: ImageView<'a>,
+    ) -> crate::error::Result<(PacketEncoder<'a>, FrameInfo<'static>)> {
+        let (image, context) = ImageRef::prepare(image)?;
+        Ok((self.image_packets(image)?, context))
+    }
+
+    pub(crate) fn image_packets<'a>(
         &'a mut self,
         image: ImageRef<'a>,
     ) -> crate::error::Result<PacketEncoder<'a>> {
         self.admit(image).at()?.packets(image.planes()).at()
+    }
+
+    /// Encode a V210 buffer whose stride counts bytes, including any row padding.
+    pub fn encode_v210(
+        &mut self,
+        width: u32,
+        height: u32,
+        data: &[u8],
+        stride: usize,
+    ) -> crate::error::Result<EncodedFrame> {
+        self.encode_image(ImageRef::from_v210(width, height, data, stride)?)
+    }
+
+    /// Release ordered packets from a V210 buffer whose stride counts bytes.
+    pub fn packets_v210<'a>(
+        &'a mut self,
+        width: u32,
+        height: u32,
+        data: &'a [u8],
+        stride: usize,
+    ) -> crate::error::Result<PacketEncoder<'a>> {
+        self.image_packets(ImageRef::from_v210(width, height, data, stride)?)
     }
 }
