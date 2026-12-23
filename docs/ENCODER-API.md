@@ -93,7 +93,8 @@ and leaves color conversion to the caller.
 `ImageRef::from_u8` declares 8-bit samples. `from_u16` takes explicit precision
 from 9 through 14 bits; u16 width alone does not imply source precision.
 High-depth input is native-endian and LSB-aligned by default. An explicit
-`with_msb_alignment(true)` declares MSB alignment, which lossless mode rejects.
+`with_msb_alignment(true)` on a raw slice image declares MSB alignment for
+lossy encoding.
 
 Strides count samples, including for packed three-channel input and u16 storage.
 Each active plane must contain `(rows - 1) * stride + row_samples` elements;
@@ -118,17 +119,21 @@ Keep that description with the stream. Use `Decoder::decode_planar_with_context`
 to restore the color space, matrix, range, chroma siting, diffuse white,
 mastering display and content light metadata. Source color provenance in
 `ColorOrigin` is carried separately. The decoder checks the external
-component roles, sampling and precision and chooses output word packing from
-its own settings. [RFC 9134, §3.3](https://www.rfc-editor.org/rfc/rfc9134.html#section-3.3)
+component roles, sampling, precision and alpha declaration and chooses output
+word packing from its own settings. For a proxy, pass the context of the coded
+frame. Pass a decoded buffer's `as_view()` to `encode_planar` to carry that
+interpretation into a re-encode, including YCbCr 4:4:4 with full-size alpha.
+[RFC 9134, §3.3](https://www.rfc-editor.org/rfc/rfc9134.html#section-3.3)
 
-Lossless native encoding accepts LSB-aligned input. Use the shared image or
-media encoder to normalize MSB-packed samples for lossless encoding. Native
-lossy input accepts either alignment and ignores unused storage bits.
+Typed native input supports LSB- and MSB-aligned words for lossless and lossy
+coding and ignores unused storage bits. The raw slice lossless input contract
+requires LSB alignment.
 
 Use `Decoder::component_bit_depth` to inspect each codestream declaration.
 Typed output rejects mixed-depth streams because reference scaling uses the
 first depth for every component. Packed V210 and packet row strips use the
-raw-plane interfaces.
+raw-plane interfaces. The typed planar equivalent of V210 is three 10-bit
+4:2:2 planes.
 
 ## Ordered packets
 

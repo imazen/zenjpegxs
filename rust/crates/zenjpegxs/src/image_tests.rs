@@ -536,6 +536,46 @@ fn check_typed_msb_padding(
             ImageRef::from_planar(&view).unwrap()
         }
     });
+    let mut lossless = config.clone();
+    lossless.lossless = true;
+    lossless.slice_packetization = false;
+    assert!(EncoderSession::new(lossless.clone()).is_err());
+    let mut lossless_encoder = EncoderConfig::from_native_for_test(lossless.clone())
+        .job()
+        .encoder()
+        .unwrap();
+    assert!(lossless_encoder.encode(raw).is_err());
+    lossless.msb_aligned = false;
+    let lsb = clean
+        .each_ref()
+        .map(|p| p.iter().map(|v| v >> 6).collect::<alloc::vec::Vec<_>>());
+    let lsb_codes = lsb.each_ref().map(|p| (&p[..], stride));
+    let lsb_image = ImageRef::from_u16(width, height, 10, colour, lsb_codes).unwrap();
+    let oracle_input = lsb
+        .each_ref()
+        .map(|p| bytemuck::cast_slice::<u16, u8>(p).to_vec());
+    let lossless_expected = zenjpegxs_cref::encode(
+        &crate::oracle_config::c_config(&lossless, false, 1),
+        &oracle_input,
+        [stride as u32; 4],
+    )
+    .unwrap();
+    let mut lossless_output = lossless_encoder.encode(lsb_image).unwrap();
+    for image in [typed_clean, typed_dirty, lsb_image, typed_dirty] {
+        lossless_encoder
+            .encode_into(image, &mut lossless_output)
+            .unwrap();
+        assert!(
+            lossless_output.data == lossless_expected,
+            "lossless input for {lossless:?}"
+        );
+    }
+    assert!(
+        lossless_encoder
+            .encode_into(raw, &mut lossless_output)
+            .is_err()
+    );
+    assert!(lossless_output.data.is_empty());
     let options = EncoderConfig::from_native_for_test(config.clone());
     let mut retained = options.clone().job().encoder().unwrap();
     let mut output = retained.encode(typed_clean).unwrap();

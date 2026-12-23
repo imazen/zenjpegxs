@@ -260,10 +260,8 @@ impl zencodec::encode::EncodeJob for EncodeJob {
         declaration: &zencodec::encode::EncodeDeclaration,
     ) -> Result<zencodec::encode::EncodePlan, zencodec::decode::BoxedError> {
         self.validate()?;
-        let (width, height) = self
-            .metadata
-            .orientation
-            .output_dimensions(declaration.width, declaration.height);
+        let orientation = self.metadata.orientation;
+        let (width, height) = orientation.output_dimensions(declaration.width, declaration.height);
         self.control.dimensions(width, height)?;
         packed_input(&declaration.pixel_format)?;
         if declaration.exact_depth.is_some() {
@@ -271,9 +269,7 @@ impl zencodec::encode::EncodeJob for EncodeJob {
         }
         let mut plan = zencodec::encode::EncodePlan::whole_raster()
             .with_carriers(zencodec::encode::ColorCarriers::default());
-        plan.orientation = Some(zencodec::encode::OrientationPlan::baked(
-            self.metadata.orientation,
-        ));
+        plan.orientation = Some(zencodec::encode::OrientationPlan::baked(orientation));
         Ok(plan)
     }
     fn encoder(self) -> Result<Encoder, At<CodecError>> {
@@ -305,14 +301,27 @@ impl EncodeJob {
         {
             return Err(unsupported(UnsupportedOperation::MetadataRetention));
         }
+        self.resolve_orientation(zenpixels::Orientation::Identity)?;
+        Ok(())
+    }
+
+    fn resolve_orientation(
+        &self,
+        view: zenpixels::Orientation,
+    ) -> Result<zenpixels::Orientation, At<CodecError>> {
+        let metadata = self.metadata.orientation;
+        if !view.is_identity() && !metadata.is_identity() && view != metadata {
+            return Err(unsupported(UnsupportedOperation::EncodeOrientation));
+        }
+        let pending = if view.is_identity() { metadata } else { view };
         if matches!(
             self.orientation,
             zencodec::encode::EncodeOrientation::PreserveStored
-        ) && !self.metadata.orientation.is_identity()
+        ) && !pending.is_identity()
         {
             return Err(unsupported(UnsupportedOperation::EncodeOrientation));
         }
-        Ok(())
+        Ok(pending)
     }
 }
 impl crate::EncoderConfig {
@@ -355,7 +364,7 @@ fn packed_input(format: &PixelFormat) -> Result<(usize, u8), At<CodecError>> {
 
 fn encode_pixels(job: EncodeJob, p: PixelView<'_>) -> Result<EncodeOutput, At<CodecError>> {
     let (channels, depth) = packed_input(p.format())?;
-    let orientation = job.metadata.orientation;
+    let orientation = job.resolve_orientation(p.orientation())?;
     let (w, h) = orientation.output_dimensions(p.width(), p.height());
     job.control.dimensions(w, h)?;
     let n = (w as usize).checked_mul(h as usize).ok_or_else(invalid)?;
@@ -392,21 +401,7 @@ fn encode_pixels(job: EncodeJob, p: PixelView<'_>) -> Result<EncodeOutput, At<Co
             planes.each_ref().map(|p| (p.as_slice(), w as usize)),
         )
         .map_err(native_at_error)?;
-        let mut out = encode_image(job, image)?;
-        if p.format().is_hdr() || p.hdr_ref().is_some() {
-            let lsb = p
-                .format()
-                .layout()
-                .try_with_packing(BitPacking::lsb(depth).ok_or_else(invalid)?)
-                .map_err(|_| invalid())?;
-            let current =
-                PixelFormat::new(lsb, p.format().color().clone()).map_err(|_| invalid())?;
-            let context = FrameInfo::new(w, h, SignalInfo::Packed(Cow::Owned(current)))
-                .with_hdr(p.hdr())
-                .with_origin(p.origin().cloned().map(Cow::Owned));
-            out.extensions_mut().insert(context);
-        }
-        return Ok(out);
+        return encode_image(job, image, &p);
     }
     let mut planes = [Vec::new(), Vec::new(), Vec::new(), Vec::new()];
     for plane in planes.iter_mut().take(channels) {
@@ -442,12 +437,13 @@ fn encode_pixels(job: EncodeJob, p: PixelView<'_>) -> Result<EncodeOutput, At<Co
         .map_err(crate::pixels::pixel_error)
         .map_err(native_at_error)?;
     let image = crate::ImageRef::from_planar(&planar).map_err(native_at_error)?;
-    encode_image(job, image)
+    encode_image(job, image, &p)
 }
 
 fn encode_image(
     job: EncodeJob,
     image: crate::ImageRef<'_>,
+    view: &PixelView<'_>,
 ) -> Result<EncodeOutput, At<CodecError>> {
     let mut config = job.config;
     if !job.control.limits.threading.is_parallel() {
@@ -455,13 +451,52 @@ fn encode_image(
     }
     // Preserve the selected transform. With no RCT, component roles must be
     // supplied externally to the decoder; colorimetry is always external.
-    let out = config.encode(image).map_err(native_at_error)?;
+    let frame = config.encode(image).map_err(native_at_error)?;
     job.control.check()?;
     job.control
         .limits
-        .check_output_size(out.data.len() as u64)
+        .check_output_size(frame.data.len() as u64)
         .map_err(limit)?;
-    Ok(EncodeOutput::new(out.data, FORMAT_ID))
+    let mut out = EncodeOutput::new(frame.data, FORMAT_ID);
+    let spec = view.format();
+    if spec.is_hdr() || view.hdr_ref().is_some() {
+        let mut color = spec.color().clone();
+        let mut hdr = view.hdr();
+        let metadata = &job.metadata;
+        // Match supplementary facts while retaining the view's full transfer state.
+        if spec.is_hdr()
+            && metadata
+                .cicp
+                .is_none_or(|cicp| Some(cicp) == color.to_cicp_lossy())
+        {
+            hdr.content_light_level = hdr.content_light_level.or(metadata.content_light_level);
+            hdr.mastering = hdr.mastering.or(metadata.mastering_display);
+            if let Some(white) = metadata
+                .diffuse_white
+                .filter(|_| color.diffuse_white().is_none())
+            {
+                color = color.with_diffuse_white(white);
+            }
+        }
+        let raster = image.layout();
+        let layout = if raster.bit_depth == 8 {
+            spec.layout()
+        } else {
+            spec.layout()
+                .try_with_packing(BitPacking::lsb(raster.bit_depth).ok_or_else(invalid)?)
+                .map_err(|_| invalid())?
+        };
+        let current = PixelFormat::new(layout, color).map_err(|_| invalid())?;
+        let context = FrameInfo::new(
+            raster.width,
+            raster.height,
+            SignalInfo::Packed(Cow::Owned(current)),
+        )
+        .with_hdr(hdr)
+        .with_origin(view.origin().cloned().map(Cow::Owned));
+        out.extensions_mut().insert(context);
+    }
+    Ok(out)
 }
 
 /// Shared-image decoder settings. Default color is unknown, as in the codestream.
@@ -561,11 +596,21 @@ impl DecodeJob {
         if data.is_empty() {
             return Err(native_error(crate::Error::BitstreamTooShort));
         }
-        let f =
-            crate::probe_frame(data, true, self.config.native.proxy).map_err(native_at_error)?;
+        if self.config.native.output_format != crate::DecoderOutputFormat::Planar {
+            return Err(unsupported(UnsupportedOperation::PixelFormat));
+        }
+        let (f, uniform_precision) =
+            crate::header::probe_frame_details(data, true, self.config.native.proxy)
+                .map_err(native_at_error)?;
+        if !uniform_precision {
+            return Err(unsupported(UnsupportedOperation::PixelFormat));
+        }
         let l = f
             .layout
             .ok_or_else(|| unsupported(UnsupportedOperation::PixelFormat))?;
+        if l.bit_depth < 8 {
+            return Err(native_error(crate::Error::InvalidBitstream));
+        }
         self.control.dimensions(l.width, l.height)?;
         if !(matches!(
             l.format,

@@ -247,7 +247,7 @@ impl EncoderConfig {
         config.height = layout.height;
         config.bit_depth = layout.bit_depth;
         config.format = layout.format;
-        config.msb_aligned = image.is_msb_aligned();
+        config.msb_aligned = image.session_msb_alignment(config.lossless);
         let rate = match self.budget {
             OutputBudget::Automatic if !config.lossless => Some(BitsPerPixel::from_ratio(4, 1)?),
             OutputBudget::FixedBitsPerPixel(r) => Some(r),
@@ -350,7 +350,8 @@ impl Encoder {
 
     fn admit(&mut self, image: ImageRef<'_>) -> crate::error::Result<&mut EncoderSession> {
         let replace = self.session.as_ref().is_none_or(|s| {
-            s.layout() != image.layout() || s.msb_aligned() != image.is_msb_aligned()
+            s.layout() != image.layout()
+                || s.msb_aligned() != image.session_msb_alignment(self.config.is_lossless())
         });
         if replace {
             let config = self.config.bind(image)?;
@@ -373,7 +374,7 @@ impl Encoder {
             .session
             .as_mut()
             .ok_or_else(|| whereat::at!(Error::BadParameter))?;
-        session.set_msb_mask(image.msb_mask());
+        session.set_typed_msb_shift(image.typed_msb_shift());
         Ok(session)
     }
     /// Encode a complete borrowed image, including its geometry and strides.

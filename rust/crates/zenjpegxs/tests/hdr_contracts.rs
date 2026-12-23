@@ -151,6 +151,39 @@ fn planar_hdr_roundtrips_codes_and_explicit_external_context() {
             .decode_planar_with_context(&stream.data, &context)
             .unwrap()
             .0;
+        let (reencoded, returned) = options
+            .clone()
+            .with_lossless(true)
+            .encode_planar(&tagged.as_view())
+            .unwrap();
+        assert_eq!(stream.data, reencoded.data);
+        assert_eq!(returned.hdr, context.hdr);
+        assert_eq!(returned.origin, context.origin);
+        let (msb_lossless, _) = options
+            .clone()
+            .with_lossless(true)
+            .encode_planar(&views[1])
+            .unwrap();
+        assert_eq!(stream.data, msb_lossless.data);
+        let mut decoder_msb = Decoder::new(
+            &stream.data,
+            DecoderConfig {
+                msb_aligned: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let (tagged_msb, _) = decoder_msb
+            .decode_planar_with_context(&stream.data, &context)
+            .unwrap();
+        let (reencoded_msb, returned_msb) = options
+            .clone()
+            .with_lossless(true)
+            .encode_planar(&tagged_msb.as_view())
+            .unwrap();
+        assert_eq!(stream.data, reencoded_msb.data);
+        assert_eq!(returned_msb.hdr, context.hdr);
+        assert_eq!(returned_msb.origin, context.origin);
         assert_eq!(tagged.color().unwrap().primaries(), Some(Primaries::Bt2020));
         assert_eq!(tagged.color().unwrap().transfer(), Some(transfer));
         assert_eq!(
@@ -216,6 +249,59 @@ fn planar_hdr_roundtrips_codes_and_explicit_external_context() {
         let SignalInfo::Planar(ref mut conflicting) = conflict.signal else {
             unreachable!()
         };
+        conflicting.alpha_override = Some(AlphaMode::Straight);
+        assert!(
+            decoder
+                .decode_planar_with_context(&stream.data, &conflict)
+                .is_err()
+        );
+        let conflicting_input = views[0].clone().with_alpha_override(AlphaMode::Straight);
+        assert!(
+            options
+                .clone()
+                .with_lossless(true)
+                .encode_planar(&conflicting_input)
+                .is_err()
+        );
+        let mut gray_icc = vec![0; 132];
+        gray_icc[..4].copy_from_slice(&132u32.to_be_bytes());
+        gray_icc[12..20].copy_from_slice(b"mntrGRAY");
+        gray_icc[36..40].copy_from_slice(b"acsp");
+        for gray in [
+            ColorSpace::gray_full(Transfer::Srgb),
+            ColorSpace::from_icc(
+                gray_icc.into(),
+                AlphaMode::None,
+                zenpixels::RenderingIntent::default(),
+            )
+            .unwrap(),
+        ] {
+            let mut conflict = context.clone();
+            let SignalInfo::Planar(ref mut conflicting) = conflict.signal else {
+                unreachable!()
+            };
+            conflicting.color = Some(std::borrow::Cow::Owned(gray.clone()));
+            conflicting.range_override = None;
+            assert!(
+                decoder
+                    .decode_planar_with_context(&stream.data, &conflict)
+                    .is_err()
+            );
+            let wrong_color = PlanarView::new(64, 32, views[0].planes())
+                .unwrap()
+                .with_color(gray);
+            assert!(
+                options
+                    .clone()
+                    .with_lossless(true)
+                    .encode_planar(&wrong_color)
+                    .is_err()
+            );
+        }
+        let mut conflict = context.clone();
+        let SignalInfo::Planar(ref mut conflicting) = conflict.signal else {
+            unreachable!()
+        };
         conflicting.range_override = Some(if range == SignalRange::Full {
             SignalRange::Narrow
         } else {
@@ -249,6 +335,110 @@ fn planar_hdr_roundtrips_codes_and_explicit_external_context() {
             );
             assert!(plane.tight_bytes_eq(&c_msb.planes[i]));
         }
+    }
+}
+
+#[test]
+fn planar_yuva444_can_be_reencoded_with_its_context() {
+    use PlaneRole::*;
+    use jpeg_xs::{ColourFormat, ImageRef};
+    use std::borrow::Cow;
+    use zenpixels::stream::{FrameInfo, PlanarInfo};
+
+    let mut codes = [[0u8; 64 * 32]; 4];
+    for (c, plane) in codes.iter_mut().enumerate() {
+        for (i, value) in plane.iter_mut().enumerate() {
+            *value = ((i * 11 + i / 47 + c * 33) % 256) as u8;
+        }
+    }
+    let options = EncoderConfig::new().with_threads(1).with_lossless(true);
+    let raw = options
+        .clone()
+        .encode(
+            ImageRef::from_u8(
+                64,
+                32,
+                ColourFormat::FourComponents,
+                codes.each_ref().map(|p| (&p[..], 64)),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+    let formats = [Y, Cb, Cr, Alpha].map(|role| PlaneFormat::new(role, SampleType::U8));
+    let context = FrameInfo::new(
+        64,
+        32,
+        SignalInfo::Planar(
+            PlanarInfo::new(Cow::Borrowed(&formats))
+                .with_matrix_coefficients(Some(MatrixCoefficients::BT709))
+                .with_alpha_override(Some(AlphaMode::Straight)),
+        ),
+    );
+    let mut decoder = Decoder::new(&raw.data, DecoderConfig::default()).unwrap();
+    let (typed, _) = decoder
+        .decode_planar_with_context(&raw.data, &context)
+        .unwrap();
+    let (reencoded, returned) = options.encode_planar(&typed.as_view()).unwrap();
+    let returned = returned.planar_info().unwrap();
+    assert_eq!(returned.planes.as_ref(), &formats);
+    assert_eq!(
+        returned.matrix_coefficients,
+        Some(MatrixCoefficients::BT709)
+    );
+    assert_eq!(returned.alpha_override, Some(AlphaMode::Straight));
+    assert_eq!(raw.data, reencoded.data);
+    let reference = zenjpegxs_cref::decode(&reencoded.data, 1, false, 0, false, 0).unwrap();
+    for (plane, (code, cref)) in typed
+        .as_view()
+        .planes()
+        .iter()
+        .zip(codes.iter().zip(&reference.planes))
+    {
+        assert!(plane.tight_bytes_eq(cref));
+        assert_eq!(&code[..], cref);
+    }
+}
+
+#[test]
+fn planar_alpha_interpretation_survives_typed_reencode() {
+    use PlaneRole::*;
+
+    let codes = [29u8, 79, 117, 127].map(|code| [code; 64 * 32]);
+    let planes = core::array::from_fn::<_, 4, _>(|c| {
+        PlaneView::from_samples(
+            &codes[c],
+            64,
+            32,
+            PlaneFormat::new([R, G, B, Alpha][c], SampleType::U8),
+        )
+        .unwrap()
+    });
+    let view = PlanarView::new(64, 32, &planes).unwrap();
+    let options = EncoderConfig::new().with_threads(1).with_lossless(true);
+    for mode in [AlphaMode::Straight, AlphaMode::Premultiplied] {
+        let (encoded, context) = options
+            .clone()
+            .encode_planar(&view.clone().with_alpha_override(mode))
+            .unwrap();
+        let mut decoder = Decoder::new(&encoded.data, DecoderConfig::default()).unwrap();
+        let (restored, _) = decoder
+            .decode_planar_with_context(&encoded.data, &context)
+            .unwrap();
+        assert_eq!(restored.effective_alpha(), Some(mode));
+        for (plane, codes) in restored.as_view().planes().iter().zip(&codes) {
+            assert!(plane.tight_bytes_eq(codes));
+        }
+        let (reencoded, returned) = options.clone().encode_planar(&restored.as_view()).unwrap();
+        assert_eq!(reencoded.data, encoded.data);
+        assert_eq!(returned.planar_info().unwrap().alpha_override, Some(mode));
+    }
+    for mode in [AlphaMode::None, AlphaMode::Undefined] {
+        assert!(
+            options
+                .clone()
+                .encode_planar(&view.clone().with_alpha_override(mode))
+                .is_err()
+        );
     }
 }
 
@@ -309,16 +499,113 @@ fn wide_sdr_alpha_and_proxy_follow_the_declared_packing() {
             .is_err()
     );
     let lossy = encoder.with_bpp(8.0).shared_job().encode(view).unwrap();
-    let proxy = codec::DecoderConfig::new(DecoderConfig {
+    let proxy_config = codec::DecoderConfig::new(DecoderConfig {
         proxy: jpeg_xs::ProxyMode::Half,
         threads: 1,
         ..Default::default()
-    })
-    .with_frame_context(context)
-    .decode(lossy.data())
-    .unwrap();
+    });
+    let mut proxy_context = context.clone();
+    proxy_context.width = 32;
+    proxy_context.height = 16;
+    assert!(
+        proxy_config
+            .clone()
+            .with_frame_context(proxy_context)
+            .job()
+            .probe(lossy.data())
+            .is_err()
+    );
+    let proxy = proxy_config
+        .with_frame_context(context)
+        .decode(lossy.data())
+        .unwrap();
     assert_eq!((proxy.pixels().width(), proxy.pixels().height()), (32, 16));
     assert_eq!(proxy.pixel_format().layout().effective_bits(), 12);
+}
+
+#[cfg(feature = "zencodec")]
+#[test]
+fn shared_hdr_jobs_fill_absent_facts_for_the_active_signal() {
+    use zencodec::{Metadata, decode::DecoderConfig as _, encode::EncodeJob as _};
+    use zenpixels::{PixelFormat, PixelView, SampleLayout, stream::FrameInfo};
+
+    let format = PixelFormat::new(
+        SampleLayout::RGB16
+            .try_with_packing(BitPacking::P010)
+            .unwrap(),
+        ColorSpace::rgb(
+            Primaries::Bt2020,
+            Transfer::Pq,
+            SignalRange::Narrow,
+            AlphaMode::None,
+            None,
+        ),
+    )
+    .unwrap();
+    let codes = [64u16, 512, 940].repeat(64 * 32);
+    let words: Vec<_> = codes.iter().map(|code| (code << 6) | 63).collect();
+    let origin = ColorOrigin::from_cicp(Cicp::SRGB);
+    let pixel_cll = ContentLightLevel::new(1400, 400);
+    let job_cll = ContentLightLevel::new(1700, 420);
+    let mastering = MasteringDisplay::DISPLAY_P3_1000;
+    let view = PixelView::new(bytemuck::cast_slice(&words), 64, 32, 64 * 6, &format)
+        .unwrap()
+        .with_origin(&origin);
+    let encode = |view, cicp| {
+        let mut metadata = Metadata::none()
+            .with_content_light_level(job_cll)
+            .with_mastering_display(mastering)
+            .with_diffuse_white(DiffuseWhite::BT2408);
+        metadata.cicp = cicp;
+        EncoderConfig::new()
+            .with_threads(1)
+            .with_lossless(true)
+            .shared_job()
+            .with_unfiltered_metadata(metadata)
+            .encode(view)
+            .unwrap()
+    };
+    let active = Cicp::new(9, 16, 0, false);
+    for (view, cicp, expected_cll, expected_mastering, expected_white) in [
+        (
+            view.clone(),
+            Some(active),
+            Some(job_cll),
+            Some(mastering),
+            Some(DiffuseWhite::BT2408),
+        ),
+        (
+            view.clone()
+                .with_hdr(HdrMetadata::new(Some(pixel_cll), None)),
+            None,
+            Some(pixel_cll),
+            Some(mastering),
+            Some(DiffuseWhite::BT2408),
+        ),
+        (
+            view.with_hdr(HdrMetadata::new(Some(pixel_cll), None)),
+            Some(Cicp::SRGB),
+            Some(pixel_cll),
+            None,
+            None,
+        ),
+    ] {
+        let encoded = encode(view, cicp);
+        let context = encoded.extensions().get::<FrameInfo<'static>>().unwrap();
+        assert_eq!(context.hdr.content_light_level, expected_cll);
+        assert_eq!(context.hdr.mastering, expected_mastering);
+        let decoded = jpeg_xs::codec::DecoderConfig::default()
+            .with_frame_context(context.clone())
+            .decode(encoded.data())
+            .unwrap();
+        assert_eq!(decoded.pixel_format().transfer(), Some(Transfer::Pq));
+        assert_eq!(decoded.pixel_format().range(), Some(SignalRange::Narrow));
+        assert_eq!(decoded.pixel_format().diffuse_white(), expected_white);
+        assert_eq!(decoded.pixels().origin().unwrap().cicp(), Some(Cicp::SRGB));
+        assert_eq!(decoded.pixels().hdr(), context.hdr);
+        let row: &[u16] = bytemuck::cast_slice(decoded.pixels().row(0));
+        assert_eq!(row, &codes[..64 * 3]);
+    }
 }
 
 #[cfg(feature = "zencodec")]
