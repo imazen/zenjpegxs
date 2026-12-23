@@ -46,6 +46,21 @@ cannot be represented exactly on an integer nanosecond clock. MPEG-TS uses
 90 kHz PTS and supports integer rates or the descriptor's 1000/1001 family.
 No colour conversion is performed; absent colour metadata remains unspecified.
 
+Give MP4 or Matroska an external CICP tuple when the input's sample
+interpretation is known:
+
+```sh
+zenjpegxs-media-gate mux mp4 pq.jxs pq.mp4 25 1 --cicp 9 16 9 narrow
+zenjpegxs-media-gate mux mkv hlg.jxs hlg.mkv 25 1 --cicp 9 18 9 full
+```
+
+These write MP4 `colr/nclx` or Matroska `Colour`. Retain diffuse white,
+chroma siting, mastering display and content light separately because the
+pinned track API carries only CICP. The MPEG-TS fixture path rejects
+`--cicp`. The pinned MP4 reader recovers `jxsm` packets as opaque samples.
+Use FFprobe to read its MP4 track color fields. Matroska demux reports the
+external CICP on stderr. In both cases demux produces bare codestream bytes.
+
 `fixture prefix format depth width height frames bpp` writes changing/repeated
 planar raw inputs, Rust codestreams and native decoded controls for framework
 tests. Formats are `rgb`, `420`, `422`, `444`, `444a`, `422a`; files are created

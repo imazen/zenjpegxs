@@ -112,6 +112,19 @@ role, sampling and packing. Unspecified 4:4:4 components use indexed generic
 roles. Attach known color, signal range and chroma siting from the source
 container.
 
+For HDR, `EncoderConfig::encode_planar` returns the codestream and a
+zenpixels `stream::FrameInfo` for the original sample interpretation.
+Keep that description with the stream. Use `Decoder::decode_planar_with_context`
+to restore the color space, matrix, range, chroma siting, diffuse white,
+mastering display and content light metadata. Source color provenance in
+`ColorOrigin` is carried separately. The decoder checks the external
+component roles, sampling and precision and chooses output word packing from
+its own settings. [RFC 9134, §3.3](https://www.rfc-editor.org/rfc/rfc9134.html#section-3.3)
+
+Lossless native encoding accepts LSB-aligned input. Use the shared image or
+media encoder to normalize MSB-packed samples for lossless encoding. Native
+lossy input accepts either alignment and ignores unused storage bits.
+
 Use `Decoder::component_bit_depth` to inspect each codestream declaration.
 Typed output rejects mixed-depth streams because reference scaling uses the
 first depth for every component. Packed V210 and packet row strips use the

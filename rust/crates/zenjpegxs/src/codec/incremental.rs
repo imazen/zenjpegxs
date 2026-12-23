@@ -243,7 +243,7 @@ impl Incremental {
                     let mut f = crate::PacketFramer::new(MAX_PACKET);
                     let taken = native(f.feed(&self.header))?;
                     let (_, header) = f.packet().ok_or_else(|| StepError::Codec(invalid()))?;
-                    if d.fq == 0 {
+                    if d.fq == 0 || desc.layout().sample() == zenpixels::SampleType::U16 {
                         let mut bytes = Bytes::new(self.storage.clone());
                         codec(bytes.append(header))?;
                         self.full = Some(bytes);
@@ -416,13 +416,10 @@ impl Incremental {
                 }
                 return self.need(used, input);
             }
-            let mut pixels =
+            let pixels =
                 PixelBuf::from_bytes(packed, layout.width, height, self.desc.clone().unwrap())
                     .map_err(|_| StepError::Codec(invalid()))?;
-            if self.job.config.source.icc_profile.is_some() || self.job.config.source.cicp.is_some()
-            {
-                pixels = pixels.with_origin(self.job.config.source.color_origin());
-            }
+            let pixels = self.job.config.apply_output_metadata(pixels);
             (rows[0].start, pixels)
         };
         self.rows(sink, p, first, pixels.as_view())?;

@@ -1,9 +1,77 @@
 //! Admission of zenpixels views to the native encoder.
-use crate::{ColourFormat, Error, ImageRef, PlanesRef, Result};
+use crate::{ColourFormat, EncodedFrame, EncoderConfig, Error, ImageRef, PlanesRef, Result};
+use alloc::borrow::Cow;
 use zenpixels::{
     BitPacking, BufferError, ChannelOrder, ImageSignalView, ImageView, PixelView, PlanarView,
     PlaneRole, SampleType,
+    stream::{FrameInfo, PlanarInfo, SignalInfo},
 };
+
+impl EncoderConfig {
+    /// Encode a planar signal and return its external interpretation alongside the codestream.
+    ///
+    /// Persist the returned frame description wherever the application stores its
+    /// external color and HDR metadata. The elementary codestream carries sample
+    /// codes and precision. Source color provenance stays separate from sample
+    /// interpretation. This path applies no color or range conversion.
+    pub fn encode_planar(
+        self,
+        view: &PlanarView<'_>,
+    ) -> Result<(EncodedFrame, FrameInfo<'static>)> {
+        let image = ImageRef::from_planar(view)?;
+        let format = image.layout().format;
+        let roles = if format == ColourFormat::Yuv444 && view.plane_by_role(PlaneRole::Y).is_some()
+        {
+            ColourFormat::Yuv422.plane_roles()
+        } else {
+            format.plane_roles()
+        };
+        let mut planes = alloc::vec::Vec::new();
+        planes
+            .try_reserve_exact(roles.len())
+            .map_err(|_| whereat::at!(Error::OutOfMemory))?;
+        for &role in roles {
+            planes.push(required(view.plane_by_role(role))?.format());
+        }
+        let context = PlanarInfo::new(Cow::Owned(planes))
+            .with_chroma_siting(view.chroma_siting())
+            .with_color(view.color().cloned().map(Cow::Owned))
+            .with_matrix_coefficients(view.matrix_coefficients())
+            .with_range_override(view.range_override())
+            .with_alpha_override(view.alpha_override());
+        validate_signal(&context, image.layout().bit_depth)?;
+        let context = FrameInfo::new(view.width(), view.height(), SignalInfo::Planar(context))
+            .with_hdr(view.hdr())
+            .with_origin(view.origin().cloned().map(Cow::Owned));
+        Ok((self.encode(image)?, context))
+    }
+}
+
+pub(crate) fn validate_signal(info: &PlanarInfo<'_>, depth: u8) -> Result<()> {
+    use zenpixels::MatrixCoefficients;
+    let has_rgb = info.planes.iter().any(|plane| plane.role().is_rgb());
+    let has_chroma = info.planes.iter().any(|plane| plane.role().is_chroma());
+    if info.matrix_coefficients.is_some_and(|matrix| {
+        (has_rgb
+            && !matches!(
+                matrix,
+                MatrixCoefficients::IDENTITY | MatrixCoefficients::UNSPECIFIED
+            ))
+            || (has_chroma && matrix == MatrixCoefficients::IDENTITY)
+    }) {
+        return crate::error::located(Error::BadParameter);
+    }
+    if info.color.as_deref().is_some_and(|color| {
+        color
+            .range()
+            .zip(info.range_override)
+            .is_some_and(|(a, b)| a != b)
+            || (color.is_hdr() && depth < 10)
+    }) {
+        return crate::error::located(Error::BadParameter);
+    }
+    Ok(())
+}
 
 impl<'a> ImageRef<'a> {
     /// Borrow the single primary signal of a zenpixels image.

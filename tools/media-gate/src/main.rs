@@ -4,8 +4,8 @@ use jpeg_xs::{Decoder, DecoderConfig, ImageLayout, PacketFramer, PacketKind};
 use std::error::Error;
 use std::io::{Read, Write};
 use std::sync::Arc;
-use zencodec::source::ReadAt;
 use zencodec::time::{TimeBase, Timestamp};
+use zencodec::{Cicp, source::ReadAt};
 use zencodec_io::{DriveOptions, FileReadAt, ReadAtCursor};
 use zencodec_media::container::{DemuxEvent, DemuxStage, Demuxer, MuxHint, Muxer};
 use zencodec_media::limits::MediaLimits;
@@ -54,7 +54,25 @@ impl LiveMuxer for ts::TsMuxer {
     }
 }
 
-fn track(layout: ImageLayout, clock: TimeBase, matroska: bool) -> Result<TrackInfo> {
+fn track(
+    layout: ImageLayout,
+    clock: TimeBase,
+    matroska: bool,
+    color: Option<Cicp>,
+) -> Result<TrackInfo> {
+    let mut video = VideoTrackInfo::new(layout.width, layout.height);
+    if let Some(c) = color {
+        use jpeg_xs::ColourFormat::*;
+        let yuv = matches!(layout.format, Yuv420 | Yuv422 | Yuv422Alpha);
+        let rgb = matches!(layout.format, Rgb | Rgba);
+        if yuv && c.matrix_coefficients == 0
+            || rgb && !matches!(c.matrix_coefficients, 0 | 2)
+            || matches!(c.transfer_characteristics, 16 | 18) && layout.bit_depth < 10
+        {
+            return Err("track CICP conflicts with JPEG XS components or precision".into());
+        }
+        video = video.with_color(c);
+    }
     let mut track = TrackInfo::video(
         0,
         CodecId::Other(CodecTag::new(if matroska {
@@ -63,7 +81,7 @@ fn track(layout: ImageLayout, clock: TimeBase, matroska: bool) -> Result<TrackIn
             "jxsm"
         })),
         clock,
-        VideoTrackInfo::new(layout.width, layout.height),
+        video,
     );
     if matroska {
         // BITMAPINFOHEADER, matching FFmpeg's Matroska VFW codec mapping.
@@ -80,11 +98,22 @@ fn track(layout: ImageLayout, clock: TimeBase, matroska: bool) -> Result<TrackIn
 }
 
 fn mux<M: LiveMuxer>(
+    muxer: M,
+    matroska: bool,
+    clock: TimeBase,
+    input: impl Read,
+    output: impl Write,
+) -> Result<()> {
+    mux_with_color(muxer, matroska, clock, input, output, None)
+}
+
+fn mux_with_color<M: LiveMuxer>(
     mut muxer: M,
     matroska: bool,
     clock: TimeBase,
     input: impl Read,
     mut output: impl Write,
+    color: Option<Cicp>,
 ) -> Result<()> {
     let mut framer = PacketFramer::new(FRAME_LIMIT);
     let mut frame = Vec::new();
@@ -117,7 +146,7 @@ fn mux<M: LiveMuxer>(
                             return Err("track configuration changed".into());
                         }
                     } else {
-                        muxer.begin_live(&[track(current, clock, matroska)?])?;
+                        muxer.begin_live(&[track(current, clock, matroska, color)?])?;
                         layout = Some(current);
                     }
                     let packet = Packet::from_vec(std::mem::take(&mut frame))?
@@ -191,9 +220,30 @@ fn demux_with_read_size<D: Demuxer, S: ReadAt>(
     let mut cursor = ReadAtCursor::new(DriveOptions::new(0, read_size));
     drain_demux(
         || {
-            cursor
+            let event = cursor
                 .next(source, &mut DemuxStage(demuxer), None)
-                .map_err(|e| format!("{e:?}").into())
+                .map_err(|e| format!("{e:?}"))?;
+            let value = match &event {
+                zencodec_io::Yield::Output(value) | zencodec_io::Yield::Finished(value) => value,
+            };
+            if matches!(
+                value,
+                DemuxEvent::Headers | DemuxEvent::ConfigChanged { .. }
+            ) && let Some(c) = demuxer
+                .tracks()
+                .first()
+                .and_then(|track| track.video_info())
+                .and_then(|video| video.color)
+            {
+                eprintln!(
+                    "external CICP: {} {} {} {}",
+                    c.color_primaries,
+                    c.transfer_characteristics,
+                    c.matrix_coefficients,
+                    if c.full_range { "full" } else { "narrow" }
+                );
+            }
+            Ok(event)
         },
         output,
     )
@@ -238,14 +288,36 @@ fn main() -> Result<()> {
     };
     match args[1].as_str() {
         "mux" => {
-            if args.len() != 7 {
-                return Err("mux requires explicit rational frame rate".into());
-            }
+            let color = match &args[5..] {
+                [_, _] => None,
+                [_, _, flag, primaries, transfer, matrix, range] if flag == "--cicp" => {
+                    let full = match range.as_str() {
+                        "full" => true,
+                        "narrow" => false,
+                        _ => return Err("CICP range must be full or narrow".into()),
+                    };
+                    Some(Cicp::new(
+                        primaries.parse()?,
+                        transfer.parse()?,
+                        matrix.parse()?,
+                        full,
+                    ))
+                }
+                _ => return Err(
+                    "mux requires fps_num fps_den [--cicp primaries transfer matrix full|narrow]"
+                        .into(),
+                ),
+            };
             let numerator: u32 = args[5].parse()?;
             let denominator: u32 = args[6].parse()?;
             let clock = TimeBase::new(denominator, numerator)?;
             match args[2].as_str() {
-                "mp4" | "fmp4" => mux(zenmp4::Mp4Muxer::new(), false, clock, input, output),
+                "mp4" | "fmp4" => {
+                    mux_with_color(zenmp4::Mp4Muxer::new(), false, clock, input, output, color)
+                }
+                "ts" if color.is_some() => {
+                    Err("this MPEG-TS fixture muxer does not carry explicit CICP".into())
+                }
                 "ts" => mux(
                     ts::TsMuxer::new(numerator, denominator),
                     false,
@@ -253,7 +325,9 @@ fn main() -> Result<()> {
                     input,
                     output,
                 ),
-                "mkv" => mux(zenwebm::WebmMuxer::new(), true, clock, input, output),
+                "mkv" => {
+                    mux_with_color(zenwebm::WebmMuxer::new(), true, clock, input, output, color)
+                }
                 _ => Err("unknown container".into()),
             }
         }
@@ -353,6 +427,126 @@ mod tests {
         // Unknown-length forward output uses moof fragments, not tail patches.
         assert!(container.windows(4).any(|x| x == b"moof"));
         assert!(container.windows(4).any(|x| x == b"jxsm"));
+    }
+
+    #[test]
+    fn mp4_and_matroska_carry_hdr_cicp_outside_real_jpeg_xs_samples() {
+        for (depth, tc, full) in [(10, 16, false), (12, 18, true)] {
+            let mut encoder = EncoderSession::new(EncoderSessionConfig {
+                width: 64,
+                height: 32,
+                bit_depth: depth,
+                format: ColourFormat::Yuv422,
+                decom_h: 3,
+                decom_v: 1,
+                lossless: true,
+                threads: 1,
+                ..Default::default()
+            })
+            .unwrap();
+            let plane = (0..64 * 32u16)
+                .map(|i| i & ((1 << depth) - 1))
+                .collect::<Vec<_>>();
+            let source = encoder
+                .encode(PlanesRef::U16([
+                    (&plane, 64),
+                    (&plane, 32),
+                    (&plane, 32),
+                    (&[], 0),
+                ]))
+                .unwrap()
+                .data;
+            assert_eq!(source[..2], [0xff, 0x10]);
+            assert!(!source.windows(4).any(|v| v == b"nclx"));
+            let color = Cicp::new(9, tc, 9, full);
+            let clock = TimeBase::new(1, 25).unwrap();
+            for matroska in [false, true] {
+                let mut container = Vec::new();
+                let mut recovered = Vec::new();
+                if matroska {
+                    mux_with_color(
+                        zenwebm::WebmMuxer::new(),
+                        true,
+                        clock,
+                        source.as_slice(),
+                        &mut container,
+                        Some(color),
+                    )
+                    .unwrap();
+                    // Matroska Colour children for matrix, range, transfer and primaries.
+                    for bytes in [
+                        [0x55, 0xb1, 0x81, 9],
+                        [0x55, 0xb9, 0x81, if full { 2 } else { 1 }],
+                        [0x55, 0xba, 0x81, tc],
+                        [0x55, 0xbb, 0x81, 9],
+                    ] {
+                        assert!(container.windows(bytes.len()).any(|actual| actual == bytes));
+                    }
+                    let mut demuxer = zenwebm::WebmDemuxer::new(MediaLimits::default());
+                    demux_with_read_size(
+                        &mut demuxer,
+                        &mut zencodec::source::SliceReadAt::new(&container),
+                        &mut recovered,
+                        4096,
+                    )
+                    .unwrap();
+                    assert_eq!(demuxer.tracks()[0].video_info().unwrap().color, Some(color));
+                } else {
+                    mux_with_color(
+                        zenmp4::Mp4Muxer::new(),
+                        false,
+                        clock,
+                        source.as_slice(),
+                        &mut container,
+                        Some(color),
+                    )
+                    .unwrap();
+                    let expected = [
+                        b'c',
+                        b'o',
+                        b'l',
+                        b'r',
+                        b'n',
+                        b'c',
+                        b'l',
+                        b'x',
+                        0,
+                        9,
+                        0,
+                        tc,
+                        0,
+                        9,
+                        if full { 0x80 } else { 0 },
+                    ];
+                    assert!(
+                        container
+                            .windows(expected.len())
+                            .any(|bytes| bytes == expected)
+                    );
+                    let mut demuxer = zenmp4::Mp4Demuxer::new(MediaLimits::default());
+                    demux_with_read_size(
+                        &mut demuxer,
+                        &mut zencodec::source::SliceReadAt::new(&container),
+                        &mut recovered,
+                        4096,
+                    )
+                    .unwrap();
+                    // The pinned reader treats jxsm as a generic sample entry.
+                    // The byte-level nclx assertion above checks the visual entry.
+                    assert_eq!(
+                        demuxer.tracks()[0].codec(),
+                        &CodecId::Other(CodecTag::new("jxsm"))
+                    );
+                }
+                assert_eq!(recovered, source);
+                assert_eq!(
+                    Decoder::new(&recovered, DecoderConfig::default())
+                        .unwrap()
+                        .component_bit_depth(0),
+                    Some(depth)
+                );
+            }
+        }
     }
 
     #[test]
