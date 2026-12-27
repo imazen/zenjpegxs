@@ -1,4 +1,5 @@
 //! Persistent, synchronous frame calls; input preparation and session setup are untimed.
+use jpeg_xs::raw::*;
 use jpeg_xs::*;
 use std::{cell::RefCell, ffi::c_void, sync::Arc, time::Duration};
 #[path = "performance/profiling.rs"]
@@ -114,7 +115,7 @@ fn src(input: &[Vec<u8>; 4], w: usize) -> PlanesRef<'_> {
 }
 fn decode(d: &mut Decoder, stream: &[u8], out: &mut [Vec<u8>; 4], w: usize) {
     let [a, b, c, e] = out.each_mut().map(|p| p.as_mut_slice());
-    d.decode(stream, PlanesMut::U8([(a, w), (b, w), (c, w), (e, 0)]))
+    d.decode_raw(stream, PlanesMut::U8([(a, w), (b, w), (c, w), (e, 0)]))
         .unwrap();
 }
 fn group(g: &mut zenbench::BenchGroup) {

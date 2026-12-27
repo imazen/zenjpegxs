@@ -14,6 +14,179 @@ fn decoder() -> codec::DecoderConfig {
         .with_rgb_components()
         .with_source_color(zencodec::decode::SourceColor::default().with_cicp(Cicp::SRGB))
 }
+
+#[test]
+fn shared_packed_orientation_reconciles_view_and_job() {
+    use zencodec::{
+        Metadata, Orientation, ResourceLimits,
+        encode::{EncodeDeclaration, EncodeOrientation, Encoder as _, OrientationPlan},
+    };
+    use zenpixels::{
+        AlphaMode, BitPacking, ColorSpace, PixelBuf, PixelFormat, Primaries, SampleLayout,
+        SignalRange, Transfer, stream::FrameInfo,
+    };
+
+    let sdr = PixelBuf::from_samples(
+        (0..64 * 32 * 3)
+            .map(|i| ((i * 73 + i / 47) % 256) as u8)
+            .collect::<Vec<_>>(),
+        64,
+        32,
+        PixelFormat::RGB8_SRGB,
+    )
+    .unwrap();
+    let sdr = sdr.with_hdr(zenpixels::HdrMetadata::new(
+        Some(zenpixels::ContentLightLevel::new(1400, 400)),
+        None,
+    ));
+    let hdr = PixelBuf::from_samples(
+        (0..64 * 32 * 3)
+            .map(|i| ((((i * 73 + i / 47) % 1024) as u16) << 6) | 63)
+            .collect::<Vec<_>>(),
+        64,
+        32,
+        PixelFormat::new(
+            SampleLayout::RGB16
+                .try_with_packing(BitPacking::P010)
+                .unwrap(),
+            ColorSpace::rgb(
+                Primaries::Bt2020,
+                Transfer::Pq,
+                SignalRange::Narrow,
+                AlphaMode::None,
+                None,
+            ),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    for input in [sdr, hdr] {
+        let original = input.as_view();
+        let bpp = original.format().layout().bytes_per_pixel();
+        let declaration = EncodeDeclaration::new(64, 32, original.format().clone());
+        let width_limit = ResourceLimits::none().with_max_width(32);
+        for (view, metadata) in [
+            (Orientation::Identity, Orientation::Rotate90),
+            (Orientation::Rotate90, Orientation::Identity),
+            (Orientation::Rotate90, Orientation::Rotate90),
+        ] {
+            let job = encoder()
+                .shared_job()
+                .with_unfiltered_metadata(Metadata::none().with_orientation(metadata));
+            assert_eq!(
+                job.plan_encode(&declaration).unwrap().orientation,
+                Some(OrientationPlan::baked(metadata))
+            );
+            let out = job
+                .encoder()
+                .unwrap()
+                .encode(input.as_view().with_orientation(view))
+                .unwrap();
+            let context = out.extensions().get::<FrameInfo<'static>>().unwrap();
+            assert_eq!((context.width, context.height), (32, 64));
+            assert!(context.orientation.is_identity());
+            assert_eq!(
+                context.packed_format().unwrap().transfer(),
+                original.format().transfer()
+            );
+            assert_eq!(context.hdr, original.hdr());
+            let decoded = codec::DecoderConfig::default()
+                .with_frame_context(context.clone())
+                .decode(out.data())
+                .unwrap();
+            let pixels = decoded.pixels();
+            assert_eq!(pixels.size(), (32, 64));
+            for y in 0..32 {
+                for x in 0..64usize {
+                    let dst = (31 - y) as usize * bpp;
+                    let src = x * bpp;
+                    let actual = &pixels.row(x as u32)[dst..dst + bpp];
+                    let source = &original.row(y)[src..src + bpp];
+                    if bpp == 3 {
+                        assert_eq!(actual, source);
+                    } else {
+                        for (&a, &s) in actual
+                            .as_chunks::<2>()
+                            .0
+                            .iter()
+                            .zip(source.as_chunks::<2>().0)
+                        {
+                            assert_eq!(u16::from_ne_bytes(a), u16::from_ne_bytes(s) >> 6);
+                        }
+                    }
+                }
+            }
+        }
+        let view = input.as_view().with_orientation(Orientation::Rotate90);
+        let limited = encoder().shared_job().with_limits(width_limit);
+        assert!(limited.plan_encode(&declaration).is_err());
+        assert!(limited.encode(view.clone()).is_ok());
+        let declared = encoder()
+            .shared_job()
+            .with_limits(width_limit)
+            .with_unfiltered_metadata(Metadata::none().with_orientation(Orientation::Rotate90));
+        assert!(declared.plan_encode(&declaration).is_ok());
+        let conflict = encoder()
+            .shared_job()
+            .with_unfiltered_metadata(Metadata::none().with_orientation(Orientation::FlipH));
+        assert!(conflict.encoder().unwrap().encode(view.clone()).is_err());
+        let preserve = encoder()
+            .shared_job()
+            .try_with_orientation_mode(EncodeOrientation::PreserveStored)
+            .unwrap();
+        assert!(preserve.encoder().unwrap().encode(view).is_err());
+    }
+}
+
+#[test]
+fn shared_decode_rejects_mixed_depth_with_first_component_at_eight_bits() {
+    use zencodec::decode::{DecodeJob as _, Input, StepError};
+
+    let image = zencodec_testkit::TestImage::rgb8_gradient(64, 32);
+    let frame = encoder()
+        .with_lossless(false)
+        .shared_job()
+        .encode(image.as_slice())
+        .unwrap();
+    let mut stream = frame.data().to_vec();
+    let cdt = stream.windows(2).position(|b| b == [0xff, 0x13]).unwrap();
+    stream[cdt + 6] = 10;
+    let native = jpeg_xs::Decoder::new(&stream, jpeg_xs::DecoderConfig::default()).unwrap();
+    assert_eq!(native.component_bit_depth(0), Some(8));
+    assert_eq!(native.component_bit_depth(1), Some(10));
+    assert!(decoder().job().probe(&stream).is_err());
+    assert!(decoder().job().output_info(&stream).is_err());
+    assert!(decoder().decode(&stream).is_err());
+    let mut incremental = decoder().job().dyn_incremental_decoder(&[]).unwrap();
+    let mut sink = zencodec_io::CollectSink::new();
+    let input = Input::new(0, &stream).with_total_len(stream.len() as u64);
+    assert!(matches!(
+        incremental.step(input, &mut sink, None),
+        Err(StepError::Codec(_))
+    ));
+    assert_eq!(sink.width(), 0);
+
+    for c in 0..3 {
+        stream[cdt + 4 + 2 * c] = 7;
+    }
+    assert!(jpeg_xs::Decoder::new(&stream, jpeg_xs::DecoderConfig::default()).is_err());
+    assert!(decoder().job().probe(&stream).is_err());
+}
+
+#[test]
+fn shared_rgb_probe_refuses_a_raw_v210_output_request() {
+    use zencodec::decode::DecodeJob as _;
+
+    let image = zencodec_testkit::TestImage::rgb8_gradient(64, 32);
+    let frame = encoder().shared_job().encode(image.as_slice()).unwrap();
+    let shared = codec::DecoderConfig::new(jpeg_xs::DecoderConfig {
+        output_format: jpeg_xs::DecoderOutputFormat::PackedV210,
+        ..Default::default()
+    })
+    .with_rgb_components();
+    assert!(shared.clone().decode(frame.data()).is_err());
+    assert!(shared.job().probe(frame.data()).is_err());
+}
 #[test]
 fn shared_image_testkit() {
     // The codec has a fixed 4 bpp lossy default. The testkit's 40x24 RGBA

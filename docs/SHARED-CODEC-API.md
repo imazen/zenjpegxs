@@ -28,13 +28,33 @@ let decoded = jpeg_xs::codec::DecoderConfig::default()
 
 ## Image interpretation and admission
 
-The shared packed route accepts RGB8 and straight RGBA8, including padded rows.
-It returns unknown transfer/primaries by default: a raw codestream does not carry
-ICC, CICP, EXIF or XMP. `with_source_color` attaches externally established facts
-without converting samples. Limited-range RGB retains its range; incompatible
-ICC device classes or a YUV matrix on RGB samples refuse before decoding. An untransformed three/four-component stream needs
+The shared packed route accepts RGB and straight RGBA at 8 bits and at 9–14
+bits in LSB- or MSB-packed U16. High-depth incremental decode buffers the
+compressed frame before emitting rows. Use the native or media route for
+subsampled signals. An untransformed three/four-component stream needs
 `with_rgb_components`; transformed RGB is identified from its header.
-Other sampling and 9–14-bit component codes use the native or media route.
+
+Raw codestreams carry sample codes and precision. Supply
+`with_source_color` to attach external transfer, primaries, range, HDR
+metadata and origin. Untagged high-depth output has an unspecified active
+color space. Incompatible ICC classes, a YUV matrix for RGB and mismatched
+external precision are rejected. The HDR packed encoder returns a zenpixels
+`stream::FrameInfo<'static>` in `EncodeOutput::extensions()` for callers to
+retain alongside the bytes. Pass it to `DecoderConfig::with_frame_context`
+to restore its active color, origin, HDR metadata, reference white and HLG
+rendering conditions. The packed declaration describes decoded sample codes
+in LSB-aligned words. For HDR, best-effort job metadata can fill missing
+content-light, mastering-display and diffuse-white facts if its CICP is
+absent or matches the active signal. The view supplies active color and takes
+precedence for those fields. Its origin stays separate. The same extension
+carries descriptive HDR metadata attached to SDR pixels.
+[RFC 9134, §3.3](https://www.rfc-editor.org/rfc/rfc9134.html#section-3.3)
+
+Media decoding resolves the container CICP claim against any explicit source
+context. It carries that claim on the frame alongside its active color space.
+The media track contract carries CICP. Retain diffuse white, mastering display
+and content light through the external context wherever the track carrier
+cannot represent them. The native planar frame description carries all three.
 
 `shared_job` retains Pulse and resource limits. Width, height, pixels, frame count,
 total pixels, input bytes and completed encoded-output limits are checked.
@@ -42,22 +62,24 @@ Sequential policy selects one native worker. A requested memory cap is explicitl
 refused: native workspace accounting is not qualified. No memory-bound capability
 is advertised. Allocations controlled by the adapter are fallible.
 
-Best-effort metadata setters do not create absent carriers. Orientation is baked
-into samples. Checked retention accepts an empty filtered record (after an explicitly authorized
-orientation bake) and refuses
-fields the codestream cannot carry; later conflicting setters fail before output.
-Explicit stored-orientation preservation refuses a nonidentity orientation.
-`plan_encode` reports complete-raster acquisition, output at finish, absent color
-carriers and the actual spatial transform. It does not promise a metric score or
-that a fixed bit budget is feasible for every small image.
+Shared encode bakes a pending orientation from the pixel view or job metadata.
+Matching tags are applied once. Different nonidentity tags and nonidentity
+orientation under `PreserveStored` fail before encoding. Checked retention
+accepts an empty filtered record after an explicitly authorized orientation
+bake. A nonempty retention request needs a codestream carrier.
+`plan_encode` reports complete-raster acquisition, output at finish, absent
+color carriers and the job's declared spatial transform. Supply the job
+orientation to plan for rotated dimensions. The declaration has no pending
+view orientation, so encode also checks the actual view and effective dimensions.
 
 ## Incremental decoding
 
 `DecodeJob::dyn_incremental_decoder` uses native slice reconstruction for fixed-rate
-streams. Header geometry is admitted before native frame allocation. Only a bounded
-header/slice packet and reconstruction scratch are retained on this route. Exact
-lossless currently retains the complete compressed frame and uses the native frame
-decoder. Both routes preserve one-shot pixels, support arbitrary byte chunks and
+8-bit streams whose components supply the same row ranges. Header geometry is
+admitted before native frame allocation. This route reuses strided component
+strips and interleaves directly into the sink. Wide, exact lossless and
+component-dependent decompositions retain the compressed frame and use native
+frame decode. Both routes preserve one-shot pixels, support arbitrary byte chunks and
 write final rows through caller-owned, strided sink buffers. The packet bound is
 64 MiB. Whole-frame transforms may defer rows until the final slice.
 
@@ -113,8 +135,9 @@ checks cover pixel/cross-path equivalence, orientation, metadata privacy,
 capability/fidelity honesty, color context, typed errors, truncation, incremental
 chunking/cancellation and a sink-triggered timeout regression. A larger fixture
 admits the unchanged fidelity checks: the native encoder refuses the testkit's 40x24 RGBA image
-at its fixed 4-bpp default. Unsupported HDR/gain-map/animation capabilities
-remain false; successful applicability checks do not establish those features.
+at its fixed 4-bpp default. HDR sample and metadata preservation is exercised
+with explicit external context. The raw encoder advertises no in-band HDR
+metadata capability.
 
 The video matrix exercises 16 combinations: RGB, RGBA, YUV422 and YUV420 at
 8/10/12/14 bits, with padded rows and high-bit code placement. Both session

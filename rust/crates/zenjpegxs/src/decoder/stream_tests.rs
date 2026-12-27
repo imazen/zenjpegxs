@@ -215,7 +215,7 @@ fn packet_decoder_emits_strided_strips_matching_c() {
                                         core::array::from_fn(|c| vec![0xa5; strips[c].len()]);
                                     let [a, b, c, d] = bytes.each_mut().map(Vec::as_mut_slice);
                                     let result = decoder
-                                        .decode_packets(
+                                        .decode_packets_raw(
                                             &packets,
                                             PlanesMut::U8([
                                                 (a, strides[0]),
@@ -230,7 +230,7 @@ fn packet_decoder_emits_strided_strips_matching_c() {
                                 } else {
                                     let [a, b, c, d] = strips.each_mut().map(Vec::as_mut_slice);
                                     decoder
-                                        .decode_packets(
+                                        .decode_packets_raw(
                                             &packets,
                                             PlanesMut::U16([
                                                 (a, strides[0]),

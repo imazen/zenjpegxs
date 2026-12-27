@@ -7,12 +7,15 @@ use whereat::ResultAtExt as _;
 /// Plane order is R/G/B[/A] for RGB, Y/U/V[/A] for YUV, and component order for
 /// unspecified 4:4:4. No colour conversion or colour-metadata interpretation is
 /// performed. High-depth values are native-endian u16, LSB-aligned by default.
-/// This codec-native view is not a zencodec/zenpixels trait adapter.
+/// Use [`Self::from_planar`], [`Self::from_pixels`] or [`Self::from_image`]
+/// for zenpixels input, or the slice constructors for raw frames.
 #[derive(Clone, Copy, Debug)]
-pub struct ImageRef<'a> {
+pub(crate) struct ImageRef<'a> {
     layout: ImageLayout,
     planes: PlanesRef<'a>,
+    interleaved_channels: u8,
     msb_aligned: bool,
+    typed_packing: bool,
 }
 impl<'a> ImageRef<'a> {
     /// Validate dimensions, precision, sampling and all active plane extents.
@@ -28,6 +31,22 @@ impl<'a> ImageRef<'a> {
         format: ColourFormat,
         planes: PlanesRef<'a>,
     ) -> crate::error::Result<Self> {
+        let channels = if format == ColourFormat::PackedYuv444OrRgb {
+            3
+        } else {
+            0
+        };
+        Self::new_with_storage(width, height, bit_depth, format, planes, channels)
+    }
+
+    pub(crate) fn new_with_storage(
+        width: u32,
+        height: u32,
+        bit_depth: u8,
+        format: ColourFormat,
+        planes: PlanesRef<'a>,
+        interleaved_channels: u8,
+    ) -> crate::error::Result<Self> {
         let storage_ok = match planes {
             PlanesRef::U8(_) => bit_depth == 8,
             PlanesRef::U16(_) => (9..=14).contains(&bit_depth),
@@ -42,7 +61,6 @@ impl<'a> ImageRef<'a> {
             return crate::error::located(Error::BadParameter);
         }
         let (count, sx, sy) = format.sampling()?;
-        let packed = format == ColourFormat::PackedYuv444OrRgb;
         let v210 = format == ColourFormat::PackedV210;
         if matches!(
             format,
@@ -55,6 +73,7 @@ impl<'a> ImageRef<'a> {
         {
             return crate::error::located(Error::BadParameter);
         }
+        let packed = interleaved_channels != 0;
         let active = if packed || v210 { 1 } else { count as usize };
         // Keep the same derived plane geometry as the native session (including
         // inactive packed-component entries), so session identity compares exactly.
@@ -72,7 +91,7 @@ impl<'a> ImageRef<'a> {
             planes.check_v210(width, height)?;
         } else {
             for (c, p) in sizes.iter().enumerate().take(active) {
-                planes.check(c, p.width, p.height, packed)?;
+                planes.check(c, p.width, p.height, interleaved_channels.max(1))?;
             }
         }
         Ok(Self {
@@ -81,14 +100,21 @@ impl<'a> ImageRef<'a> {
                 height,
                 bit_depth,
                 format,
-                plane_count: active as u8,
+                plane_count: if format == ColourFormat::PackedYuv444OrRgb || v210 {
+                    1
+                } else {
+                    count as u8
+                },
                 planes: sizes,
             },
             planes,
+            interleaved_channels,
             msb_aligned: false,
+            typed_packing: false,
         })
     }
     /// Construct an 8-bit image. Each plane supplies its own stride in samples.
+    #[cfg(test)]
     pub fn from_u8(
         width: u32,
         height: u32,
@@ -115,6 +141,7 @@ impl<'a> ImageRef<'a> {
         .at()
     }
     /// Construct a 9..=14-bit image in native-endian, LSB-aligned u16 storage.
+    #[cfg(test)]
     pub fn from_u16(
         width: u32,
         height: u32,
@@ -125,13 +152,42 @@ impl<'a> ImageRef<'a> {
         Self::new(width, height, bit_depth, format, PlanesRef::U16(planes)).at()
     }
     /// Declare high-depth input aligned to the high bits of u16 samples.
-    /// This changes interpretation only; lossless encoding rejects MSB alignment.
+    /// This changes interpretation only. Lossless encoding accepts MSB alignment
+    /// on zenpixels views, where the storage format defines the padding bits.
+    /// The raw slice constructors keep their LSB-only lossless contract.
+    #[cfg(test)]
     pub fn with_msb_alignment(mut self, enabled: bool) -> crate::error::Result<Self> {
         if enabled && self.layout.bit_depth == 8 {
             return crate::error::located(Error::BadParameter);
         }
         self.msb_aligned = enabled;
         Ok(self)
+    }
+    #[cfg(not(zenjpegxs_internal_tests))]
+    pub(crate) fn with_typed_packing(mut self, msb_aligned: bool) -> Self {
+        self.msb_aligned = msb_aligned;
+        self.typed_packing = true;
+        self
+    }
+    pub(crate) fn typed_msb_shift(self) -> u8 {
+        if self.msb_aligned && self.typed_packing {
+            16 - self.layout.bit_depth
+        } else {
+            0
+        }
+    }
+
+    pub(crate) fn interleaved_channels(self) -> u8 {
+        self.interleaved_channels
+    }
+
+    pub(crate) fn session_msb_alignment(self, lossless: bool) -> bool {
+        if lossless && self.typed_packing {
+            // Lossless uses the unshifted codes from typed words.
+            false
+        } else {
+            self.msb_aligned
+        }
     }
     /// Validated image geometry and sample storage description.
     pub fn layout(self) -> ImageLayout {
@@ -142,6 +198,7 @@ impl<'a> ImageRef<'a> {
         self.planes
     }
     /// Whether high-depth sample values occupy the most-significant bits.
+    #[cfg(test)]
     pub fn is_msb_aligned(self) -> bool {
         self.msb_aligned
     }

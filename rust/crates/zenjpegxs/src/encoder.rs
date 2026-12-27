@@ -30,7 +30,7 @@ mod wide_tests;
 mod stream_tests;
 /// Low-level fixed-shape session parameters corresponding to the SVT interface.
 ///
-/// Prefer [`crate::EncoderConfig`] and [`crate::ImageRef`] for new applications.
+/// Prefer [`crate::EncoderConfig::encode`] for typed inputs and external frame context.
 #[derive(Clone, Debug)]
 pub struct EncoderSessionConfig {
     /// Luma width in pixels, from 4 through 65535. Subsampled formats require an even width.
@@ -127,6 +127,9 @@ pub struct EncodedFrame {
 /// Prefer [`crate::Encoder`] to bind geometry from each admitted image.
 pub struct EncoderSession {
     config: EncoderSessionConfig,
+    // Raw sessions consume the full MSB word, as the C encoder does.
+    typed_msb_shift: u8,
+    interleaved_channels: u8,
     pi: Pi,
     pe: PiEnc,
     header: Vec<u8>,
@@ -474,8 +477,15 @@ impl EncoderSession {
         {
             config.threads = 1;
         }
+        let interleaved_channels = if config.format == ColourFormat::PackedYuv444OrRgb {
+            3
+        } else {
+            0
+        };
         Ok(Self {
             config,
+            typed_msb_shift: 0,
+            interleaved_channels,
             pi,
             pe,
             header,
@@ -490,6 +500,10 @@ impl EncoderSession {
     }
     pub(crate) fn msb_aligned(&self) -> bool {
         self.config.msb_aligned
+    }
+    pub(crate) fn set_input_storage(&mut self, shift: u8, interleaved_channels: u8) {
+        self.typed_msb_shift = shift;
+        self.interleaved_channels = interleaved_channels;
     }
     /// Required input geometry.
     pub fn layout(&self) -> ImageLayout {
@@ -533,8 +547,8 @@ impl EncoderSession {
         }
         result
     }
-    fn encode_frame_into(&mut self, input: PlanesRef<'_>, output: &mut EncodedFrame) -> Result<()> {
-        let packed = self.config.format == ColourFormat::PackedYuv444OrRgb;
+    fn check_input_planes(&self, input: PlanesRef<'_>) -> Result<()> {
+        let packed = self.interleaved_channels != 0;
         let v210 = self.config.format == ColourFormat::PackedV210;
         let storage_ok = if v210 {
             matches!(input, PlanesRef::V210(_))
@@ -546,21 +560,25 @@ impl EncoderSession {
             return crate::error::located(Error::BadParameter);
         }
         if v210 {
-            input.check_v210(self.pi.width, self.pi.height)?;
-        } else {
-            for c in 0..if packed {
-                1
-            } else {
-                self.pi.comps_num as usize
-            } {
-                input.check(
-                    c,
-                    self.pi.components[c].width,
-                    self.pi.components[c].height,
-                    packed,
-                )?;
-            }
+            return input.check_v210(self.pi.width, self.pi.height);
         }
+        for c in 0..if packed {
+            1
+        } else {
+            self.pi.comps_num as usize
+        } {
+            input.check(
+                c,
+                self.pi.components[c].width,
+                self.pi.components[c].height,
+                self.interleaved_channels.max(1),
+            )?;
+        }
+        Ok(())
+    }
+
+    fn encode_frame_into(&mut self, input: PlanesRef<'_>, output: &mut EncodedFrame) -> Result<()> {
+        self.check_input_planes(input)?;
         let workers = self.config.threads.max(1).min(self.pi.slice_num as usize);
         let mut scratch = match self.scratch.take() {
             Some(scratch) => scratch,
@@ -593,7 +611,11 @@ impl EncoderSession {
         }
         for context in contexts.iter_mut() {
             if let Some(dwt) = &mut context.dwt {
-                dwt.begin_frame(self.frame_tag);
+                dwt.begin_frame(
+                    self.frame_tag,
+                    self.typed_msb_shift,
+                    self.interleaved_channels,
+                );
             }
         }
         let EncodedFrame { data, packets } = output;
@@ -674,6 +696,11 @@ impl EncoderSession {
     ) -> Result<()> {
         if contexts.len() == 1 || !parallel {
             for (i, context) in contexts.iter_mut().enumerate() {
+                context.begin_frame(
+                    self.frame_tag,
+                    self.typed_msb_shift,
+                    self.interleaved_channels,
+                );
                 let c = first + i;
                 let stride = self.pe.coeff_size[c];
                 let (current, rest) =

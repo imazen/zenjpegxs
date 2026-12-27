@@ -65,7 +65,7 @@ fn wide_v0_separate_sign_headers_decode_exactly() {
         });
         let [a, b, c, d] = pixels.each_mut().map(Vec::as_mut_slice);
         decoder
-            .decode(
+            .decode_raw(
                 &output.data,
                 crate::PlanesMut::U8([(a, stride), (b, stride), (c, stride), (d, 0)]),
             )
