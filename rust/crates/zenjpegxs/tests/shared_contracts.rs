@@ -708,3 +708,81 @@ fn format_registration_describes_raw_codestreams() {
         0, 0, 0, 12, b'J', b'X', b'S', b' ', 13, 10, 135, 10
     ]));
 }
+
+#[test]
+fn shared_probe_and_output_info_report_wide_packing_from_header() {
+    use zencodec::decode::DecodeJob as _;
+    use zenpixels::{AlphaMode, BitPacking, ColorSpace, PixelBuf, PixelFormat, SampleLayout};
+
+    let format = PixelFormat::new(
+        SampleLayout::RGBA16
+            .try_with_packing(BitPacking::U10_LSB)
+            .unwrap(),
+        ColorSpace::untagged(4, AlphaMode::Straight),
+    )
+    .unwrap();
+    let mut pixels = PixelBuf::new_raw_zeroed(64, 32, &format).unwrap();
+    for y in 0..32 {
+        let row = pixels.row_mut(y);
+        for (i, chunk) in row.as_chunks_mut::<2>().0.iter_mut().enumerate() {
+            let v = ((i as u16).wrapping_mul(17) ^ (y as u16)) & 0x3ff;
+            *chunk = v.to_ne_bytes();
+        }
+    }
+    let encoded = encoder()
+        .with_lossless(false)
+        .with_color_transform(false)
+        .shared_job()
+        .encode(pixels.as_view())
+        .unwrap();
+
+    // Probe and output_info should resolve MSB vs LSB packing directly from the header
+    // without requiring a full frame or constructing a native Decoder.
+    let msb_dec = codec::DecoderConfig::new(
+        jpeg_xs::DecoderConfig::new()
+            .with_threads(1)
+            .with_msb_aligned(true),
+    )
+    .with_rgb_components();
+    let out_info = msb_dec.clone().job().output_info(encoded.data()).unwrap();
+    assert_eq!(out_info.native_format.layout().packing(), BitPacking::P010);
+    let probed = msb_dec.clone().job().probe(encoded.data()).unwrap();
+    assert_eq!((probed.width, probed.height), (64, 32));
+    assert_eq!(probed.source_color.bit_depth, Some(10));
+
+    let lsb_dec = codec::DecoderConfig::new(jpeg_xs::DecoderConfig::new().with_threads(1))
+        .with_rgb_components();
+    let lsb_info = lsb_dec.job().output_info(encoded.data()).unwrap();
+    assert_eq!(
+        lsb_info.native_format.layout().packing(),
+        BitPacking::U10_LSB
+    );
+
+    // Also verify RCT (cpih=1) RGB16 resolves MSB packing directly from the header.
+    let rgb_format = PixelFormat::new(
+        SampleLayout::RGB16
+            .try_with_packing(BitPacking::U10_LSB)
+            .unwrap(),
+        ColorSpace::untagged(3, AlphaMode::None),
+    )
+    .unwrap();
+    let rgb_pixels = PixelBuf::new_raw_zeroed(64, 32, &rgb_format).unwrap();
+    let rgb_encoded = encoder()
+        .with_lossless(false)
+        .with_color_transform(true)
+        .shared_job()
+        .encode(rgb_pixels.as_view())
+        .unwrap();
+    let rgb_msb_info = codec::DecoderConfig::new(
+        jpeg_xs::DecoderConfig::new()
+            .with_threads(1)
+            .with_msb_aligned(true),
+    )
+    .job()
+    .output_info(rgb_encoded.data())
+    .unwrap();
+    assert_eq!(
+        rgb_msb_info.native_format.layout().packing(),
+        BitPacking::P010
+    );
+}

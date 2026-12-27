@@ -490,14 +490,22 @@ fn be16(b: &[u8], i: usize) -> u32 {
 /// That fast result can exceed the available input length; it does not validate
 /// that the complete frame is present or that its payload can be decoded.
 pub fn probe_frame(buf: &[u8], fast_search: bool, proxy: ProxyMode) -> Result<FrameInfo> {
-    probe_frame_details(buf, fast_search, proxy).map(|(info, _)| info)
+    probe_frame_details(buf, fast_search, proxy).map(|details| details.info)
+}
+
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(not(feature = "zencodec"), allow(dead_code))]
+pub(crate) struct ProbeDetails {
+    pub info: FrameInfo,
+    pub uniform_precision: bool,
+    pub msb_capable: bool,
 }
 
 pub(crate) fn probe_frame_details(
     buf: &[u8],
     fast_search: bool,
     proxy: ProxyMode,
-) -> Result<(FrameInfo, bool)> {
+) -> Result<ProbeDetails> {
     if buf.is_empty() {
         return crate::error::located(Error::BadParameter);
     }
@@ -512,6 +520,7 @@ pub(crate) fn probe_frame_details(
     let (mut width, mut height, mut bit_depth) = (0u32, 0u32, 0u32);
     let mut bit_depths = [0u8; 8];
     let mut uniform_precision = true;
+    let mut msb_capable = true;
     let (mut bw, mut fq) = (0u8, 0u8);
     let mut layout = None;
     let at8 = |i: u64| buf.get(i as usize).copied().unwrap_or(0) as u32;
@@ -612,6 +621,11 @@ pub(crate) fn probe_frame_details(
                     uniform_precision = bit_depths[1..comps_num as usize]
                         .iter()
                         .all(|&depth| depth == bit_depths[0]);
+                    let rct_precinct = cpih == 1
+                        && comps_num >= 3
+                        && comps_num - sd >= 3
+                        && (0..3).all(|c| sx[c] == 1 && sy[c] == 1);
+                    msb_capable = cpih == 0 || rct_precinct;
                     if fq == 0 && (!uniform_precision || bw < bit_depths[0] || bw > 20) {
                         return crate::error::located(Error::InvalidBitstream);
                     }
@@ -668,25 +682,27 @@ pub(crate) fn probe_frame_details(
                         planes,
                     });
                     if fast_search && expected != 0 {
-                        return Ok((
-                            FrameInfo {
+                        return Ok(ProbeDetails {
+                            info: FrameInfo {
                                 frame_size: expected,
                                 layout,
                             },
                             uniform_precision,
-                        ));
+                            msb_capable,
+                        });
                     }
                 }
             }
             EOC => {
                 offset += 2;
-                return Ok((
-                    FrameInfo {
+                return Ok(ProbeDetails {
+                    info: FrameInfo {
                         frame_size: offset as u32,
                         layout,
                     },
                     uniform_precision,
-                ));
+                    msb_capable,
+                });
             }
             _ => {
                 if !begun || bands_num_exists < 0 {

@@ -122,6 +122,17 @@ impl PacketDecoder {
         self.decode_packets_raw(core::slice::from_ref(&packet), output)
             .at()
     }
+    /// Decode a single slice packet to the V210 rows described by `rows()`.
+    /// The stride counts bytes.
+    pub fn decode_packet_v210(
+        &mut self,
+        packet: &[u8],
+        bytes: &mut [u8],
+        stride: usize,
+    ) -> Result<bool> {
+        self.decode_packets_v210(core::slice::from_ref(&packet), bytes, stride)
+            .at()
+    }
     /// Decode a batch of packets to the V210 rows described by
     /// `rows_for_packets`. The stride counts bytes.
     pub fn decode_packets_v210(

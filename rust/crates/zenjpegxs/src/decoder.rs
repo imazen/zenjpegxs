@@ -60,6 +60,42 @@ pub struct DecoderConfig {
     /// Whole-frame colour transforms retain the reference decoder's LSB alignment.
     pub msb_aligned: bool,
 }
+
+impl DecoderConfig {
+    /// Default decoder configuration (planar output, full resolution, automatic threads, LSB alignment).
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Set the packed or planar output arrangement.
+    #[must_use]
+    pub fn with_output_format(mut self, output_format: DecoderOutputFormat) -> Self {
+        self.output_format = output_format;
+        self
+    }
+
+    /// Set the decoded output resolution proxy mode.
+    #[must_use]
+    pub fn with_proxy(mut self, proxy: ProxyMode) -> Self {
+        self.proxy = proxy;
+        self
+    }
+
+    /// Set the maximum number of worker threads (`0` selects available parallelism).
+    #[must_use]
+    pub fn with_threads(mut self, threads: usize) -> Self {
+        self.threads = threads;
+        self
+    }
+
+    /// Align high-bit-depth output samples to the most significant bits on line-based paths.
+    #[must_use]
+    pub fn with_msb_aligned(mut self, msb_aligned: bool) -> Self {
+        self.msb_aligned = msb_aligned;
+        self
+    }
+}
 /// Geometry and bytes consumed by a decoded frame.
 #[derive(Clone, Copy, Debug)]
 pub struct DecodedInfo {
