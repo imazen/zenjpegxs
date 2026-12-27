@@ -138,7 +138,7 @@ fn decode_rows(decoder: &mut Decoder, stream: &[u8], tight_last_row: bool) -> Re
     if layout.bit_depth <= 8 {
         let mut pixels: [Vec<u8>; 4] = core::array::from_fn(|c| vec![0xa5; lengths[c]]);
         let [a, b, c, d] = pixels.each_mut().map(Vec::as_mut_slice);
-        decoder.decode(
+        decoder.decode_raw(
             stream,
             PlanesMut::U8([
                 (a, strides[0]),
@@ -151,7 +151,7 @@ fn decode_rows(decoder: &mut Decoder, stream: &[u8], tight_last_row: bool) -> Re
     } else {
         let mut pixels: [Vec<u16>; 4] = core::array::from_fn(|c| vec![0xa5a5; lengths[c]]);
         let [a, b, c, d] = pixels.each_mut().map(Vec::as_mut_slice);
-        decoder.decode(
+        decoder.decode_raw(
             stream,
             PlanesMut::U16([
                 (a, strides[0]),

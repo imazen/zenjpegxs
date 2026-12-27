@@ -48,25 +48,30 @@ mod encoder;
 mod encoding_options;
 mod header;
 mod image;
+#[cfg(not(zenjpegxs_internal_tests))]
+mod pixels;
 
 pub use decoder::{
     DecodedInfo, Decoder, DecoderConfig, DecoderOutputFormat, PacketDecoder, PacketFramer,
     PacketKind,
 };
 pub use encode::{EncodeJob, Encoder, EncoderConfig};
-pub use encoder::{EncodedFrame, EncoderSession, EncoderSessionConfig, PacketEncoder};
+pub use encoder::{EncodedFrame, PacketEncoder};
+pub(crate) use encoder::{EncoderSession, EncoderSessionConfig};
 pub use encoding_options::{
     BitsPerPixel, ColorTransform, FrameRate, Level, LevelSelection, OutputBudget, Profile,
     ProfileSelection,
 };
 pub use error::{Error, Result};
 pub use header::{FrameInfo, probe_frame};
-pub use image::ImageRef;
+pub(crate) use image::ImageRef;
 pub use types::{
-    ColourFormat, CpuProfile, ImageLayout, PlaneLayout, PlanesMut, PlanesRef, ProxyMode, QuantType,
-    RateControl, SignHandling, VerticalPrediction,
+    ColourFormat, CpuProfile, ImageLayout, PlaneLayout, ProxyMode, QuantType, RateControl,
+    SignHandling, VerticalPrediction,
 };
+pub(crate) use types::{PlanesMut, PlanesRef};
 pub use whereat::At;
+pub use zenpixels;
 
 #[cfg(test)]
 mod oracle_config;
@@ -75,14 +80,17 @@ mod test_input;
 
 #[cfg(test)]
 mod encode_tests;
+#[cfg(all(test, not(zenjpegxs_internal_tests)))]
+mod image_tests;
 
-/// Explicit borrowed/native execution routes, without generic media ownership.
-/// The crate-root exports remain available during the unpublished API review.
-pub mod native {
-    pub use crate::{
-        EncodedFrame, Encoder, EncoderSession, EncoderSessionConfig, ImageRef, PacketEncoder,
-        PlanesRef,
-    };
+/// Exact-reference sample and fixed-session controls.
+///
+/// Use the native typed encoder and decoder for ordinary images. The raw
+/// surface exposes fixed-shape C reference settings and the reference
+/// decoder's first-component scaling for mixed-depth diagnostics.
+pub mod raw {
+    pub use crate::encoder::{EncoderSession, EncoderSessionConfig};
+    pub use crate::types::{PlanesMut, PlanesRef};
 }
 
 /// Shared image contracts; native frame sessions remain available independently.

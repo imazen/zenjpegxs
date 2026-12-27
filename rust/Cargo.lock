@@ -297,6 +297,7 @@ name = "jpeg-xs"
 version = "0.1.0"
 dependencies = [
  "archmage",
+ "bytemuck",
  "codec-corpus",
  "magetypes",
  "rayon-core",

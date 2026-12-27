@@ -55,6 +55,8 @@ pub(crate) struct DwtContext {
     rct_rows: [usize; 13],
     rct_frames: [u64; 13],
     frame: u64,
+    typed_msb_shift: u8,
+    interleaved_channels: u8,
 }
 impl DwtContext {
     pub(crate) fn new(pi: &Pi, rct: bool, low_cpu: bool) -> Result<Self> {
@@ -93,10 +95,19 @@ impl DwtContext {
             rct_rows: [usize::MAX; 13],
             rct_frames: [u64::MAX; 13],
             frame: 0,
+            typed_msb_shift: 0,
+            interleaved_channels: 0,
         })
     }
-    pub(crate) fn begin_frame(&mut self, frame: u64) {
+    pub(crate) fn begin_frame(
+        &mut self,
+        frame: u64,
+        typed_msb_shift: u8,
+        interleaved_channels: u8,
+    ) {
         self.frame = frame;
+        self.typed_msb_shift = typed_msb_shift;
+        self.interleaved_channels = interleaved_channels;
     }
     fn horizontal(&mut self, lf: usize, hf: usize, input: usize, w: usize) {
         // Split borrows only once at the kernel boundary; copy overlapping input as the C in-place operation does.
@@ -451,48 +462,21 @@ impl DwtContext {
         if y >= pi.components[c].height as usize {
             return;
         }
-        let packed = cfg.format == ColourFormat::PackedYuv444OrRgb;
-        let v210 = cfg.format == ColourFormat::PackedV210;
-        if !packed && !v210 && !cfg.color_transform {
-            Self::load_planar(input, c, y, cfg, bw, pi.width, &mut self.mem[at..at + w]);
-            return;
-        }
-
-        let raw = |c: usize, x: usize| -> i32 {
-            let (p, off) = if packed { (0, x * 3 + c) } else { (c, x) };
-            match input {
-                PlanesRef::U8(planes) => {
-                    ((planes[p].0[y * planes[p].1 + off] as i32) << (bw - cfg.bit_depth))
-                        - (1 << (bw - 1))
-                }
-                PlanesRef::U16(planes) => {
-                    let v = planes[p].0[y * planes[p].1 + off];
-                    let (v, shift) = if cfg.msb_aligned {
-                        (v, bw - 16)
-                    } else {
-                        (v & ((1 << cfg.bit_depth) - 1), bw - cfg.bit_depth)
-                    };
-                    ((v as i32) << shift) - (1 << (bw - 1))
-                }
-                PlanesRef::V210((data, stride)) => {
-                    let row = &data[y * stride..];
-                    let v = match c {
-                        0 => crate::v210::sample_y(row, x),
-                        1 => crate::v210::sample_cb(row, x),
-                        _ => crate::v210::sample_cr(row, x),
-                    };
-                    ((v as i32) << (bw - cfg.bit_depth)) - (1 << (bw - 1))
-                }
-            }
+        let channels = self.interleaved_channels;
+        let typed_msb_shift = self.typed_msb_shift;
+        let load_row = |component, dst: &mut [i32]| match channels {
+            0 => Self::load_planar(input, component, y, cfg, bw, pi.width, typed_msb_shift, dst),
+            3 => Self::load_interleaved::<3>(input, component, y, cfg, bw, typed_msb_shift, dst),
+            4 => Self::load_interleaved::<4>(input, component, y, cfg, bw, typed_msb_shift, dst),
+            _ => unreachable!("encoder admission validates the input storage"),
         };
+
         if cfg.color_transform && c < 3 {
             let slot = y % 13;
             if self.rct_rows[slot] != y || self.rct_frames[slot] != self.frame {
                 let row = &mut self.rct[slot * 3 * w..(slot + 1) * 3 * w];
-                // RCT input is planar RGB. Scale each contiguous plane through
-                // the same attuned kernels as the independent-component path.
                 for (plane, dst) in row.chunks_exact_mut(w).enumerate() {
-                    Self::load_planar(input, plane, y, cfg, bw, pi.width, dst);
+                    load_row(plane, dst);
                 }
                 let (r, gb) = row.split_at_mut(w);
                 let (g, b) = gb.split_at_mut(w);
@@ -503,9 +487,47 @@ impl DwtContext {
             self.mem[at..at + w]
                 .copy_from_slice(&self.rct[(slot * 3 + c) * w..(slot * 3 + c + 1) * w]);
         } else {
-            for x in 0..w {
-                self.mem[at + x] = raw(c, x);
+            load_row(c, &mut self.mem[at..at + w]);
+        }
+    }
+
+    fn load_interleaved<const CHANNELS: usize>(
+        input: &PlanesRef<'_>,
+        component: usize,
+        y: usize,
+        cfg: &EncoderSessionConfig,
+        bw: u8,
+        typed_msb_shift: u8,
+        dst: &mut [i32],
+    ) {
+        let span = dst.len() * CHANNELS;
+        let midpoint = 1 << (bw - 1);
+        let shift = bw - cfg.bit_depth;
+        assert!(component < CHANNELS);
+        match input {
+            PlanesRef::U8(planes) => {
+                let (data, stride) = planes[0];
+                let row = &data[y * stride..y * stride + span];
+                for (pixel, dst) in row.as_chunks::<CHANNELS>().0.iter().zip(dst) {
+                    *dst = (i32::from(pixel[component]) << shift) - midpoint;
+                }
             }
+            PlanesRef::U16(planes) => {
+                let (data, stride) = planes[0];
+                let row = &data[y * stride..y * stride + span];
+                let (mask, right_shift, left_shift) = if cfg.msb_aligned {
+                    (u16::MAX << typed_msb_shift, 0, bw - 16)
+                } else if typed_msb_shift != 0 {
+                    (u16::MAX, typed_msb_shift, shift)
+                } else {
+                    ((1 << cfg.bit_depth) - 1, 0, shift)
+                };
+                for (pixel, dst) in row.as_chunks::<CHANNELS>().0.iter().zip(dst) {
+                    let code = (pixel[component] & mask) >> right_shift;
+                    *dst = (i32::from(code) << left_shift) - midpoint;
+                }
+            }
+            PlanesRef::V210(_) => unreachable!("V210 uses grouped storage"),
         }
     }
 
@@ -516,6 +538,7 @@ impl DwtContext {
         cfg: &EncoderSessionConfig,
         bw: u8,
         frame_width: u32,
+        typed_msb_shift: u8,
         dst: &mut [i32],
     ) {
         let w = dst.len();
@@ -529,7 +552,22 @@ impl DwtContext {
             PlanesRef::U16(p) => {
                 let src = &p[c].0[y * p[c].1..y * p[c].1 + w];
                 if cfg.msb_aligned {
-                    kernels::scale_in_16_msb(src, dst, (bw - 16) as u32, 1 << (bw - 1));
+                    if typed_msb_shift == 0 {
+                        kernels::scale_in_16_msb(src, dst, (bw - 16) as u32, 1 << (bw - 1));
+                    } else {
+                        kernels::scale_in_16(
+                            src,
+                            dst,
+                            (bw - 16) as u32,
+                            1 << (bw - 1),
+                            u16::MAX << typed_msb_shift,
+                        );
+                    }
+                } else if typed_msb_shift != 0 {
+                    let offset = 1 << (bw - 1);
+                    for (src, dst) in src.iter().zip(dst) {
+                        *dst = i32::from(src >> typed_msb_shift) - offset;
+                    }
                 } else {
                     kernels::scale_in_16(
                         src,
@@ -723,6 +761,15 @@ impl LowCpuContext {
         Ok(Self {
             dwt: DwtContext::new(pi, false, true)?,
         })
+    }
+    pub(crate) fn begin_frame(
+        &mut self,
+        frame: u64,
+        typed_msb_shift: u8,
+        interleaved_channels: u8,
+    ) {
+        self.dwt
+            .begin_frame(frame, typed_msb_shift, interleaved_channels);
     }
     pub(crate) fn calculate(
         &mut self,

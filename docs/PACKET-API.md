@@ -4,16 +4,16 @@ The initial API review completed on 2026-11-10. Latency parity with C and
 framework latency remain unqualified; the earlier complete-frame measurements
 do not establish those results. See the [streaming assessment](VIDEO-STREAMING.md).
 
-`Encoder::packets(ImageRef)` borrows a lazy executor and declared strided image.
-The explicit fixed-shape route remains `EncoderSession::packets(PlanesRef)`.
-Both create a packet session. `PacketEncoder::next_packet()` returns the header, then one
+`Encoder::packets(ImageView)` borrows the native executor and the strided
+image and returns its external frame context. Fixed-geometry reference
+controls use `raw::EncoderSession::packets`. `PacketEncoder::next_packet()` returns the header, then one
 slice at a time, including EOC in the final slice. The returned bytes borrow the
 session until the next mutable call. Holding them applies backpressure. Dropping
 the session cancels that frame and returns retained scratch to its encoder.
 Output packet storage is reused on subsequent frames.
 
 ```rust
-let mut packets = encoder.packets(input)?;
+let (mut packets, context) = encoder.packets(input)?;
 while let Some(bytes) = packets.next_packet()? {
     sink.write_all(bytes)?;
 }
@@ -41,9 +41,10 @@ bytes inside comments are payload, not frame boundaries.
 
 `PacketDecoder::new(header, config)` initializes from the header packet.
 Before each `decode_packet(packet, output)`, `rows()` gives four global row
-ranges. Provide strided strip buffers of those heights and `layout()`'s plane
-widths, using U8 or U16 samples according to the decoded bit depth. The decoder
-writes into these strips directly; it does not require a full output image.
+ranges. Provide one `PlaneViewMut` for each nonempty range, with the
+width from `layout()`, the height of the range and the format from
+`plane_format()`. Views may be in any order. The decoder writes directly
+into the strips and preserves padding.
 The call returns true only after the final slice and EOC are validated.
 
 `rows_for_packets(n)` and `decode_packets(&packets, output)` handle consecutive

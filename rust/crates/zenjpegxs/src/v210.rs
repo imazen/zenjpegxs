@@ -123,7 +123,7 @@ pub(crate) fn pack_line(y: &[u16], cb: &[u16], cr: &[u16], width: usize, output:
 #[cfg(test)]
 mod tests {
     use super::*;
-    use alloc::vec::Vec;
+    use alloc::{vec, vec::Vec};
 
     #[test]
     fn group_mapping_is_exact() {

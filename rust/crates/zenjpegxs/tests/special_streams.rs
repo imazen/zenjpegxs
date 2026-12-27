@@ -10,6 +10,7 @@
 // Index loops mirror the C reference loops; clippy 1.100 flags them.
 #![allow(clippy::needless_range_loop)]
 
+use jpeg_xs::raw::*;
 use jpeg_xs::*;
 
 // ============================== bit writer ==================================
@@ -971,7 +972,7 @@ fn rust_decode(
         let strides = l.planes.map(|p| p.width as usize + pad);
         let views = p.each_mut().map(|v| v.as_mut_slice());
         let [a, b, c, e] = views;
-        d.decode(
+        d.decode_raw(
             stream,
             PlanesMut::U8([
                 (a, strides[0]),
@@ -987,7 +988,7 @@ fn rust_decode(
         });
         let strides = l.planes.map(|p| p.width as usize + pad);
         let [a, b, c, e] = p.each_mut().map(|v| v.as_mut_slice());
-        d.decode(
+        d.decode_raw(
             stream,
             PlanesMut::U16([
                 (a, strides[0]),
@@ -1236,6 +1237,20 @@ fn gate(t: &mut Tally, name: &str, stream: Vec<u8>, proxies: &[(ProxyMode, u32)]
         Ok(Verdict::Blocked(e)) => t.blocked.push(e),
         Err(e) => t.failures.push(e),
     }
+}
+
+#[test]
+#[cfg(feature = "zencodec")]
+fn shared_incremental_packs_components_with_different_slice_row_ranges() {
+    let mut spec = base_spec(64, 32, F444);
+    spec.sd = 1;
+    spec.hsl = 4;
+    spec.fq = 8;
+    spec.bw = 20;
+    spec.caps = 1 << 5;
+    let stream = emit_stream(&spec);
+    let config = jpeg_xs::codec::DecoderConfig::default().with_rgb_components();
+    zencodec_testkit::check_incremental_contract(config, &stream).unwrap();
 }
 
 #[test]

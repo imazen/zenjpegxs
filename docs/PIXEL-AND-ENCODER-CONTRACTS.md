@@ -1,9 +1,9 @@
 # Pixel and encoder contract review, 2026-11-10
 
 The native API now separates geometry-free `EncoderConfig`, owned `EncodeJob`,
-a checked lazy retained `Encoder`, and validated borrowed `ImageRef` input. Dimensions,
+a checked lazy retained `Encoder`, and validated borrowed `ImageView` input. Dimensions,
 sampling, precision, alignment and strides bind at encode time. The earlier
-fixed-shape route is explicitly named `EncoderSession` / `EncoderSessionConfig`.
+fixed-shape route is explicitly named `raw::EncoderSession` / `raw::EncoderSessionConfig`.
 See the [API guide and migration](ENCODER-API.md).
 
 This resolves the native constructor naming and input-binding issue identified
@@ -63,8 +63,8 @@ and [encode declaration/planning](https://github.com/imazen/zencodec/blob/1fb997
 | `EncoderConfig` | Geometry-free coding settings and worker budget |
 | `EncodeJob` | Owned settings for an independent operation |
 | `Encoder` | Lazy executor; retains the admitted native session |
-| `ImageRef` at encode/packets | Geometry, sampling, source precision/alignment and borrowed strided storage |
-| `EncoderSession` | Explicit fixed-shape native headers, rate budgets and reusable worker storage |
+| `ImageView` at encode/packets | Geometry, sampling, source precision/alignment and borrowed strided storage |
+| `raw::EncoderSession` | Explicit fixed-shape native headers, rate budgets and reusable worker storage |
 
 Creating settings, jobs or lazy executors starts no workers and allocates no
 image storage. Matching frames reuse the native session; changed image

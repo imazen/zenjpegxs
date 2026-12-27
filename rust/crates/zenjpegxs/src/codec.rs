@@ -1,8 +1,8 @@
 //! Shared image jobs. Raw codestreams carry no transfer function, primaries,
 //! ICC, EXIF or XMP. Decoding leaves color unknown unless the caller supplies
 //! container/source facts with [`crate::codec::DecoderConfig::with_source_color`].
-//! The shared image route supports 8-bit RGB/RGBA; native planes retain their
-//! broader precision/sampling support. Image encoding requires a complete frame.
+//! Shared RGB/RGBA image jobs preserve packed integer precision. Native and
+//! media jobs also retain planar sampling. Image encoding requires a complete frame.
 use alloc::{borrow::Cow, boxed::Box, vec::Vec};
 use whereat::{At, ErrorAtExt as _};
 use zencodec::advanced::{ImageFormatDefinition, Unsupported};
@@ -18,7 +18,9 @@ use zencodec::{
     UnsupportedOperation,
 };
 use zenpixels::{
-    AlphaMode, IccColorSpace, PixelBuf, PixelFormat, PixelView, SampleLayout, SignalRange,
+    AlphaMode, BitPacking, ChannelOrder, ColorSpace, HdrMetadata, IccColorSpace, PixelBuf,
+    PixelFormat, PixelView, SampleLayout, SampleType, SignalRange,
+    stream::{FrameInfo, SignalInfo},
 };
 
 /// Raw JPEG XS codestream registration (containers register separately).
@@ -40,11 +42,33 @@ pub static FORMAT: ImageFormatDefinition = ImageFormatDefinition::new(
 const FORMAT_ID: ImageFormat = ImageFormat::Custom(&FORMAT);
 const RAW_RGB8: PixelFormat = zencodec::helpers::codec_spec(SampleLayout::RGB8);
 const RAW_RGBA8: PixelFormat = zencodec::helpers::codec_spec(SampleLayout::RGBA8);
-static FORMATS: [PixelFormat; 4] = [
+const fn raw_packed(layout: SampleLayout, packing: BitPacking) -> PixelFormat {
+    match layout.try_with_packing(packing) {
+        Ok(layout) => raw_wide(layout),
+        Err(_) => panic!("invalid fixed JPEG XS sample layout"),
+    }
+}
+const fn raw_wide(layout: SampleLayout) -> PixelFormat {
+    let alpha = if layout.order().has_alpha_slot() {
+        AlphaMode::Straight
+    } else {
+        AlphaMode::None
+    };
+    PixelFormat::new_const(layout, ColorSpace::untagged(layout.channels() as u8, alpha))
+}
+static FORMATS: [PixelFormat; 12] = [
     PixelFormat::RGB8_SRGB,
     PixelFormat::RGBA8_SRGB,
     RAW_RGB8,
     RAW_RGBA8,
+    raw_packed(SampleLayout::RGB16, BitPacking::U10_LSB),
+    raw_packed(SampleLayout::RGBA16, BitPacking::U10_LSB),
+    raw_packed(SampleLayout::RGB16, BitPacking::U12_LSB),
+    raw_packed(SampleLayout::RGBA16, BitPacking::U12_LSB),
+    raw_packed(SampleLayout::RGB16, BitPacking::P010),
+    raw_packed(SampleLayout::RGBA16, BitPacking::P010),
+    raw_packed(SampleLayout::RGB16, BitPacking::msb(12).unwrap()),
+    raw_packed(SampleLayout::RGBA16, BitPacking::msb(12).unwrap()),
 ];
 static ENCODE_CAPS: EncodeCapabilities = EncodeCapabilities::new()
     .with_lossless(true)
@@ -88,13 +112,6 @@ fn limit(e: zencodec::LimitExceeded) -> At<CodecError> {
         Box::new(e),
     )
     .start_at()
-}
-fn zeroes(n: usize) -> Result<Vec<u8>, At<CodecError>> {
-    let mut v = Vec::new();
-    v.try_reserve_exact(n)
-        .map_err(|_| native_error(crate::Error::OutOfMemory))?;
-    v.resize(n, 0);
-    Ok(v)
 }
 #[derive(Clone, Default)]
 struct Control {
@@ -235,26 +252,16 @@ impl zencodec::encode::EncodeJob for EncodeJob {
         declaration: &zencodec::encode::EncodeDeclaration,
     ) -> Result<zencodec::encode::EncodePlan, zencodec::decode::BoxedError> {
         self.validate()?;
-        let (width, height) = self
-            .metadata
-            .orientation
-            .output_dimensions(declaration.width, declaration.height);
+        let orientation = self.metadata.orientation;
+        let (width, height) = orientation.output_dimensions(declaration.width, declaration.height);
         self.control.dimensions(width, height)?;
-        let layout = declaration.pixel_format.layout();
-        let alpha = declaration.pixel_format.color().alpha();
-        if !((layout == SampleLayout::RGB8 && alpha == AlphaMode::None)
-            || (layout == SampleLayout::RGBA8 && alpha == AlphaMode::Straight))
-        {
-            return Err(Box::new(unsupported(UnsupportedOperation::PixelFormat)));
-        }
+        packed_input(&declaration.pixel_format)?;
         if declaration.exact_depth.is_some() {
             return Err(Box::new(unsupported(UnsupportedOperation::PixelFormat)));
         }
         let mut plan = zencodec::encode::EncodePlan::whole_raster()
             .with_carriers(zencodec::encode::ColorCarriers::default());
-        plan.orientation = Some(zencodec::encode::OrientationPlan::baked(
-            self.metadata.orientation,
-        ));
+        plan.orientation = Some(zencodec::encode::OrientationPlan::baked(orientation));
         Ok(plan)
     }
     fn encoder(self) -> Result<Encoder, At<CodecError>> {
@@ -286,14 +293,27 @@ impl EncodeJob {
         {
             return Err(unsupported(UnsupportedOperation::MetadataRetention));
         }
+        self.resolve_orientation(zenpixels::Orientation::Identity)?;
+        Ok(())
+    }
+
+    fn resolve_orientation(
+        &self,
+        view: zenpixels::Orientation,
+    ) -> Result<zenpixels::Orientation, At<CodecError>> {
+        let metadata = self.metadata.orientation;
+        if !view.is_identity() && !metadata.is_identity() && view != metadata {
+            return Err(unsupported(UnsupportedOperation::EncodeOrientation));
+        }
+        let pending = if view.is_identity() { metadata } else { view };
         if matches!(
             self.orientation,
             zencodec::encode::EncodeOrientation::PreserveStored
-        ) && !self.metadata.orientation.is_identity()
+        ) && !pending.is_identity()
         {
             return Err(unsupported(UnsupportedOperation::EncodeOrientation));
         }
-        Ok(())
+        Ok(pending)
     }
 }
 impl crate::EncoderConfig {
@@ -313,59 +333,109 @@ impl zencodec::encode::Encoder for Encoder {
         encode_pixels(self.job, pixels)
     }
 }
-fn encode_pixels(job: EncodeJob, p: PixelView<'_>) -> Result<EncodeOutput, At<CodecError>> {
-    let layout = p.format().layout();
-    let alpha = p.format().color().alpha();
-    let channels = if layout == SampleLayout::RGB8 && alpha == AlphaMode::None {
-        3
-    } else if layout == SampleLayout::RGBA8 && alpha == AlphaMode::Straight {
-        4
-    } else {
-        return Err(unsupported(UnsupportedOperation::PixelFormat));
+fn packed_input(format: &PixelFormat) -> Result<(usize, u8), At<CodecError>> {
+    let layout = format.layout();
+    let channels = match (layout.order(), format.color().alpha()) {
+        (ChannelOrder::Rgb, AlphaMode::None) => 3,
+        (ChannelOrder::Rgba, AlphaMode::Straight) => 4,
+        _ => return Err(unsupported(UnsupportedOperation::PixelFormat)),
     };
-    let orientation = job.metadata.orientation;
+    let depth = layout.effective_bits();
+    let accepted = match (layout.sample(), layout.packing()) {
+        (SampleType::U8, BitPacking::Full) => true,
+        (SampleType::U16, BitPacking::Lsb { .. } | BitPacking::Msb { .. }) => {
+            (9..=14).contains(&depth)
+        }
+        _ => false,
+    };
+    if !accepted || format.transfer().is_some_and(|t| t.is_hdr() && depth < 10) {
+        return Err(unsupported(UnsupportedOperation::PixelFormat));
+    }
+    Ok((channels, depth))
+}
+
+fn encode_pixels(job: EncodeJob, p: PixelView<'_>) -> Result<EncodeOutput, At<CodecError>> {
+    packed_input(p.format())?;
+    let orientation = job.resolve_orientation(p.orientation())?;
     let (w, h) = orientation.output_dimensions(p.width(), p.height());
     job.control.dimensions(w, h)?;
-    let n = (w as usize).checked_mul(h as usize).ok_or_else(invalid)?;
-    let mut planes = [Vec::new(), Vec::new(), Vec::new(), Vec::new()];
-    for plane in planes.iter_mut().take(channels) {
-        *plane = zeroes(n)?;
+    if orientation.is_identity() && p.as_strided().is_some() {
+        let image = crate::ImageRef::from_pixels(&p).map_err(native_at_error)?;
+        return encode_image(job, image, &p);
     }
+    let mut raster = PixelBuf::new_raw_zeroed(w, h, p.format())
+        .map_err(crate::pixels::pixel_error)
+        .map_err(native_at_error)?;
+    let pixel_bytes = p.format().bytes_per_pixel();
     for y in 0..p.height() {
         job.control.check()?;
-        let row = p.row(y);
-        for x in 0..p.width() {
-            let (dx, dy) = orientation.map_pixel_coordinates((x, y), (p.width(), p.height()));
-            let at = dy as usize * w as usize + dx as usize;
-            for c in 0..channels {
-                planes[c][at] = row[x as usize * channels + c];
-            }
+        for (x, pixel) in p.row(y).chunks_exact(pixel_bytes).enumerate() {
+            let (dx, dy) = orientation.map_pixel_coordinates((x as u32, y), p.size());
+            let offset = dx as usize * pixel_bytes;
+            raster.row_mut(dy)[offset..offset + pixel_bytes].copy_from_slice(pixel);
         }
     }
-    let image = crate::ImageRef::from_u8(
-        w,
-        h,
-        if channels == 4 {
-            crate::ColourFormat::Rgba
-        } else {
-            crate::ColourFormat::Rgb
-        },
-        core::array::from_fn(|i| (planes[i].as_slice(), w as usize)),
-    )
-    .map_err(native_at_error)?;
+    let image = crate::ImageRef::from_pixels(&raster.as_view()).map_err(native_at_error)?;
+    encode_image(job, image, &p)
+}
+
+fn encode_image(
+    job: EncodeJob,
+    image: crate::ImageRef<'_>,
+    view: &PixelView<'_>,
+) -> Result<EncodeOutput, At<CodecError>> {
     let mut config = job.config;
     if !job.control.limits.threading.is_parallel() {
         config = config.with_threads(1);
     }
     // Preserve the selected transform. With no RCT, component roles must be
     // supplied externally to the decoder; colorimetry is always external.
-    let out = config.encode(image).map_err(native_at_error)?;
+    let frame = config.encode_image(image).map_err(native_at_error)?;
     job.control.check()?;
     job.control
         .limits
-        .check_output_size(out.data.len() as u64)
+        .check_output_size(frame.data.len() as u64)
         .map_err(limit)?;
-    Ok(EncodeOutput::new(out.data, FORMAT_ID))
+    let mut out = EncodeOutput::new(frame.data, FORMAT_ID);
+    let spec = view.format();
+    if spec.is_hdr() || view.hdr_ref().is_some() {
+        let mut color = spec.color().clone();
+        let mut hdr = view.hdr();
+        let metadata = &job.metadata;
+        // Match supplementary facts while retaining the view's full transfer state.
+        if spec.is_hdr()
+            && metadata
+                .cicp
+                .is_none_or(|cicp| Some(cicp) == color.to_cicp_lossy())
+        {
+            hdr.content_light_level = hdr.content_light_level.or(metadata.content_light_level);
+            hdr.mastering = hdr.mastering.or(metadata.mastering_display);
+            if let Some(white) = metadata
+                .diffuse_white
+                .filter(|_| color.diffuse_white().is_none())
+            {
+                color = color.with_diffuse_white(white);
+            }
+        }
+        let raster = image.layout();
+        let layout = if raster.bit_depth == 8 {
+            spec.layout()
+        } else {
+            spec.layout()
+                .try_with_packing(BitPacking::lsb(raster.bit_depth).ok_or_else(invalid)?)
+                .map_err(|_| invalid())?
+        };
+        let current = PixelFormat::new(layout, color).map_err(|_| invalid())?;
+        let context = FrameInfo::new(
+            raster.width,
+            raster.height,
+            SignalInfo::Packed(Cow::Owned(current)),
+        )
+        .with_hdr(hdr)
+        .with_origin(view.origin().cloned().map(Cow::Owned));
+        out.extensions_mut().insert(context);
+    }
+    Ok(out)
 }
 
 /// Shared-image decoder settings. Default color is unknown, as in the codestream.
@@ -373,6 +443,7 @@ fn encode_pixels(job: EncodeJob, p: PixelView<'_>) -> Result<EncodeOutput, At<Co
 pub struct DecoderConfig {
     native: crate::DecoderConfig,
     source: SourceColor,
+    frame_context: Option<alloc::sync::Arc<FrameInfo<'static>>>,
     rgb_components: bool,
 }
 impl DecoderConfig {
@@ -381,6 +452,7 @@ impl DecoderConfig {
         Self {
             native,
             source: SourceColor::default(),
+            frame_context: None,
             rgb_components: false,
         }
     }
@@ -395,6 +467,36 @@ impl DecoderConfig {
     pub fn with_source_color(mut self, source: SourceColor) -> Self {
         self.source = source;
         self
+    }
+
+    /// Apply a packed frame description, such as the encoder's HDR extension.
+    ///
+    /// The description supplies active sample color independently of its
+    /// origin. It takes precedence over container color supplied through
+    /// [`Self::with_source_color`]. Geometry and precision must match the
+    /// codestream. Word packing follows the native decoder configuration.
+    pub fn with_frame_context(mut self, context: FrameInfo<'static>) -> Self {
+        self.frame_context = Some(alloc::sync::Arc::new(context));
+        self
+    }
+
+    fn row_metadata(&self) -> RowMetadata {
+        let mut metadata = RowMetadata::default();
+        if self.source.icc_profile.is_some() || self.source.cicp.is_some() {
+            metadata.origin = Some(self.source.color_origin());
+        }
+        if let Some(context) = &self.frame_context {
+            if let Some(origin) = context.origin.as_deref() {
+                metadata.origin = Some(origin.clone());
+            }
+            metadata.hdr = context.hdr.clone();
+        } else {
+            metadata.hdr = HdrMetadata::new(
+                self.source.content_light_level,
+                self.source.mastering_display,
+            );
+        }
+        metadata
     }
 }
 /// Per-image shared decode controls.
@@ -439,74 +541,145 @@ impl DecodeJob {
         if data.is_empty() {
             return Err(native_error(crate::Error::BitstreamTooShort));
         }
-        let f =
-            crate::probe_frame(data, true, self.config.native.proxy).map_err(native_at_error)?;
+        if self.config.native.output_format != crate::DecoderOutputFormat::Planar {
+            return Err(unsupported(UnsupportedOperation::PixelFormat));
+        }
+        let (f, uniform_precision) =
+            crate::header::probe_frame_details(data, true, self.config.native.proxy)
+                .map_err(native_at_error)?;
+        if !uniform_precision {
+            return Err(unsupported(UnsupportedOperation::PixelFormat));
+        }
         let l = f
             .layout
             .ok_or_else(|| unsupported(UnsupportedOperation::PixelFormat))?;
+        if l.bit_depth < 8 {
+            return Err(native_error(crate::Error::InvalidBitstream));
+        }
         self.control.dimensions(l.width, l.height)?;
-        if l.bit_depth != 8
-            || !(matches!(
+        if !(matches!(
+            l.format,
+            crate::ColourFormat::Rgb | crate::ColourFormat::Rgba
+        ) || (self.config.rgb_components || self.config.frame_context.is_some())
+            && matches!(
                 l.format,
-                crate::ColourFormat::Rgb | crate::ColourFormat::Rgba
-            ) || self.config.rgb_components
-                && matches!(
-                    l.format,
-                    crate::ColourFormat::Yuv444 | crate::ColourFormat::FourComponents
-                ))
+                crate::ColourFormat::Yuv444 | crate::ColourFormat::FourComponents
+            ))
         {
             return Err(unsupported(UnsupportedOperation::PixelFormat));
         }
         let source = &self.config.source;
-        if source
-            .icc_profile
-            .as_deref()
-            .is_some_and(|icc| IccColorSpace::from_icc(icc) != Some(IccColorSpace::Rgb))
-            || source.icc_profile.is_none()
-                && source
-                    .cicp
-                    .is_some_and(|c| !matches!(c.matrix_coefficients, 0 | 2))
+        if source.bit_depth.is_some_and(|depth| depth != l.bit_depth)
+            || source
+                .channel_count
+                .is_some_and(|count| count != l.plane_count)
         {
-            return Err(CodecError::new(
-                Some("jpegxs"),
-                ErrorCategory::Request(RequestError::CmsRequired),
-            )
-            .start_at());
+            return Err(invalid());
         }
-        let raw = if l.plane_count == 4 {
-            RAW_RGBA8
+        let raw = if l.bit_depth <= 8 {
+            if l.plane_count == 4 {
+                RAW_RGBA8
+            } else {
+                RAW_RGB8
+            }
         } else {
-            RAW_RGB8
+            let native = crate::Decoder::new(data, self.config.native).map_err(native_at_error)?;
+            let plane = native
+                .plane_format(0)
+                .ok_or_else(|| unsupported(UnsupportedOperation::PixelFormat))?;
+            let layout = if l.plane_count == 4 {
+                SampleLayout::RGBA16
+            } else {
+                SampleLayout::RGB16
+            };
+            raw_wide(
+                layout
+                    .try_with_packing(plane.packing())
+                    .map_err(|_| invalid())?,
+            )
         };
         let mut info = ImageInfo::new(l.width, l.height, FORMAT_ID)
             .with_alpha(l.plane_count == 4)
-            .with_bit_depth(8)
+            .with_bit_depth(l.bit_depth)
             .with_channel_count(l.plane_count)
             .with_source_color(self.config.source.clone());
-        // The raw format has no default transfer/primaries. Only explicit source
-        // facts authorize a color label; the helper assumes sRGB otherwise.
-        let mut desc = if source.cicp.is_some() || source.icc_profile.is_some() {
-            zencodec::helpers::pixel_format_for_decoded_pixels(raw.layout(), source, None).map_err(
-                |_| {
-                    CodecError::new(
-                        Some("jpegxs"),
-                        ErrorCategory::Request(RequestError::CmsRequired),
-                    )
-                    .start_at()
-                },
-            )?
+        let desc = if let Some(context) = &self.config.frame_context {
+            let coded = if self.config.native.proxy == crate::ProxyMode::Full {
+                l
+            } else {
+                crate::probe_frame(data, true, crate::ProxyMode::Full)
+                    .map_err(native_at_error)?
+                    .layout
+                    .ok_or_else(invalid)?
+            };
+            let format = context.packed_format().ok_or_else(invalid)?;
+            if (context.width, context.height) != (coded.width, coded.height)
+                || !context.orientation.is_identity()
+                || format.layout().order() != raw.layout().order()
+                || format.layout().sample() != raw.layout().sample()
+                || format.layout().packing().is_packed_word()
+                || format.layout().effective_bits() != l.bit_depth
+                || (format.is_hdr() && l.bit_depth < 10)
+            {
+                return Err(invalid());
+            }
+            if let Some(origin) = context.origin.as_deref() {
+                info.source_color.cicp = origin.cicp();
+                info.source_color.icc_profile = origin.icc().cloned();
+            }
+            info.source_color.content_light_level = context.hdr.content_light_level;
+            info.source_color.mastering_display = context.hdr.mastering;
+            info.source_color.diffuse_white = format.diffuse_white();
+            PixelFormat::new(raw.layout(), format.color().clone()).map_err(|_| invalid())?
         } else {
-            raw
+            described_source_format(raw, source, l.bit_depth)?
         };
-        if source.icc_profile.is_none() && source.cicp.is_some_and(|c| !c.full_range) {
-            desc = desc
-                .with_range(SignalRange::Narrow)
-                .map_err(|_| invalid())?;
-        }
-        info.source_color.bit_depth = Some(8);
+        info.source_color.bit_depth = Some(l.bit_depth);
         info.source_color.channel_count = Some(l.plane_count);
         Ok((info, desc))
     }
+}
+
+fn described_source_format(
+    raw: PixelFormat,
+    source: &SourceColor,
+    depth: u8,
+) -> Result<PixelFormat, At<CodecError>> {
+    if source
+        .cicp
+        .is_some_and(|c| matches!(c.transfer_characteristics, 16 | 18) && depth < 10)
+    {
+        return Err(invalid());
+    }
+    let cms_required = || {
+        CodecError::new(
+            Some("jpegxs"),
+            ErrorCategory::Request(RequestError::CmsRequired),
+        )
+        .start_at()
+    };
+    if source
+        .icc_profile
+        .as_deref()
+        .is_some_and(|icc| IccColorSpace::from_icc(icc) != Some(IccColorSpace::Rgb))
+        || source.icc_profile.is_none()
+            && source
+                .cicp
+                .is_some_and(|c| !matches!(c.matrix_coefficients, 0 | 2))
+    {
+        return Err(cms_required());
+    }
+    if source.cicp.is_none() && source.icc_profile.is_none() {
+        return Ok(raw);
+    }
+    let mut desc = zencodec::helpers::pixel_format_for_decoded_pixels(raw.layout(), source, None)
+        .map_err(|_| cms_required())?;
+    if source.icc_profile.is_none() && source.cicp.is_some_and(|c| !c.full_range) {
+        desc = desc
+            .with_range(SignalRange::Narrow)
+            .map_err(|_| invalid())?;
+    }
+    Ok(desc)
 }
 impl<'a> zencodec::decode::DecodeJob<'a> for DecodeJob {
     type Error = At<CodecError>;
@@ -640,52 +813,38 @@ impl zencodec::decode::Decode for Decoder<'_> {
             config.threads = 1;
         }
         let mut decoder = crate::Decoder::new(&self.data, config).map_err(native_at_error)?;
-        let l = decoder.layout();
-        let n = (l.width as usize)
-            .checked_mul(l.height as usize)
-            .ok_or_else(invalid)?;
-        let mut a = zeroes(n)?;
-        let mut b = zeroes(n)?;
-        let mut c = zeroes(n)?;
-        let mut d = if l.plane_count == 4 {
-            zeroes(n)?
-        } else {
-            Vec::new()
-        };
-        let decoded = decoder
-            .decode(
-                &self.data,
-                crate::PlanesMut::U8([
-                    (&mut a, l.width as usize),
-                    (&mut b, l.width as usize),
-                    (&mut c, l.width as usize),
-                    (&mut d, l.width as usize),
-                ]),
-            )
-            .map_err(native_at_error)?;
-        if decoded.bytes_consumed != self.data.len() {
+        let (planes, info) = decoder.decode(&self.data).map_err(native_at_error)?;
+        if info.bytes_consumed != self.data.len() {
             return Err(native_error(crate::Error::InvalidBitstream));
         }
-        self.job.control.check()?;
-        let channels = l.plane_count as usize;
-        let mut bytes = zeroes(n.checked_mul(channels).ok_or_else(invalid)?)?;
-        let planes = [a, b, c, d];
-        for y in 0..l.height as usize {
+        let view = planes.as_view();
+        let (w, h) = view.size();
+        let channels = view.planes().len();
+        let pixel_bytes = self.desc.bytes_per_pixel();
+        let sample_bytes = pixel_bytes / channels;
+        let mut pixels = PixelBuf::new(w, h, self.desc)
+            .map_err(crate::pixels::pixel_error)
+            .map_err(native_at_error)?;
+        for y in 0..h {
             self.job.control.check()?;
-            for x in 0..l.width as usize {
-                let i = y * l.width as usize + x;
-                for c in 0..channels {
-                    bytes[i * channels + c] = planes[c][i];
+            let dst = pixels.row_mut(y);
+            for (c, plane) in view.planes().iter().enumerate() {
+                let offset = c * sample_bytes;
+                for (word, pixel) in plane
+                    .row(y)
+                    .chunks_exact(sample_bytes)
+                    .zip(dst.chunks_exact_mut(pixel_bytes))
+                {
+                    pixel[offset..offset + sample_bytes].copy_from_slice(word);
                 }
             }
         }
-        let mut pixels =
-            PixelBuf::from_bytes(bytes, l.width, l.height, self.desc).map_err(|_| invalid())?;
-        if self.job.config.source.icc_profile.is_some() || self.job.config.source.cicp.is_some() {
-            pixels = pixels.with_origin(self.job.config.source.color_origin());
+        let metadata = self.job.config.row_metadata();
+        if let Some(origin) = metadata.origin {
+            pixels = pixels.with_origin(origin);
         }
         self.job.control.check()?;
-        Ok(DecodeOutput::new(pixels, self.info))
+        Ok(DecodeOutput::new(pixels.with_hdr(metadata.hdr), self.info))
     }
 }
 

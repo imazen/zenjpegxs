@@ -1,5 +1,6 @@
 //! Unpublished independent-codec assessment. Disagreements are retained, never skipped.
 #![forbid(unsafe_code)]
+use jpeg_xs::raw::*;
 use jpeg_xs::*;
 use oxideav_jpegxs::{Components, EncodeOptions, Plane};
 use serde_json::{Value, json};
@@ -80,7 +81,7 @@ fn zen(stream: &[u8], threads: usize) -> Res<Pixels> {
         core::array::from_fn(|i| vec![0xa5a5; strides[i] * l.planes[i].height as usize]);
     if l.bit_depth <= 8 {
         let mut i = 0;
-        d.decode(
+        d.decode_raw(
             stream,
             PlanesMut::U8(bytes.each_mut().map(|p| {
                 let s = strides[i];
@@ -91,7 +92,7 @@ fn zen(stream: &[u8], threads: usize) -> Res<Pixels> {
         .map_err(|e| e.to_string())?;
     } else {
         let mut i = 0;
-        d.decode(
+        d.decode_raw(
             stream,
             PlanesMut::U16(words.each_mut().map(|p| {
                 let s = strides[i];
