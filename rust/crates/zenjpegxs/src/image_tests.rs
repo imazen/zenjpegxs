@@ -717,3 +717,16 @@ fn check_typed_msb_padding(
         );
     }
 }
+
+#[test]
+fn decoder_config_builders_set_all_fields() {
+    let cfg = DecoderConfig::new()
+        .with_output_format(crate::DecoderOutputFormat::PackedV210)
+        .with_proxy(crate::ProxyMode::Half)
+        .with_threads(2)
+        .with_msb_aligned(true);
+    assert_eq!(cfg.output_format, crate::DecoderOutputFormat::PackedV210);
+    assert_eq!(cfg.proxy, crate::ProxyMode::Half);
+    assert_eq!(cfg.threads, 2);
+    assert!(cfg.msb_aligned);
+}

@@ -564,9 +564,10 @@ impl DwtContext {
                         );
                     }
                 } else if typed_msb_shift != 0 {
+                    let shift = (bw - cfg.bit_depth) as u32;
                     let offset = 1 << (bw - 1);
                     for (src, dst) in src.iter().zip(dst) {
-                        *dst = i32::from(src >> typed_msb_shift) - offset;
+                        *dst = (i32::from(src >> typed_msb_shift) << shift) - offset;
                     }
                 } else {
                     kernels::scale_in_16(

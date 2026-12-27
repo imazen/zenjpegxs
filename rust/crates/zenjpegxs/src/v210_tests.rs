@@ -526,3 +526,45 @@ fn v210_io_rejects_short_strides_and_buffers() {
     ));
     input.fill(0);
 }
+
+#[test]
+fn v210_single_packet_decode_matches_whole_frame() {
+    let (width, height) = (36usize, 32usize);
+    let (y, cb, cr) = planar_input(width, height);
+    let mut cfg = session_config(width as u32, height as u32, ColourFormat::Yuv422, 1, 1);
+    cfg.slice_height = 16;
+    let frame = EncoderSession::new(cfg)
+        .unwrap()
+        .encode(PlanesRef::U16([
+            (&y, width),
+            (&cb, width / 2),
+            (&cr, width / 2),
+            (&[], 0),
+        ]))
+        .unwrap();
+
+    let row_bytes = v210::line_bytes(width as u32);
+    let stride = row_bytes + 8;
+    let mut expected = vec![0x5au8; stride * height];
+    let dec_cfg = DecoderConfig::new()
+        .with_output_format(DecoderOutputFormat::PackedV210)
+        .with_threads(1);
+    Decoder::new(&frame.data, dec_cfg)
+        .unwrap()
+        .decode_v210(&frame.data, &mut expected, stride)
+        .unwrap();
+
+    let mut actual = vec![0x5au8; stride * height];
+    let mut pdec =
+        crate::PacketDecoder::new(&frame.data[frame.packets[0].clone()], dec_cfg).unwrap();
+    let mut done = false;
+    for packet_range in &frame.packets[1..] {
+        let rows = pdec.rows()[0].clone();
+        let slice = &mut actual[rows.start as usize * stride..rows.end as usize * stride];
+        done = pdec
+            .decode_packet_v210(&frame.data[packet_range.clone()], slice, stride)
+            .unwrap();
+    }
+    assert!(done);
+    assert_eq!(actual, expected);
+}

@@ -348,7 +348,7 @@ fn packed_input(format: &PixelFormat) -> Result<(usize, u8), At<CodecError>> {
         }
         _ => false,
     };
-    if !accepted || format.transfer().is_some_and(|t| t.is_hdr() && depth < 10) {
+    if !accepted || (format.is_hdr() && depth < 10) {
         return Err(unsupported(UnsupportedOperation::PixelFormat));
     }
     Ok((channels, depth))
@@ -544,13 +544,13 @@ impl DecodeJob {
         if self.config.native.output_format != crate::DecoderOutputFormat::Planar {
             return Err(unsupported(UnsupportedOperation::PixelFormat));
         }
-        let (f, uniform_precision) =
-            crate::header::probe_frame_details(data, true, self.config.native.proxy)
-                .map_err(native_at_error)?;
-        if !uniform_precision {
+        let probed = crate::header::probe_frame_details(data, true, self.config.native.proxy)
+            .map_err(native_at_error)?;
+        if !probed.uniform_precision {
             return Err(unsupported(UnsupportedOperation::PixelFormat));
         }
-        let l = f
+        let l = probed
+            .info
             .layout
             .ok_or_else(|| unsupported(UnsupportedOperation::PixelFormat))?;
         if l.bit_depth < 8 {
@@ -583,10 +583,12 @@ impl DecodeJob {
                 RAW_RGB8
             }
         } else {
-            let native = crate::Decoder::new(data, self.config.native).map_err(native_at_error)?;
-            let plane = native
-                .plane_format(0)
-                .ok_or_else(|| unsupported(UnsupportedOperation::PixelFormat))?;
+            let packing = if self.config.native.msb_aligned && probed.msb_capable {
+                BitPacking::msb(l.bit_depth)
+            } else {
+                BitPacking::lsb(l.bit_depth)
+            }
+            .ok_or_else(|| unsupported(UnsupportedOperation::PixelFormat))?;
             let layout = if l.plane_count == 4 {
                 SampleLayout::RGBA16
             } else {
@@ -594,7 +596,7 @@ impl DecodeJob {
             };
             raw_wide(
                 layout
-                    .try_with_packing(plane.packing())
+                    .try_with_packing(packing.canonicalize(SampleType::U16))
                     .map_err(|_| invalid())?,
             )
         };
@@ -619,6 +621,7 @@ impl DecodeJob {
                 || format.layout().sample() != raw.layout().sample()
                 || format.layout().packing().is_packed_word()
                 || format.layout().effective_bits() != l.bit_depth
+                || format.color().alpha() == AlphaMode::Undefined
                 || (format.is_hdr() && l.bit_depth < 10)
             {
                 return Err(invalid());
