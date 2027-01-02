@@ -1031,10 +1031,6 @@ impl Decoder {
             let w = pi.width as usize;
             let first_y = (idx * pi.components[0].precinct_height as usize) as i32 + lines[0].delta;
             for (y, line) in (first_y..).zip(lines[0].start..=lines[0].stop) {
-                for c in 0..3 {
-                    let at = lines[c].offsets[line];
-                    buffers.rct_rows[c].copy_from_slice(&buffers.ring[c][at..at + w]);
-                }
                 if d.tnlt == 0 {
                     let rows = core::array::from_fn::<_, 3, _>(|c| {
                         let at = lines[c].offsets[line];
@@ -1042,6 +1038,10 @@ impl Decoder {
                     });
                     self.write_inverse_rct_line(y as usize, rows, d, output)?;
                 } else {
+                    for c in 0..3 {
+                        let at = lines[c].offsets[line];
+                        buffers.rct_rows[c].copy_from_slice(&buffers.ring[c][at..at + w]);
+                    }
                     let [r, g, b] = &mut buffers.rct_rows;
                     crate::kernels::inverse_rct(r, g, b);
                     for c in 0..3 {

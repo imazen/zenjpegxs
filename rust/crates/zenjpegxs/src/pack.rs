@@ -308,6 +308,69 @@ pub(crate) fn quantize(p: &mut Precinct, pi: &Pi, kind: QuantType) -> Result<()>
     }
     Ok(())
 }
+#[inline(never)]
+fn pack_gcli_entries<const PADDED: bool>(
+    mut run: RunWriter<'_, '_, PADDED>,
+    p: &Precinct,
+    pi: &Pi,
+    entries: &[u8],
+    y: usize,
+) {
+    for &idx in entries {
+        let g = pi.global_band_info[idx as usize];
+        let c = g.comp_id as usize;
+        let b = g.band_id as usize;
+        let band = &p.bands[c][b];
+        let cache = &band.cache[band.index];
+        let line = p.line(c, b, y);
+        let gtli = band.gtli;
+        match cache.method {
+            0 => {
+                for &g in line.gcli {
+                    run.unary(g.saturating_sub(gtli));
+                }
+            }
+            1 => {
+                let vp = &p.vp[cache.lines[y].vp.clone()];
+                for &bits in vp {
+                    run.unary(bits);
+                }
+            }
+            2 => {
+                for (chunk, &sig) in line.gcli.chunks(8).zip(line.sig) {
+                    if sig > gtli {
+                        for &g in chunk {
+                            run.unary(g.saturating_sub(gtli));
+                        }
+                    }
+                }
+            }
+            3 => {
+                let vp = &p.vp[cache.lines[y].vp.clone()];
+                let vp_sig = &p.vp_sig[cache.lines[y].vp_sig.clone()];
+                for (chunk, &sig) in vp.chunks(8).zip(vp_sig) {
+                    if sig == 0 {
+                        for &bits in chunk {
+                            run.unary(bits);
+                        }
+                    }
+                }
+            }
+            _ => {
+                for (group, &g) in line.gcli.iter().enumerate() {
+                    let bits = if cache.method & 1 != 0 {
+                        p.vp[cache.lines[y].vp.start + group]
+                    } else {
+                        g.saturating_sub(gtli)
+                    };
+                    run.unary(bits);
+                }
+            }
+        }
+    }
+    run.finish();
+}
+
 pub(crate) fn precinct(
     w: &mut BitWriter<'_>,
     p: &mut Precinct,
@@ -404,33 +467,10 @@ pub(crate) fn precinct(
             }
             align_check(w, start, p.sig_size[i])?;
             let start = w.used_bytes();
-            {
-                let mut run = w.run_writer();
-                for &idx in entries.as_slice() {
-                    let g = pi.global_band_info[idx as usize];
-                    let c = g.comp_id as usize;
-                    let b = g.band_id as usize;
-                    let band = &p.bands[c][b];
-                    let cache = &band.cache[band.index];
-                    let line = p.line(c, b, y);
-                    for (group, &g) in line.gcli.iter().enumerate() {
-                        if cache.method == 2 && line.sig[group / 8] <= band.gtli {
-                            continue;
-                        }
-                        if cache.method == 3
-                            && p.vp_sig[cache.lines[y].vp_sig.start + group / 8] != 0
-                        {
-                            continue;
-                        }
-                        let bits = if cache.method & 1 != 0 {
-                            p.vp[cache.lines[y].vp.start + group]
-                        } else {
-                            g.saturating_sub(band.gtli)
-                        };
-                        run.unary(bits);
-                    }
-                }
-                run.finish();
+            if let Some(run) = w.padded_run_writer(p.gcli_size[i]) {
+                pack_gcli_entries(run, p, pi, entries.as_slice(), y);
+            } else {
+                pack_gcli_entries(w.run_writer(), p, pi, entries.as_slice(), y);
             }
             align_check(w, start, p.gcli_size[i])?;
         }

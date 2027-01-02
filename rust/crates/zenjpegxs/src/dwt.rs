@@ -110,20 +110,48 @@ impl DwtContext {
         self.interleaved_channels = interleaved_channels;
     }
     fn horizontal(&mut self, lf: usize, hf: usize, input: usize, w: usize) {
-        // Split borrows only once at the kernel boundary; copy overlapping input as the C in-place operation does.
-        // hpass callers reserve nonoverlapping output regions. The tightly packed input copy is bounded by one row.
+        // Split borrows only once at the kernel boundary; avoid copying into `self.row`
+        // whenever input, lf, and hf are disjoint (the common case for horizontal_bands/down).
         if input == lf && hf >= lf + w {
             let (low, high) = self.mem.split_at_mut(hf);
             kernels::dwt_h_inplace(&mut low[lf..lf + w], &mut high[..w / 2], w);
             return;
         }
+        let lf_len = w.div_ceil(2);
+        let hf_len = w / 2;
+        let dst_end = (lf + lf_len).max(hf + hf_len);
+        if input >= dst_end {
+            let (dsts, rest) = self.mem.split_at_mut(input);
+            let src = &rest[..w];
+            let (a, b) = dsts.split_at_mut(hf.max(lf));
+            if lf < hf {
+                kernels::dwt_h(&mut a[lf..lf + lf_len], &mut b[..hf_len], src, w);
+            } else {
+                kernels::dwt_h(&mut b[..lf_len], &mut a[hf..hf + hf_len], src, w);
+            }
+            return;
+        }
+        let dst_start = lf.min(hf);
+        if input + w <= dst_start {
+            let (head, dsts) = self.mem.split_at_mut(dst_start);
+            let src = &head[input..input + w];
+            let lf_off = lf - dst_start;
+            let hf_off = hf - dst_start;
+            let (a, b) = dsts.split_at_mut(hf_off.max(lf_off));
+            if lf_off < hf_off {
+                kernels::dwt_h(&mut a[lf_off..lf_off + lf_len], &mut b[..hf_len], src, w);
+            } else {
+                kernels::dwt_h(&mut b[..lf_len], &mut a[hf_off..hf_off + hf_len], src, w);
+            }
+            return;
+        }
         self.row[..w].copy_from_slice(&self.mem[input..input + w]);
-        let input = &self.row[..w];
+        let src = &self.row[..w];
         let (a, b) = self.mem.split_at_mut(hf.max(lf));
         if lf < hf {
-            kernels::dwt_h(&mut a[lf..lf + w.div_ceil(2)], &mut b[..w / 2], input, w);
+            kernels::dwt_h(&mut a[lf..lf + lf_len], &mut b[..hf_len], src, w);
         } else {
-            kernels::dwt_h(&mut b[..w.div_ceil(2)], &mut a[hf..hf + w / 2], input, w);
+            kernels::dwt_h(&mut b[..lf_len], &mut a[hf..hf + hf_len], src, w);
         }
     }
     fn convert(&self, out: &mut [u16], at: usize, n: usize, fq: u8) {

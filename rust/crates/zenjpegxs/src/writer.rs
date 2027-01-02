@@ -325,9 +325,21 @@ impl<'w, 'a, const PADDED: bool> RunWriter<'w, 'a, PADDED> {
     }
 
     /// A unary code: `nbits` ones and a terminating zero.
+    /// Buffers up to 32 bits in `acc` before flushing 4 bytes so consecutive short
+    /// unary codes do not trigger overlapping 8-byte stores on every bit.
     #[inline]
     pub(crate) fn unary(&mut self, nbits: u8) {
-        self.put(((1u64 << nbits) - 1) << 1, nbits as u32 + 1);
+        let len = nbits as u32 + 1;
+        let value = ((1u64 << nbits) - 1) << 1;
+        self.acc = (self.acc << len) | value;
+        self.nbits += len;
+        if self.nbits >= 32 {
+            self.nbits -= 32;
+            let be = (self.acc >> self.nbits) as u32;
+            store_be32(self.w.mem, self.pos, be);
+            self.pos += 4;
+            self.acc &= (1u64 << self.nbits) - 1;
+        }
     }
 
     pub(crate) fn finish(mut self) {
