@@ -38,9 +38,11 @@ impl LineCosts {
         }
         if cfg.significance {
             histogram.fill(0);
-            for (s, &max) in sig.iter().enumerate() {
-                // The final significance group may contain fewer than eight GCLIs.
-                histogram[max as usize] += (gcli.len() - s * 8).min(8) as u32;
+            if let Some((&last, head)) = sig.split_last() {
+                for &max in head {
+                    histogram[(max & 15) as usize] += 8;
+                }
+                histogram[(last & 15) as usize] += (gcli.len() - head.len() * 8) as u32;
             }
             let mut removed = 0;
             for (t, &count) in histogram.iter().enumerate() {
@@ -1144,9 +1146,19 @@ pub(crate) fn slice(
 
 /// The actual line-cost histogram, shared with the unpublished test boundary.
 pub(crate) fn gcli_histogram(gcli: &[u8]) -> [u32; 16] {
-    let mut histogram = [0u32; 16];
-    for &g in gcli {
-        histogram[g as usize] += 1;
+    let mut h0 = [0u32; 16];
+    let mut h1 = [0u32; 16];
+    let mut h2 = [0u32; 16];
+    let mut h3 = [0u32; 16];
+    let (chunks, tail) = gcli.as_chunks::<4>();
+    for c in chunks {
+        h0[(c[0] & 15) as usize] += 1;
+        h1[(c[1] & 15) as usize] += 1;
+        h2[(c[2] & 15) as usize] += 1;
+        h3[(c[3] & 15) as usize] += 1;
     }
-    histogram
+    for &g in tail {
+        h0[(g & 15) as usize] += 1;
+    }
+    core::array::from_fn(|i| h0[i] + h1[i] + h2[i] + h3[i])
 }

@@ -8,16 +8,6 @@ use crate::{
 use alloc::vec::Vec;
 use archmage::prelude::*;
 
-/// Transpose bitplanes into four adjacent coefficient lanes, as in C's BMI2 loop.
-#[attune(_v3)]
-#[inline]
-fn gather_lanes(bits: u64) -> u64 {
-    _pext_u64(bits, 0x8888_8888_8888_8888)
-        | (_pext_u64(bits, 0x4444_4444_4444_4444) << 16)
-        | (_pext_u64(bits, 0x2222_2222_2222_2222) << 32)
-        | (_pext_u64(bits, 0x1111_1111_1111_1111) << 48)
-}
-
 #[inline(always)]
 fn gather_scalar(mut bits: u64) -> u64 {
     bits &= 0x1111_1111_1111_1111;
@@ -27,13 +17,25 @@ fn gather_scalar(mut bits: u64) -> u64 {
     (bits | (bits >> 24)) & 0xffff
 }
 
-#[attune(_scalar)]
-#[inline]
-fn gather_lanes(bits: u64) -> u64 {
+#[inline(always)]
+fn gather_lanes_scalar(bits: u64) -> u64 {
     gather_scalar(bits >> 3)
         | (gather_scalar(bits >> 2) << 16)
         | (gather_scalar(bits >> 1) << 32)
         | (gather_scalar(bits) << 48)
+}
+
+#[inline(always)]
+fn deposit_signs_scalar(mut bits: u32, mask: u32) -> u32 {
+    let mut out = 0;
+    let mut rest = mask;
+    while rest != 0 {
+        let lane = rest.trailing_zeros();
+        out |= (bits & 1) << lane;
+        bits >>= 1;
+        rest &= rest - 1;
+    }
+    out
 }
 
 #[derive(Default)]
@@ -276,7 +278,92 @@ impl<'a> VlcReader<'a> {
     }
 }
 
-#[attune(_*_t, +v4(cfg(avx512)), +v4x(cfg(avx512)), define(u8x32))]
+macro_rules! unpack_data_body {
+    ($token:ident, $r:ident, $dst:ident, $gcli:ident, $gtli:ident, $signs:ident, $left:ident, $gather:expr) => {{
+        let groups = $dst.len() / 4;
+        let gcli = $gcli
+            .get(..$dst.len().div_ceil(4))
+            .ok_or_else(|| whereat::at!(Error::InvalidBitstream))?;
+        let (full, tail) = $dst.split_at_mut(groups * 4);
+        full.fill(0);
+        tail.fill(0);
+        let threshold = u8x32::splat_t($token, $gtli);
+        let mem = $r.mem;
+        let mem_len = mem.len();
+        let mut offset = $r.offset as usize;
+        let mut bits_used = $r.bits_used;
+        let mut left_bits = *$left;
+        let sign_extra = u32::from(!$signs);
+        for (chunk, gc) in full.chunks_mut(128).zip(gcli[..groups].chunks(32)) {
+            let values = if gc.len() == 32 {
+                u8x32::from_slice_t($token, gc)
+            } else {
+                let mut padded = [0; 32];
+                padded[..gc.len()].copy_from_slice(gc);
+                u8x32::from_array_t($token, padded)
+            };
+            let mut active = values.simd_gt(threshold).bitmask();
+            while active != 0 {
+                let group = active.trailing_zeros() as usize;
+                let value = gc[group];
+                let n = value as u32 - $gtli as u32;
+                let total_bits = 4 * (n + sign_extra);
+                let (planes, sign) =
+                    if n <= 15 && offset + 8 <= mem_len && bits_used + total_bits <= 64 {
+                        left_bits -= total_bits as i32;
+                        if left_bits < 0 {
+                            $r.offset = offset as u32;
+                            $r.bits_used = bits_used;
+                            *$left = left_bits;
+                            return crate::error::located(Error::InvalidBitstream);
+                        }
+                        let word = u64::from_be_bytes(mem[offset..offset + 8].try_into().unwrap())
+                            << bits_used;
+                        let (planes, sign) = if !$signs {
+                            ((word << 4) >> (64 - n * 4), (word >> 60) as u8)
+                        } else {
+                            (word >> (64 - n * 4), 0)
+                        };
+                        let t = bits_used + total_bits;
+                        offset += (t >> 3) as usize;
+                        bits_used = t & 7;
+                        (planes, sign)
+                    } else {
+                        $r.offset = offset as u32;
+                        $r.bits_used = bits_used;
+                        *$left = left_bits;
+                        let res = group_planes($r, $left, value, $gtli, $signs)?;
+                        offset = $r.offset as usize;
+                        bits_used = $r.bits_used;
+                        left_bits = *$left;
+                        res
+                    };
+                let lanes = ($gather)(planes);
+                let packed = shift_group(lanes, value, $gtli, sign);
+                let out: &mut [u16; 4] = (&mut chunk[group * 4..group * 4 + 4]).try_into().unwrap();
+                *out = group_words(packed);
+                active &= active - 1;
+            }
+        }
+        $r.offset = offset as u32;
+        $r.bits_used = bits_used;
+        *$left = left_bits;
+        let mut leftover = 0;
+        if !tail.is_empty() && gcli[groups] > $gtli {
+            let value = gcli[groups];
+            let (planes, sign) = group_planes($r, $left, value, $gtli, $signs)?;
+            let lanes = ($gather)(planes);
+            let words = group_words(shift_group(lanes, value, $gtli, sign));
+            if $signs {
+                leftover = words[tail.len()..].iter().filter(|&&v| v != 0).count() as u8;
+            }
+            tail.copy_from_slice(&words[..tail.len()]);
+        }
+        Ok(leftover)
+    }};
+}
+
+#[attune(_v4x_t(cfg(avx512)), _v4_t(cfg(avx512)), _v3_t, define(u8x32))]
 fn k_unpack_data(
     token: Token,
     r: &mut BitReader<'_>,
@@ -286,46 +373,25 @@ fn k_unpack_data(
     signs: bool,
     left: &mut i32,
 ) -> Result<u8> {
-    let groups = dst.len() / 4;
-    let gcli = gcli
-        .get(..dst.len().div_ceil(4))
-        .ok_or_else(|| whereat::at!(Error::InvalidBitstream))?;
-    let (full, tail) = dst.split_at_mut(groups * 4);
-    full.fill(0);
-    tail.fill(0);
-    let threshold = u8x32::splat_t(token, gtli);
-    for (chunk, gc) in full.chunks_mut(128).zip(gcli[..groups].chunks(32)) {
-        let values = if gc.len() == 32 {
-            u8x32::from_slice_t(token, gc)
-        } else {
-            let mut padded = [0; 32];
-            padded[..gc.len()].copy_from_slice(gc);
-            u8x32::from_array_t(token, padded)
-        };
-        let mut active = values.simd_gt(threshold).bitmask();
-        while active != 0 {
-            let group = active.trailing_zeros() as usize;
-            let value = gc[group];
-            let (planes, sign) = group_planes(r, left, value, gtli, signs)?;
-            let lanes = attuned!(gather_lanes(planes), [_v3, _scalar]);
-            let packed = shift_group(lanes, value, gtli, sign);
-            let out: &mut [u16; 4] = (&mut chunk[group * 4..group * 4 + 4]).try_into().unwrap();
-            *out = group_words(packed);
-            active &= active - 1;
-        }
-    }
-    let mut leftover = 0;
-    if !tail.is_empty() && gcli[groups] > gtli {
-        let value = gcli[groups];
-        let (planes, sign) = group_planes(r, left, value, gtli, signs)?;
-        let lanes = attuned!(gather_lanes(planes), [_v3, _scalar]);
-        let words = group_words(shift_group(lanes, value, gtli, sign));
-        if signs {
-            leftover = words[tail.len()..].iter().filter(|&&v| v != 0).count() as u8;
-        }
-        tail.copy_from_slice(&words[..tail.len()]);
-    }
-    Ok(leftover)
+    unpack_data_body!(token, r, dst, gcli, gtli, signs, left, |bits: u64| {
+        _pext_u64(bits, 0x8888_8888_8888_8888)
+            | (_pext_u64(bits, 0x4444_4444_4444_4444) << 16)
+            | (_pext_u64(bits, 0x2222_2222_2222_2222) << 32)
+            | (_pext_u64(bits, 0x1111_1111_1111_1111) << 48)
+    })
+}
+
+#[attune(_neon_t, _wasm128_t, _scalar_t, define(u8x32))]
+fn k_unpack_data(
+    token: Token,
+    r: &mut BitReader<'_>,
+    dst: &mut [u16],
+    gcli: &[u8],
+    gtli: u8,
+    signs: bool,
+    left: &mut i32,
+) -> Result<u8> {
+    unpack_data_body!(token, r, dst, gcli, gtli, signs, left, gather_lanes_scalar)
 }
 
 #[inline(always)]
@@ -411,78 +477,79 @@ fn unpack_sign_scalar(r: &mut BitReader<'_>, dst: &mut [u16], left: &mut i32) ->
 fn sign_window(r: &BitReader<'_>, bits: u32) -> u32 {
     debug_assert!((1..=32).contains(&bits));
     let at = r.offset as usize;
-    let word = u64::from_be_bytes(core::array::from_fn(|i| r.at(at.saturating_add(i))));
+    let word = if let Some(bytes) = r.mem.get(at..at + 8) {
+        u64::from_be_bytes(bytes.try_into().unwrap())
+    } else {
+        u64::from_be_bytes(core::array::from_fn(|i| r.at(at.saturating_add(i))))
+    };
     ((word << r.bits_used) >> (64 - bits)) as u32
 }
 
-#[attune(_v3)]
-#[inline]
-fn deposit_signs(bits: u32, mask: u32) -> u32 {
-    _pdep_u32(bits, mask)
+macro_rules! unpack_sign_body {
+    ($token:ident, $r:ident, $dst:ident, $left:ident, $deposit:expr) => {{
+        let mut offset = 0;
+        while offset < $dst.len() {
+            let n = ($dst.len() - offset).min(32);
+            let chunk = &mut $dst[offset..offset + n];
+            let mut padded = [0u16; 32];
+            padded[..n].copy_from_slice(chunk);
+            let zero = u16x16::splat_t($token, 0);
+            let lo = u16x16::from_slice_t($token, &padded[..16])
+                .simd_ne(zero)
+                .bitmask();
+            let hi = u16x16::from_slice_t($token, &padded[16..])
+                .simd_ne(zero)
+                .bitmask();
+            let mask = (lo & 0xffff) | ((hi & 0xffff) << 16);
+            let count = mask.count_ones();
+            // Preserve the scalar failure exactly: when this step does not fit the
+            // budget, resume the original coefficient-at-a-time contract there.
+            if *$left < count as i32 {
+                return unpack_sign_scalar($r, &mut $dst[offset..], $left);
+            }
+            *$left -= count as i32;
+            if count != 0 {
+                let raw = sign_window($r, count);
+                let ordered = if count == 32 {
+                    raw.reverse_bits()
+                } else {
+                    raw.reverse_bits() >> (32 - count)
+                };
+                let signs = ($deposit)(ordered, mask);
+                let mut rest = mask;
+                while rest != 0 {
+                    let lane = rest.trailing_zeros() as usize;
+                    chunk[lane] |= ((signs >> lane) as u16 & 1) << 15;
+                    rest &= rest - 1;
+                }
+                $r.skip_bits(count);
+            }
+            offset += n;
+        }
+        Ok(())
+    }};
 }
 
-#[attune(_scalar)]
-#[inline]
-fn deposit_signs(bits: u32, mask: u32) -> u32 {
-    let mut bits = bits;
-    let mut out = 0;
-    let mut rest = mask;
-    while rest != 0 {
-        let lane = rest.trailing_zeros();
-        out |= (bits & 1) << lane;
-        bits >>= 1;
-        rest &= rest - 1;
-    }
-    out
-}
-
-#[attune(_*_t, +v4(cfg(avx512)), +v4x(cfg(avx512)), define(u16x16))]
+#[attune(_v4x_t(cfg(avx512)), _v4_t(cfg(avx512)), _v3_t, define(u16x16))]
 fn k_unpack_sign(
     token: Token,
     r: &mut BitReader<'_>,
     dst: &mut [u16],
     left: &mut i32,
 ) -> Result<()> {
-    let mut offset = 0;
-    while offset < dst.len() {
-        let n = (dst.len() - offset).min(32);
-        let chunk = &mut dst[offset..offset + n];
-        let mut padded = [0u16; 32];
-        padded[..n].copy_from_slice(chunk);
-        let zero = u16x16::splat_t(token, 0);
-        let lo = u16x16::from_slice_t(token, &padded[..16])
-            .simd_ne(zero)
-            .bitmask();
-        let hi = u16x16::from_slice_t(token, &padded[16..])
-            .simd_ne(zero)
-            .bitmask();
-        let mask = (lo & 0xffff) | ((hi & 0xffff) << 16);
-        let count = mask.count_ones();
-        // Preserve the scalar failure exactly: when this step does not fit the
-        // budget, resume the original coefficient-at-a-time contract there.
-        if *left < count as i32 {
-            return unpack_sign_scalar(r, &mut dst[offset..], left);
-        }
-        *left -= count as i32;
-        if count != 0 {
-            let raw = sign_window(r, count);
-            let ordered = if count == 32 {
-                raw.reverse_bits()
-            } else {
-                raw.reverse_bits() >> (32 - count)
-            };
-            let signs = attuned!(deposit_signs(ordered, mask), [_v3, _scalar]);
-            let mut rest = mask;
-            while rest != 0 {
-                let lane = rest.trailing_zeros() as usize;
-                chunk[lane] |= ((signs >> lane) as u16 & 1) << 15;
-                rest &= rest - 1;
-            }
-            r.skip_bits(count);
-        }
-        offset += n;
-    }
-    Ok(())
+    unpack_sign_body!(token, r, dst, left, |ordered, mask| _pdep_u32(
+        ordered, mask
+    ))
+}
+
+#[attune(_neon_t, _wasm128_t, _scalar_t, define(u16x16))]
+fn k_unpack_sign(
+    token: Token,
+    r: &mut BitReader<'_>,
+    dst: &mut [u16],
+    left: &mut i32,
+) -> Result<()> {
+    unpack_sign_body!(token, r, dst, left, deposit_signs_scalar)
 }
 
 pub(crate) fn unpack_sign(
@@ -587,6 +654,7 @@ fn read_gcli_batched(
     read_gcli(r, band, top, bi, y, max_lines, mode, run, left)
 }
 
+#[inline(never)]
 fn read_gcli(
     r: &mut BitReader<'_>,
     band: &mut BandData<'_>,
@@ -603,50 +671,81 @@ fn read_gcli(
     let vertical = mode & 1 != 0;
     let significance = mode & 2 != 0;
     let gtli = band.gtli;
-    let top_gtli = if y == 0 {
-        top.map_or(gtli, |t| t.gtli)
-    } else {
-        gtli
-    };
-    let t = gtli.max(top_gtli);
     let mut vlc = VlcReader::new(r, *left);
     let mut invalid = false;
-    for i in 0..gw {
-        let significant = !significance || band.sig[y * sw + i / 8] == 0;
-        let m_top = if vertical {
-            if y == 0 {
-                top.ok_or_else(|| whereat::at!(Error::InvalidBitstream))?
-                    .gcli[(max_lines - 1) * gw + i]
-            } else {
-                band.gcli[(y - 1) * gw + i]
-            }
-            .max(t)
-        } else {
-            gtli
-        };
-        let value = if significant {
-            // C completes the row, retaining the -1 code's output and later
-            // significance/prediction writes, then reports the error without
-            // committing the reader cursor or budget.
-            let x = match vlc.next() {
+
+    macro_rules! next_vlc {
+        () => {
+            match vlc.next() {
                 Ok(value) => value as i32,
                 Err(_) => {
                     invalid = true;
                     -1
                 }
-            };
-            if vertical {
-                (m_top as i32 + prediction_delta(x, m_top as i32, gtli as i32)) as u8
-            } else {
-                gtli.wrapping_add(x as u8)
             }
-        } else if vertical && !run {
-            m_top
-        } else {
-            gtli
         };
-        band.gcli[y * gw + i] = value;
     }
+
+    if !vertical {
+        let dst = &mut band.gcli[y * gw..y * gw + gw];
+        if !significance {
+            for slot in dst.iter_mut() {
+                let x = next_vlc!();
+                *slot = gtli.wrapping_add(x as u8);
+            }
+        } else {
+            let sig_row = &band.sig[y * sw..y * sw + sw];
+            for (chunk, &sig) in dst.chunks_mut(8).zip(sig_row) {
+                if sig == 0 {
+                    for slot in chunk.iter_mut() {
+                        let x = next_vlc!();
+                        *slot = gtli.wrapping_add(x as u8);
+                    }
+                } else {
+                    chunk.fill(gtli);
+                }
+            }
+        }
+    } else {
+        let (top_row, dst, t) = if y == 0 {
+            let top = top.ok_or_else(|| whereat::at!(Error::InvalidBitstream))?;
+            let top_row = &top.gcli[(max_lines - 1) * gw..max_lines * gw];
+            let dst = &mut band.gcli[..gw];
+            (top_row, dst, gtli.max(top.gtli))
+        } else {
+            let (before, after) = band.gcli.split_at_mut(y * gw);
+            let top_row = &before[(y - 1) * gw..y * gw];
+            let dst = &mut after[..gw];
+            (top_row, dst, gtli)
+        };
+        if !significance {
+            for (slot, &top_val) in dst.iter_mut().zip(top_row) {
+                let m_top = top_val.max(t);
+                let x = next_vlc!();
+                *slot = (m_top as i32 + prediction_delta(x, m_top as i32, gtli as i32)) as u8;
+            }
+        } else {
+            let sig_row = &band.sig[y * sw..y * sw + sw];
+            for ((chunk, top_chunk), &sig) in dst.chunks_mut(8).zip(top_row.chunks(8)).zip(sig_row)
+            {
+                if sig == 0 {
+                    for (slot, &top_val) in chunk.iter_mut().zip(top_chunk) {
+                        let m_top = top_val.max(t);
+                        let x = next_vlc!();
+                        *slot =
+                            (m_top as i32 + prediction_delta(x, m_top as i32, gtli as i32)) as u8;
+                    }
+                } else if !run {
+                    for (slot, &top_val) in chunk.iter_mut().zip(top_chunk) {
+                        *slot = top_val.max(t);
+                    }
+                } else {
+                    chunk.fill(gtli);
+                }
+            }
+        }
+    }
+
     if invalid {
         crate::error::located(Error::InvalidBitstream)
     } else {

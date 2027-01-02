@@ -197,11 +197,12 @@ fn k_idwt_h<L: LowCoefficient>(
     let hf = &hf[..len / 2];
     let out = &mut out[..len];
     let h = |i: usize| lshift32(hf[i] as i16 as i32, shift);
-    out[0] = lf[0].scaled(shift).wrapping_sub(h(0).wrapping_add(1) >> 1);
+    let mut prev_e = lf[0].scaled(shift).wrapping_sub(h(0).wrapping_add(1) >> 1);
+    out[0] = prev_e;
     let n = len.saturating_sub(2) / 2;
     let bulk = n / 8 * 8;
     let two = i32x8::splat_t(token, 2);
-    let mut previous = i32x8::splat_t(token, out[0]);
+    let sh = shift & 31;
     for (((low, h0), h1), dst) in lf[1..bulk + 1]
         .as_chunks::<8>()
         .0
@@ -211,20 +212,18 @@ fn k_idwt_h<L: LowCoefficient>(
         .zip(out[1..2 * bulk + 1].as_chunks_mut::<16>().0.iter_mut())
     {
         let low = i32x8::from_array_t(token, low.map(L::signed));
-        let low = if L::SHIFT {
-            low.shl_uniform(shift & 31)
-        } else {
-            low
-        };
-        let vh0 = i32x8::from_array_t(token, h0.map(|v| v as i16 as i32)).shl_uniform(shift & 31);
-        let vh1 = i32x8::from_array_t(token, h1.map(|v| v as i16 as i32)).shl_uniform(shift & 31);
+        let low = if L::SHIFT { low.shl_uniform(sh) } else { low };
+        let vh0 = i32x8::from_array_t(token, h0.map(|v| v as i16 as i32)).shl_uniform(sh);
+        let vh1 = i32x8::from_array_t(token, h1.map(|v| v as i16 as i32)).shl_uniform(sh);
         let e = low - ((vh0 + vh1 + two).shr_arithmetic::<2>());
         let ea = e.to_array();
-        let pa = previous.to_array();
-        let ep = [pa[7], ea[0], ea[1], ea[2], ea[3], ea[4], ea[5], ea[6]];
+        let ep = [prev_e, ea[0], ea[1], ea[2], ea[3], ea[4], ea[5], ea[6]];
+        prev_e = ea[7];
         let oa = (vh0 + ((i32x8::from_array_t(token, ep) + e).shr_arithmetic::<1>())).to_array();
-        *dst = core::array::from_fn(|i| if i & 1 == 0 { oa[i / 2] } else { ea[i / 2] });
-        previous = e;
+        *dst = [
+            oa[0], ea[0], oa[1], ea[1], oa[2], ea[2], oa[3], ea[3], oa[4], ea[4], oa[5], ea[5],
+            oa[6], ea[6], oa[7], ea[7],
+        ];
     }
     let mut k = bulk;
     while k < n {
@@ -368,43 +367,41 @@ macro_rules! dwt_body {
         $lf[0] = l0;
         let count = ($len - 1) / 2;
         let two = i32x8::splat_t($token, 2);
+        let mut prev_h = h0;
         let mut id = 1usize;
         while id + 8 <= count {
-            let mut e = [0i32; 8];
-            let mut o = [0i32; 8];
-            let mut e2 = [0i32; 8];
-            for i in 0..8 {
-                e[i] = $input[2 * (id + i)];
-                o[i] = $input[2 * (id + i) + 1];
-                e2[i] = $input[2 * (id + i) + 2];
-            }
-            let ve = i32x8::from_array_t($token, e);
-            let h = i32x8::from_array_t($token, o)
-                - ((ve + i32x8::from_array_t($token, e2)).shr_arithmetic::<1>());
+            let p: [i32; 17] = $input[2 * id..2 * id + 17].try_into().unwrap();
+            let ve =
+                i32x8::from_array_t($token, [p[0], p[2], p[4], p[6], p[8], p[10], p[12], p[14]]);
+            let vo =
+                i32x8::from_array_t($token, [p[1], p[3], p[5], p[7], p[9], p[11], p[13], p[15]]);
+            let ve2 =
+                i32x8::from_array_t($token, [p[2], p[4], p[6], p[8], p[10], p[12], p[14], p[16]]);
+            let h = vo - ((ve + ve2).shr_arithmetic::<1>());
             let ha = h.to_array();
-            let hp = [$hf[id - 1], ha[0], ha[1], ha[2], ha[3], ha[4], ha[5], ha[6]];
-            let l = (ve + ((i32x8::from_array_t($token, hp) + h + two).shr_arithmetic::<2>()))
-                .to_array();
-            $hf[id..id + 8].copy_from_slice(&ha);
-            $lf[id..id + 8].copy_from_slice(&l);
+            let hp = [prev_h, ha[0], ha[1], ha[2], ha[3], ha[4], ha[5], ha[6]];
+            prev_h = ha[7];
+            let l = ve + ((i32x8::from_array_t($token, hp) + h + two).shr_arithmetic::<2>());
+            h.store(<&mut [i32; 8]>::try_from(&mut $hf[id..id + 8]).unwrap());
+            l.store(<&mut [i32; 8]>::try_from(&mut $lf[id..id + 8]).unwrap());
             id += 8;
         }
         while id < count {
             let h = $input[id * 2 + 1]
                 .wrapping_sub($input[id * 2].wrapping_add($input[id * 2 + 2]) >> 1);
-            let l = $input[id * 2].wrapping_add($hf[id - 1].wrapping_add(h).wrapping_add(2) >> 2);
+            let l = $input[id * 2].wrapping_add(prev_h.wrapping_add(h).wrapping_add(2) >> 2);
+            prev_h = h;
             $hf[id] = h;
             $lf[id] = l;
             id += 1;
         }
         if $len & 1 == 0 {
             let h = $input[$len - 1].wrapping_sub($input[$len - 2]);
-            let l = $input[$len - 2]
-                .wrapping_add($hf[$len / 2 - 2].wrapping_add(h).wrapping_add(2) >> 2);
+            let l = $input[$len - 2].wrapping_add(prev_h.wrapping_add(h).wrapping_add(2) >> 2);
             $hf[$len / 2 - 1] = h;
             $lf[$len / 2 - 1] = l;
         } else {
-            let l = $input[$len - 1].wrapping_add($hf[$len / 2 - 1].wrapping_add(1) >> 1);
+            let l = $input[$len - 1].wrapping_add(prev_h.wrapping_add(1) >> 1);
             $lf[$len / 2] = l;
         }
     }};
